@@ -1,0 +1,53 @@
+from asyncpg import Pool
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+async def fetch_left_nav_catalog_data(pool: Pool):
+
+    async with pool.acquire() as conn:
+
+        try:
+
+            rows = await conn.fetch("""
+                SELECT
+                    c.catalog_id,
+                    c.catalog_name,
+                    c.catalog_description,
+                    cd.catalog_data_id,
+                    cd.catalog_data_name,
+                    cd.is_active
+                FROM neump.catalog c
+                JOIN neump.catalog_data cd
+                    ON c.catalog_id = cd.catalog_id
+                WHERE c.is_active = TRUE
+                AND cd.is_active = TRUE
+                ORDER BY c.catalog_id
+            """)
+
+            catalogs = {}
+
+            for row in rows:
+
+                cid = row["catalog_id"]
+
+                if cid not in catalogs:
+                    catalogs[cid] = {
+                        "catalog_id": cid,
+                        "catalog_name": row["catalog_name"],
+                        "catalog_description": row["catalog_description"],
+                        "catalog_items": []
+                    }
+
+                catalogs[cid]["catalog_items"].append({
+                    "catalog_data_id": row["catalog_data_id"],
+                    "catalog_data_name": row["catalog_data_name"],
+                    "is_active": row["is_active"]
+                })
+
+            return catalogs.values()
+
+        except Exception as e:
+            logger.error(f"Error fetching left nav catalog data: {str(e)}")
+            return None

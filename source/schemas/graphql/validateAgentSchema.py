@@ -1,0 +1,25 @@
+import graphene
+from graphene.types.generic import GenericScalar
+
+
+class ValidateAgentInput(graphene.InputObjectType):
+    manifest = GenericScalar(required=True)
+
+
+class ValidateAgentData(graphene.ObjectType):
+    validManifest = graphene.Boolean()
+    errors = graphene.List(graphene.String)
+    warnings = graphene.List(graphene.String)
+
+    agentName = graphene.String()
+
+    healthStatus = graphene.Int()
+    chatStatus = graphene.Int()
+
+    chatResponse = GenericScalar()
+
+
+class ValidateAgentOutput(graphene.ObjectType):
+    data = graphene.Field(ValidateAgentData)
+    statusCode = graphene.Int()
+    statusMessage = graphene.String()
