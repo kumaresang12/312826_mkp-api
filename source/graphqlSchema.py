@@ -50,8 +50,8 @@ from schemas.graphql.addCatalogDataSchema import AddCatalogDataResponseType
 from schemas.graphql.fetchCatalogDataSchema import FetchCatalogDataResponseType
 from schemas.graphql.saveCatalogDataSchema import SaveCatalogDataResponseType
 from schemas.graphql.fetchLeftNavCatalogDataSchema import FetchLeftNavCatalogResponseType
-
-#Query
+from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSchema
+#Query 
 from resolvers.query.fetchCartQuery import fetch_cart_query
 from resolvers.query.fetchAssetTypeQuery import fetch_asset_types
 from resolvers.query.fetchEcosystemPartner import fetch_ecosystem_partner
@@ -99,7 +99,7 @@ from resolvers.query.fetchSectionsQuery import fetch_sections
 from resolvers.query.fetchCatalogDataQuery import fetch_catalog_data_resolver
 from resolvers.query.fetchLeftNavCatalogDataQuery import fetch_left_nav_catalog_data_resolver
 from resolvers.query.navigationPaneQuery import NavigationPaneQuery
-
+from resolvers.query.invokeAgentRuntime import runtime_invocation_handler
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
 from resolvers.mutation.removeCartMutation import RemoveCartMutation
@@ -141,6 +141,7 @@ from resolvers.mutation.addCatalogDataMutation import AddCatalogData
 from resolvers.mutation.saveCatalogDataMutation import SaveCatalogData
 
 from resolvers.mutation.navigationPaneMutation import NavigationPaneMutation
+from resolvers.mutation.checkSessionIdMutation import CheckSessionIdMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -181,6 +182,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     validateAgent = graphene.Field(ValidateAgentOutput,input=ValidateAgentInput(required=True),resolver=validate_agent)
     fetchCatalogData = graphene.Field(FetchCatalogDataResponseType, resolver=fetch_catalog_data_resolver)
     fetchLeftNavCatalogData = graphene.Field(FetchLeftNavCatalogResponseType, resolver=fetch_left_nav_catalog_data_resolver)
+    invokeAgentRuntime = graphene.Field(InvokeAgentRuntimeOutputSchema, agent_id=graphene.String(required=True), agent_runtime_type=graphene.String(required=True), username=graphene.String(required=True), user_prompt=graphene.String(required=True), session_id=graphene.String(required=True), resolver=runtime_invocation_handler)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
@@ -211,5 +213,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     addCatalog = AddCatalog.Field()
     addCatalogData = AddCatalogData.Field()
     saveCatalogData = SaveCatalogData.Field()
+    checkSessionId = CheckSessionIdMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
