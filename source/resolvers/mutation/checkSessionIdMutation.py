@@ -6,7 +6,7 @@ from schemas.graphql.checkSessionIdSchema import CheckSessionIdOutputSchema, Mes
 class CheckSessionIdMutation(Mutation):
     class Arguments:
         username = String(required=True)
-        agent_id = String(required=True)
+        asset_id = String(required=True)
         agent_name = String(required=True)
     
     Output = CheckSessionIdOutputSchema
@@ -21,10 +21,10 @@ class CheckSessionIdMutation(Mutation):
                     """
                     SELECT session_id,created_at
                     FROM neump.session_management
-                    WHERE user_name = $1 AND agent_id = $2 
+                    WHERE user_name = $1 AND asset_id = $2 
                     """,
                     kwargs['username'],
-                    kwargs['agent_id'],
+                    kwargs['asset_id'],
                 )
                 
                 if exists and (exists['created_at'] is not None) and (exists['created_at'].timestamp() > (uuid6.datetime.now().timestamp() - 8*3600)):
@@ -36,12 +36,12 @@ class CheckSessionIdMutation(Mutation):
                         """
                         UPDATE neump.session_management 
                         SET session_id = $1, created_at = $2
-                        WHERE user_name = $3 AND agent_id = $4
+                        WHERE user_name = $3 AND asset_id = $4
                         """,
                         new_session_id,
                         created_at,
                         kwargs['username'],
-                        kwargs['agent_id']
+                        kwargs['asset_id']
                     )
                     return CheckSessionIdOutputSchema(status_code = 200, status_message="success", data=SessionIdDetails(session_id=new_session_id, is_new=True))
                 else:
@@ -49,12 +49,12 @@ class CheckSessionIdMutation(Mutation):
                     created_at = uuid6.datetime.now().timestamp()
                     await conn.execute(
                         """
-                        INSERT INTO neump.session_management (user_name, session_id, agent_id, agent_name, created_at)
+                        INSERT INTO neump.session_management (user_name, session_id, asset_id, agent_name, created_at)
                         VALUES ($1, $2, $3, $4, $5)
                         """,
                         kwargs['username'],
                         new_session_id,
-                        kwargs['agent_id'],
+                        kwargs['asset_id'],
                         kwargs['agent_name'],
                         created_at
                     )

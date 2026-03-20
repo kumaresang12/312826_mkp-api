@@ -4,8 +4,16 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from services.AgentCoreService import invoke_agentCore_runtime 
 from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSchema, InvokeAgentRuntimeDataUnion, MessageObject, AgentRuntimeOutputDetails  
 
-async def runtime_invocation_handler(agent_id,agent_runtime_type,username,user_prompt,session_id): 
-    # Fetch the agent runtime ARN for the given agent_id from the database
+async def runtime_invocation_handler(asset_id,agent_runtime_type,username,user_prompt,session_id): 
+    # Fetch the agent runtime ARN for the given asset_id from the database
+    # CREATE TABLE neump.agent_registry (
+	# asset_id VARCHAR PRIMARY KEY,
+	# AWS_Bedrock_AgentCore JSONB,
+    #  Google_Vertex_AI JSONB,
+    #  Azure_ChatGPT JSONB,
+    #  custom_agent_details JSONB
+    # )
+
     try:
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
@@ -13,18 +21,19 @@ async def runtime_invocation_handler(agent_id,agent_runtime_type,username,user_p
         async with db_pool.acquire() as conn:
             result = await conn.fetchrow(
                 """
-                SELECT agent_runtime_arn, region
+                SELECT AWS_Bedrock_AgentCore, Google_Vertex_AI, Azure_ChatGPT, custom_agent_details
                 FROM neump.runtime_registry
-                WHERE agent_id = $1
+                WHERE asset_id = $1
                 """,
-                agent_id
+                asset_id
             )
 
             if not result:
-                raise Exception(f"No agent runtime found for agent_id: {agent_id}")
-                
-            agent_runtime_arn = result['agent_runtime_arn']
-            region = result['region']
+                raise Exception(f"No agent runtime found for asset_id: {asset_id}")
+            
+
+            agent_runtime_arn = result['AWS_Bedrock_AgentCore']['arn'] if result['AWS_Bedrock_AgentCore'] else None
+            region = result['AWS_Bedrock_AgentCore']['region'] if result['AWS_Bedrock_AgentCore'] else None
 
         input_data = json.dumps({"prompt": user_prompt})
         runtime_session_id = session_id  # Use the provided session ID
