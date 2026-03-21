@@ -52,7 +52,9 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             #agentCore_response = response["response"].read().decode("utf-8")
             agentCore_response = response["response"]
             print(agentCore_response)
-            
+
+        update_chat_history_response = await update_chat_history(runtime_session_id,username,asset_id,user_prompt,agentCore_response)
+        print(f"Chat history after AI response update: {update_chat_history_response}")
         if agent_runtime_type == 'Google_Vertex_AI':
             # Call the Google Vertex AI invocation function here
             pass
@@ -77,3 +79,58 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             status_message="Invocation failed",
             data="Failed to invoke agent runtime."
         )
+
+
+async def update_chat_history(runtime_session_id,username,asset_id,user_prompt,agentCore_response):
+    # This function can be used to update the chat history for a given session ID
+    #check session id present in chat history or not 
+    #update the {"role": "user", "content": user_prompt} and {"role": "assistant", "content": agentCore_response} together
+    try:
+        db_pool = await get_db_pool()
+        if isinstance(db_pool, DBConnectionError):
+            raise Exception(str(db_pool.error))
+        # ensure AI response is also stored in chat history
+        async with db_pool.acquire() as conn:
+            chat_history = await conn.fetchrow(
+                """
+                SELECT conversation
+                FROM neump.chat_history
+                WHERE session_id = $1
+                """,
+                runtime_session_id
+            )
+
+            if chat_history:
+                conversation = chat_history['conversation']
+                conversation.append({"role": "user", "content": user_prompt})
+                conversation.append({"role": "assistant", "content": agentCore_response})
+                await conn.execute(
+                    """
+                    UPDATE neump.chat_history
+                    SET conversation = $1, updated_at = CURRENT_TIMESTAMP
+                    WHERE session_id = $2
+                    """,
+                    json.dumps(conversation),
+                    runtime_session_id
+                )
+            else:
+                conversation = [
+                            {"role": "user", "content": user_prompt},
+                            {"role": "assistant", "content": agentCore_response}
+                            ]
+                await conn.execute(
+                    """
+                    INSERT INTO neump.chat_history (session_id, user_name, asset_id, conversation)
+                    VALUES ($1, $2, $3, $4)
+                    """,
+                    runtime_session_id,
+                    username,
+                    asset_id,
+                    json.dumps(conversation)
+                )
+
+            
+        return conversation
+    except Exception as e:
+        print(f"ERROR while updating chat history: {str(e)}")
+        raise Exception("Failed to update chat history.")

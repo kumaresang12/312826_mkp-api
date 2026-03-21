@@ -1,0 +1,13 @@
+import graphene
+
+class ChatHistoryModel(graphene.ObjectType):
+    session_id = graphene.UUID()
+    user_name = graphene.String()
+    asset_id = graphene.String()
+    conversation = graphene.JSONString()
+    updated_at = graphene.DateTime()
+
+class ChatHistoryOutputSchema(graphene.ObjectType):
+    status_code = graphene.Int()
+    status_message = graphene.String()
+    data = graphene.List(ChatHistoryModel)
