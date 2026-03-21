@@ -86,6 +86,7 @@ async def update_chat_history(runtime_session_id,username,asset_id,user_prompt,a
     #check session id present in chat history or not 
     #update the {"role": "user", "content": user_prompt} and {"role": "assistant", "content": agentCore_response} together
     try:
+        print("inside update chat history function")
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
             raise Exception(str(db_pool.error))
@@ -99,9 +100,15 @@ async def update_chat_history(runtime_session_id,username,asset_id,user_prompt,a
                 """,
                 runtime_session_id
             )
+            print(chat_history)
+            print(type(chat_history))
 
             if chat_history:
                 conversation = chat_history['conversation']
+                print(type(chat_history))
+                if isinstance(conversation, str):
+                    conversation = json.loads(conversation)
+                print(type(chat_history))
                 conversation.append({"role": "user", "content": user_prompt})
                 conversation.append({"role": "assistant", "content": agentCore_response})
                 await conn.execute(

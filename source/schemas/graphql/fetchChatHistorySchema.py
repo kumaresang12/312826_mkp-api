@@ -1,10 +1,14 @@
 import graphene
 
+class ConversationMessage(graphene.ObjectType):
+    role = graphene.String()
+    content = graphene.String()
+
 class ChatHistoryModel(graphene.ObjectType):
     session_id = graphene.UUID()
     user_name = graphene.String()
     asset_id = graphene.String()
-    conversation = graphene.JSONString()
+    conversation = graphene.List(ConversationMessage)
     updated_at = graphene.DateTime()
 
 class ChatHistoryOutputSchema(graphene.ObjectType):
