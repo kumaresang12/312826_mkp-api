@@ -1,19 +1,10 @@
-from streamlit import json
-
+import json
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from services.AgentCoreService import invoke_agentCore_runtime 
-from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSchema, InvokeAgentRuntimeDataUnion, MessageObject, AgentRuntimeOutputDetails  
+from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSchema
 
-async def runtime_invocation_handler(asset_id,agent_runtime_type,username,user_prompt,session_id): 
-    # Fetch the agent runtime ARN for the given asset_id from the database
-    # CREATE TABLE neump.agent_registry (
-	# asset_id VARCHAR PRIMARY KEY,
-	# AWS_Bedrock_AgentCore JSONB,
-    #  Google_Vertex_AI JSONB,
-    #  Azure_ChatGPT JSONB,
-    #  custom_agent_details JSONB
-    # )
 
+async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,username,user_prompt,session_id): 
     try:
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
@@ -21,7 +12,7 @@ async def runtime_invocation_handler(asset_id,agent_runtime_type,username,user_p
         async with db_pool.acquire() as conn:
             result = await conn.fetchrow(
                 """
-                SELECT AWS_Bedrock_AgentCore, Google_Vertex_AI, Azure_ChatGPT, custom_agent_details
+                SELECT aws_bedrock_agentcore, google_vertex_ai, azure_chatgpt, custom_agent_details
                 FROM neump.runtime_registry
                 WHERE asset_id = $1
                 """,
@@ -30,14 +21,25 @@ async def runtime_invocation_handler(asset_id,agent_runtime_type,username,user_p
 
             if not result:
                 raise Exception(f"No agent runtime found for asset_id: {asset_id}")
-            
+            print("runtime registry agent table details : ",result)
 
-            agent_runtime_arn = result['AWS_Bedrock_AgentCore']['arn'] if result['AWS_Bedrock_AgentCore'] else None
-            region = result['AWS_Bedrock_AgentCore']['region'] if result['AWS_Bedrock_AgentCore'] else None
+            aws_data = result.get('aws_bedrock_agentcore')
+            if isinstance(aws_data, str):
+                aws_data = json.loads(aws_data)
 
+            agent_runtime_arn = aws_data.get('arn')
+            region = aws_data.get('region')
+
+
+            #result = json.loads(result['aws_bedrock_agentcore'])
+            #agent_runtime_arn = result['arn'] if result else None
+            #region = result['region'] if result else None
+
+        print(agent_runtime_arn)
         input_data = json.dumps({"prompt": user_prompt})
         runtime_session_id = session_id  # Use the provided session ID
         if agent_runtime_type == 'AWS_Bedrock_AgentCore':
+            print("inside the AWS bed Rock agentcore function")
             response = invoke_agentCore_runtime(
                 agent_runtime_arn=agent_runtime_arn,
                 input_data=input_data,
@@ -46,8 +48,10 @@ async def runtime_invocation_handler(asset_id,agent_runtime_type,username,user_p
                 qualifier="DEFAULT"
             )
             
-            print(f"AgentCore response: {response}")
-            agentCore_response = response["response"].read()
+            print("AgentCore response : ",response)
+            #agentCore_response = response["response"].read().decode("utf-8")
+            agentCore_response = response["response"]
+            print(agentCore_response)
             
         if agent_runtime_type == 'Google_Vertex_AI':
             # Call the Google Vertex AI invocation function here
@@ -64,16 +68,12 @@ async def runtime_invocation_handler(asset_id,agent_runtime_type,username,user_p
         return InvokeAgentRuntimeOutputSchema(
             status_code=200,
             status_message="Invocation successful",
-            data=InvokeAgentRuntimeDataUnion(
-                output_details=AgentRuntimeOutputDetails(output=agentCore_response)
-            )
+            data=agentCore_response
         )
     except Exception as e:
         print(f"ERROR while invoking agent runtime: {str(e)}")
         return InvokeAgentRuntimeOutputSchema(
             status_code=500,
             status_message="Invocation failed",
-            data=InvokeAgentRuntimeDataUnion(
-                message_object=MessageObject(message=str(e))
-            )
+            data="Failed to invoke agent runtime."
         )

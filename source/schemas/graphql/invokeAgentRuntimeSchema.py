@@ -1,18 +1,21 @@
-import graphene
+from graphene import ObjectType,Int,String,Boolean,List,Union,Field
 
-class AgentRuntimeOutputDetails(graphene.ObjectType):
-    output = graphene.String()
+#class AgentRuntimeOutputDetails(ObjectType):
+#    output = String()
 
-class MessageObject(graphene.ObjectType):
-    message = graphene.String()
+#class MessageObject(ObjectType):
+#    message = String()
 
-class InvokeAgentRuntimeDataUnion(graphene.Union):
-    class Meta:
-        types = (AgentRuntimeOutputDetails, MessageObject)  
+#class InvokeAgentRuntimeDataUnion(Union):
+#    class Meta:
+#        types = (AgentRuntimeOutputDetails, MessageObject)  
     
-class InvokeAgentRuntimeOutputSchema(graphene.ObjectType):
-    status_code = graphene.Int()
-    status_message = graphene.String()
-    data = graphene.Field(InvokeAgentRuntimeDataUnion)
+class InvokeAgentRuntimeOutputSchema(ObjectType):
+    status_code = Int()
+    status_message = String()
+    #data = Field(InvokeAgentRuntimeDataUnion)
+    data = String()
+
+
 
 
