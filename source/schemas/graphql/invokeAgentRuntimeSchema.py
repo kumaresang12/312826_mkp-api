@@ -1,7 +1,8 @@
 from graphene import ObjectType,Int,String,Boolean,List,Union,Field
 
-#class AgentRuntimeOutputDetails(ObjectType):
-#    output = String()
+class AgentRuntimeOutputDetails(ObjectType):
+   agent_response = String()
+   next_prompt = List(String)
 
 #class MessageObject(ObjectType):
 #    message = String()
@@ -13,8 +14,8 @@ from graphene import ObjectType,Int,String,Boolean,List,Union,Field
 class InvokeAgentRuntimeOutputSchema(ObjectType):
     status_code = Int()
     status_message = String()
-    #data = Field(InvokeAgentRuntimeDataUnion)
-    data = String()
+    data = Field(AgentRuntimeOutputDetails)
+    # data = String()
 
 
 
