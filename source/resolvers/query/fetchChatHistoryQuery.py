@@ -31,7 +31,7 @@ async def fetch_chat_history(root,info,session_id,asset_id,agent_name,agent_desc
                 print(intro_response)
                 print(suggested_questions)
                 
-                update_initial_chat_data = update_chat_history(session_id,username,asset_id,"",intro_response)  # update chat history with intro message
+                update_initial_chat_data_response = update_initial_chat_history(session_id,username,asset_id,intro_response)  # update chat history with intro message
                 return ChatHistoryOutputSchema(
                     status_code=200,
                     status_message="Success",
@@ -199,7 +199,7 @@ async def initial_chat_history(session_id,asset_id,agent_details):
         ]
 
 
-async def update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response):
+async def update_initial_chat_history(runtime_session_id,username,asset_id,agent_response):
     # This function can be used to update the chat history for a given session ID
     #check session id present in chat history or not 
     #update the {"role": "user", "content": user_prompt} and {"role": "assistant", "content": agent_response} together
@@ -240,7 +240,6 @@ async def update_chat_history(runtime_session_id,username,asset_id,user_prompt,a
                 )
             else:
                 conversation = [
-                            {"role": "user", "content": user_prompt},
                             {"role": "assistant", "content": agent_response}
                             ]
                 await conn.execute(
