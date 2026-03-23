@@ -42,13 +42,13 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
                 #          "agent_type": agent_type  # default type, can be enhanced to fetch specific type from DB if needed
                 #          }
                 
-                intro_response, suggested_questions = initial_chat_history(agent_name,agent_type,description)  # create initial chat history record
+                intro_response, suggested_questions = await initial_chat_history(agent_name,agent_type,description)  # create initial chat history record
                 # intro_response = initial_chat.get("intro_message","Hey I am your assistant, how can I help you?")
                 # suggested_questions = initial_chat.get("suggested_questions", [])
                 print(intro_response)
                 print(suggested_questions)
                 
-                update_initial_chat_data_response = update_initial_chat_history(session_id,username,asset_id,intro_response)  # update chat history with intro message
+                update_initial_chat_data_response = await update_initial_chat_history(session_id,username,asset_id,intro_response)  # update chat history with intro message
                 updated_at = datetime.now()  # get the current timestamp for updated_at field
                 return ChatHistoryOutputSchema(
                     status_code=200,
@@ -204,7 +204,7 @@ async def initial_chat_history(agent_name,agent_type,description):
         print(type(content))
         print(type(response))
         
-        return response  # max 4 prompts
+        return response.get("intro_message"), response.get("suggested_questions")  # max 4 prompts
 
     except Exception as e:
         print(f"Error generating next prompts: {str(e)}")
