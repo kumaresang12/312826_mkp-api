@@ -49,6 +49,13 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
                 print(suggested_questions)
                 
                 update_initial_chat_data_response = await update_initial_chat_history(session_id,username,asset_id,intro_response)  # update chat history with intro message
+                conversation_messages = [
+                    ConversationMessage(
+                        role=msg.get("role"),
+                        content=msg.get("content")
+                    )
+                    for msg in update_initial_chat_data_response
+                ]
                 updated_at = datetime.now()  # get the current timestamp for updated_at field
                 return ChatHistoryOutputSchema(
                     status_code=200,
@@ -57,7 +64,7 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
                         session_id=session_id,
                         user_name=username,
                         asset_id=asset_id,
-                        conversation=intro_response,
+                        conversation=conversation_messages,
                         updated_at=updated_at,
                         next_prompt=suggested_questions
                     )]
