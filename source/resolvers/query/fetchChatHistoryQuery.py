@@ -34,9 +34,9 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
                     raise Exception(f"No agent details found for asset_id: {asset_id}")
                 print("agent table details : ",agent_details)
 
-                agent_name = agent_details.get("name")  # default response if name is not present
-                agent_type = agent_details.get("capabilities")
-                description = agent_details.get("description")  # default response if description is not present
+                agent_name = agent_details["name"]  # default response if name is not present
+                agent_type = agent_details["capabilities"]
+                description = agent_details["description"]  # default response if description is not present
                 agent_details = {"agent_name":agent_name,
                          "description": description,
                          "agent_type": agent_type  # default type, can be enhanced to fetch specific type from DB if needed
