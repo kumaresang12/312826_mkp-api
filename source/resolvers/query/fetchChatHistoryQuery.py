@@ -37,13 +37,14 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
                 agent_name = agent_details["name"]  # default response if name is not present
                 agent_type = agent_details["capabilities"]
                 description = agent_details["description"]  # default response if description is not present
-                agent_details = {"agent_name":agent_name,
-                         "description": description,
-                         "agent_type": agent_type  # default type, can be enhanced to fetch specific type from DB if needed
-                         }
-                initial_chat = initial_chat_history(session_id=session_id,asset_id=asset_id,agent_details=agent_details)  # create initial chat history record
-                intro_response = initial_chat.get("intro_message","Hey I am your assistant, how can I help you?")
-                suggested_questions = initial_chat.get("suggested_questions", [])
+                # agent_details = {"agent_name":agent_name,
+                #          "description": description,
+                #          "agent_type": agent_type  # default type, can be enhanced to fetch specific type from DB if needed
+                #          }
+                
+                intro_response, suggested_questions = initial_chat_history(agent_name,agent_type,description)  # create initial chat history record
+                # intro_response = initial_chat.get("intro_message","Hey I am your assistant, how can I help you?")
+                # suggested_questions = initial_chat.get("suggested_questions", [])
                 print(intro_response)
                 print(suggested_questions)
                 
@@ -99,8 +100,9 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
         )
     
 
-async def initial_chat_history(session_id,asset_id,agent_details):
+async def initial_chat_history(agent_name,agent_type,description):
     try:
+        print("inside initial chat history function")
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
             raise Exception(str(db_pool.error))
@@ -137,9 +139,9 @@ async def initial_chat_history(session_id,asset_id,agent_details):
             raise Exception("Missing Azure OpenAI credentials")
 
         # Build prompt with agent context
-        agent_name = agent_details.get("agent_name", "AI Assistant")
-        agent_type = agent_details.get("agent_type", "general assistant")
-        description = agent_details.get("description", "No description available.")
+        # agent_name = agent_details.get("agent_name", "AI Assistant")
+        # agent_type = agent_details.get("agent_type", "general assistant")
+        # description = agent_details.get("description", "No description available.")
 
         prompt = f"""
             You are {agent_name}, a {agent_type}.
