@@ -7,9 +7,7 @@ from kubernetes.client.rest import ApiException
 
 
 def fetch_secret(secret_name):
-    """
-    Fetch username/password from Kubernetes Secret
-    """
+    
     namespace = os.getenv("AGENT_SECRET_NAMESPACE", "ethan")
 
     try:
@@ -32,33 +30,30 @@ def fetch_secret(secret_name):
 
     return username, password
 
-
-def get_jwt_token(manifest):
-    """
-    Fetch access token from token endpoint using secret credentials
-    """
-    authentication = manifest.get("authentication")
+def get_jwt_token(manifest, authentication):
 
     if not authentication:
         return None
 
     auth_type = authentication.get("type")
+
     if auth_type not in ["jwt", "bearer-token"]:
         return None
 
     token_endpoint = authentication.get("tokenEndpoint")
     if not token_endpoint:
-        raise Exception("authentication.tokenEndpoint is missing in manifest")
+        raise Exception("authentication.tokenEndpoint is missing")
 
-    base_url = manifest.get("externalEndpoint", {}).get("url")
+    base_url = manifest.get("serviceEndpoint", {}).get("baseUrl")
+
     if not token_endpoint.startswith("http"):
         if not base_url:
-            raise Exception("externalEndpoint.url is required to construct token endpoint")
+            raise Exception("serviceEndpoint.baseUrl is required to construct token endpoint")
         token_endpoint = f"{base_url}{token_endpoint}"
 
     secret_ref = authentication.get("secretRef")
     if not secret_ref:
-        raise Exception("authentication.secretRef is missing in manifest")
+        raise Exception("authentication.secretRef is missing")
 
     username, password = fetch_secret(secret_ref)
 
@@ -67,6 +62,7 @@ def get_jwt_token(manifest):
         "password": password,
         "grant_type": "password"
     }
+
 
     headers = {"Content-Type": "application/x-www-form-urlencoded"}
 
@@ -88,86 +84,126 @@ def get_jwt_token(manifest):
 
     return token
 
-
 def validate_agent_service(manifest):
-    """
-    Validate agent manifest and test endpoints
-    """
 
     errors = []
     warnings = []
 
-    try:
-        metadata = manifest["metadata"]
-        external = manifest["externalEndpoint"]
-        entrypoints = manifest["entrypoints"]
-    except KeyError as e:
-        raise Exception(f"Required manifest field missing: {str(e)}")
+    contribution_type = manifest.get("contributionType")
 
-    agent_name = metadata.get("name")
+    if contribution_type != "Deployed":
+        raise Exception("Only Deployed agents are supported")
+
+    agent_name = manifest.get("stepName")
+
     if not agent_name:
-        raise Exception("metadata.name is required")
+        raise Exception("stepName is required")
 
-    base_url = external.get("url")
+    deployment = manifest.get("deployment", {})
+
+    base_url = deployment.get("service_endpoint", {}).get("base_url")
+
     if not base_url:
-        raise Exception("externalEndpoint.url is required")
+        raise Exception("deployment.service_endpoint.base_url is required")
 
-    chat_route = entrypoints.get("route")
-    if not chat_route:
-        raise Exception("entrypoints.route is required")
+    route = deployment.get("invocation_endpoint", {}).get("route")
 
-    health_route = entrypoints.get("healthRoute")
+    if route and not route.startswith("/"):
+        route = "/" + route
 
-    input_prompt = manifest.get("inputPrompt", {})
-    chat_test = input_prompt.get("chatTest", {})
-    payload = chat_test.get("requestBody")
+    full_url = f"{base_url.rstrip('/')}{route}" if route else None
 
-    if not payload or "message" not in payload:
-        raise Exception("inputPrompt.chatTest.requestBody.message is required")
-
-    chat_url = f"{base_url}{chat_route}"
-    health_url = f"{base_url}{health_route}" if health_route else None
+    has_ui_raw = deployment.get("hasUI", {}).get("enabled", False)
+    has_ui_enabled = str(has_ui_raw).lower() == "true"
 
     headers = {}
-
-    try:
-        token = get_jwt_token(manifest)
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-    except Exception as e:
-        warnings.append(str(e))
-
+    chat_status = None
+    chat_body = None
     health_status = None
-    if health_url:
+
+    if has_ui_enabled:
+
+        try:
+            resp = requests.get(full_url, timeout=10)
+
+            chat_status = resp.status_code
+
+            if 200 <= chat_status < 400:
+
+                return {
+                    "valid_manifest": True,
+                    "errors": errors,
+                    "warnings": warnings,
+                    "agent_name": agent_name,
+                    "agent_mode": "UI",
+                    "health_status": None,
+                    "chat_status": chat_status,
+                    "chat_response": "UI reachable"
+                }
+
+        except Exception as e:
+            print(f"[ERROR] UI call failed: {e}")
+            warnings.append(str(e))
+
+    else:
+        config_block = deployment.get("hasUI", {}).get("config", {})
+
+        authentication = config_block.get("authentication")
+
+        input_prompt = manifest.get("input_output", {}).get("input", {}).get("input_prompt", {})
+        chat_test = input_prompt.get("chat_test", {})
+
+        payload = chat_test.get("request_body")
+
+        if not payload or "message" not in payload:
+            raise Exception("message is required in request_body")
+
+        if authentication:
+            try:
+                token = get_jwt_token(base_url, authentication)
+                headers["Authorization"] = f"Bearer {token}"
+            except Exception as e:
+                warnings.append(str(e))
+
+        try:
+            chat_resp = requests.post(
+                full_url,
+                params={"input": payload.get("message")}, 
+                headers=headers,
+                timeout=10
+            )
+
+            chat_status = chat_resp.status_code
+
+            try:
+                chat_body = chat_resp.json()
+            except Exception:
+                chat_body = chat_resp.text
+
+
+        except Exception as e:
+            raise Exception(f"Chat endpoint failed: {str(e)}")
+
+    health_path = deployment.get("health", {}).get("readiness", {}).get("path")
+
+    if health_path and not has_ui_enabled:
+        if not health_path.startswith("/"):
+            health_path = "/" + health_path
+
+        health_url = f"{base_url.rstrip('/')}{health_path}"
+
         try:
             resp = requests.get(health_url, headers=headers, timeout=5)
             health_status = resp.status_code
-        except requests.exceptions.RequestException as e:
-            warnings.append(f"Health endpoint unreachable: {str(e)}")
-
-    try:
-        chat_resp = requests.post(
-            chat_url,
-            params={"input": payload.get("message")},
-            headers=headers,
-            timeout=10
-        )
-
-        chat_status = chat_resp.status_code
-
-        try:
-            chat_body = chat_resp.json()
-        except Exception:
-            chat_body = chat_resp.text
-
-    except requests.exceptions.RequestException as e:
-        raise Exception(f"Chat endpoint unreachable: {str(e)}")
+        except Exception as e:
+            warnings.append(str(e))
 
     return {
         "valid_manifest": True,
         "errors": errors,
         "warnings": warnings,
         "agent_name": agent_name,
+        "agent_mode": "UI" if has_ui_enabled else "No UI",
         "health_status": health_status,
         "chat_status": chat_status,
         "chat_response": chat_body
