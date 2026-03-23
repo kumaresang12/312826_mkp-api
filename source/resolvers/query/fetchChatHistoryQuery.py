@@ -1,12 +1,17 @@
 import json
+from langchain_openai import AzureChatOpenAI
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchChatHistorySchema import ChatHistoryOutputSchema, ChatHistoryModel,ConversationMessage
 
-async def fetch_chat_history(root,info,session_id):
+async def fetch_chat_history(root,info,session_id,asset_id,agent_name,agent_description,capabilities,username,updated_at):
     try:
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
             raise Exception(str(db_pool.error))
+        agent_details = {"agent_name":agent_name,
+                         "description": agent_description,
+                         "agent_type": capabilities  # default type, can be enhanced to fetch specific type from DB if needed
+                         }
         query = """
             SELECT
                 session_id,
@@ -19,6 +24,27 @@ async def fetch_chat_history(root,info,session_id):
         """
         async with db_pool.acquire() as connection:
             record = await connection.fetchrow(query,session_id)
+            if record is None:
+                initial_chat = initial_chat_history(session_id=session_id,asset_id=asset_id,agent_details=agent_details)  # create initial chat history record
+                intro_response = initial_chat.get("intro_message","Hey I am your assistant, how can I help you?")
+                suggested_questions = initial_chat.get("suggested_questions", [])
+                print(intro_response)
+                print(suggested_questions)
+                
+                update_initial_chat_data = update_chat_history(session_id,username,asset_id,"",intro_response)  # update chat history with intro message
+                return ChatHistoryOutputSchema(
+                    status_code=200,
+                    status_message="Success",
+                    data= [ChatHistoryModel(
+                        session_id=session_id,
+                        user_name=username,
+                        asset_id=asset_id,
+                        conversation=intro_response,
+                        updated_at=updated_at,
+                        next_prompt=suggested_questions
+                    )]
+
+                )
             conversation = record["conversation"]
             if conversation is None:
                 conversation = []
@@ -38,7 +64,8 @@ async def fetch_chat_history(root,info,session_id):
                 user_name=record["user_name"],
                 asset_id=record["asset_id"],
                 conversation=conversation_messages,
-                updated_at=record["updated_at"]
+                updated_at=record["updated_at"],
+                next_prompt=[] # using agent_type as next_prompt for demonstration, can be enhanced to fetch specific next prompts based on conversation context
             )]
 
         return ChatHistoryOutputSchema(
@@ -54,6 +81,184 @@ async def fetch_chat_history(root,info,session_id):
             data=[]
         )
     
+
+async def initial_chat_history(session_id,asset_id,agent_details):
+    try:
+        db_pool = await get_db_pool()
+        if isinstance(db_pool, DBConnectionError):
+            raise Exception(str(db_pool.error))
+        # ensure to fetch the llm config details from DB
+        async with db_pool.acquire() as conn:
+            llm_config = await conn.fetchrow(
+                """
+                SELECT model,endpoint,token
+                FROM neump.llm_config
+                WHERE provider = 'Azure OpenAI'
+                """
+            )
+        if not llm_config:
+            raise Exception("Azure OpenAI configuration not found in the database.")
+        
+
+        endpoint = llm_config.get("endpoint")
+        api_key = llm_config.get("token")
+        deployment_name = llm_config.get("model")  # model deployment
+        api_version = "2024-02-15-preview"
+
+        llm = AzureChatOpenAI(
+            azure_endpoint=endpoint,
+            api_key=api_key,
+            azure_deployment=deployment_name,
+            api_version=api_version,
+            temperature=0,
+            max_retries=2,
+        )
+
+        print("Initialized AzureChatOpenAI:", llm)
+
+        if not endpoint or not api_key or not deployment_name:
+            raise Exception("Missing Azure OpenAI credentials")
+
+        # Build prompt with agent context
+        agent_name = agent_details.get("agent_name", "AI Assistant")
+        agent_type = agent_details.get("agent_type", "general assistant")
+        description = agent_details.get("description", "No description available.")
+
+        prompt = f"""
+            You are {agent_name}, a {agent_type}.
+
+            Your task is to generate:
+            1. A friendly and informative introduction message (5–6 lines) explaining:
+            - Who you are
+            - What you do
+            - Your key capabilities (based on description)
+            - Keep it conversational and engaging (like a smart assistant)
+
+            2. Then generate 3–4 short natural follow-up user questions.
+
+            Agent Details:
+            {description}
+
+            Rules:
+            - Introduction should be engaging and human-like
+            - Mention capabilities naturally (not as a list)
+            - Keep total intro within 5–6 lines
+            - Questions should be short and relevant
+            - No explanations
+            - you can use emojis to make the intro more friendly and engaging
+
+            Output format (STRICT JSON):
+            {{
+            "intro_message": "string",
+            "suggested_questions": ["Question 1", "Question 2", "Question 3"]
+            }}
+
+            Example tone:
+            👋 Welcome! I'm the Outage Detection & Response Agent. I monitor systems in real-time and help detect issues early.
+            I analyze multiple data sources to identify anomalies and ensure smooth operations.
+            Would you like me to check something for you?
+            Suggested questions:
+            - Can you give me a system status update?
+            - What anomalies have you detected recently?
+            - How can you help me with performance monitoring?
+        """
+        print("prompt details : ", prompt)
+
+        #Azure OpenAI API call
+        messages = [
+            (
+                "system",
+                "You are a helpful assistant that generates follow-up questions based on the agent's response and context.",
+            ),
+            ("human", prompt),
+        ]
+        result = llm.invoke(messages)
+        print("Raw AI response:", result)
+        
+        #Extract response
+        content = result.content
+        print("AI response content:", content)
+
+        #Try parsing JSON list
+        response = json.loads(content)
+        print("Parsed response:", response)
+        print(type(content))
+        print(type(response))
+        
+        return response  # max 4 prompts
+
+    except Exception as e:
+        print(f"Error generating next prompts: {str(e)}")
+
+        # fallback prompts
+        return [
+            "Can you tell me more?",
+            "What are the next steps?",
+            "Can you explain this in detail?",
+            "Is there anything else I should know?"
+        ]
+
+
+async def update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response):
+    # This function can be used to update the chat history for a given session ID
+    #check session id present in chat history or not 
+    #update the {"role": "user", "content": user_prompt} and {"role": "assistant", "content": agent_response} together
+    try:
+        print("inside update chat history function")
+        db_pool = await get_db_pool()
+        if isinstance(db_pool, DBConnectionError):
+            raise Exception(str(db_pool.error))
+        # ensure AI response is also stored in chat history
+        async with db_pool.acquire() as conn:
+            chat_history = await conn.fetchrow(
+                """
+                SELECT conversation
+                FROM neump.chat_history
+                WHERE session_id = $1
+                """,
+                runtime_session_id
+            )
+            print(chat_history)
+            print(type(chat_history))
+
+            if chat_history:
+                conversation = chat_history['conversation']
+                print(type(chat_history))
+                if isinstance(conversation, str):
+                    conversation = json.loads(conversation)
+                print(type(chat_history))
+                conversation.append({"role": "user", "content": user_prompt})
+                conversation.append({"role": "assistant", "content": agent_response})
+                await conn.execute(
+                    """
+                    UPDATE neump.chat_history
+                    SET conversation = $1, updated_at = CURRENT_TIMESTAMP
+                    WHERE session_id = $2
+                    """,
+                    json.dumps(conversation),
+                    runtime_session_id
+                )
+            else:
+                conversation = [
+                            {"role": "user", "content": user_prompt},
+                            {"role": "assistant", "content": agent_response}
+                            ]
+                await conn.execute(
+                    """
+                    INSERT INTO neump.chat_history (session_id, user_name, asset_id, conversation)
+                    VALUES ($1, $2, $3, $4)
+                    """,
+                    runtime_session_id,
+                    username,
+                    asset_id,
+                    json.dumps(conversation)
+                )
+
+            
+        return conversation
+    except Exception as e:
+        print(f"ERROR while updating chat history: {str(e)}")
+        raise Exception("Failed to update chat history.")
 
 '''query fetchChatHistory {
     fetchChatHistory(sessionId: "session_id") {

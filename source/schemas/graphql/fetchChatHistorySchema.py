@@ -10,6 +10,7 @@ class ChatHistoryModel(graphene.ObjectType):
     asset_id = graphene.String()
     conversation = graphene.List(ConversationMessage)
     updated_at = graphene.DateTime()
+    next_prompt = graphene.List(graphene.String)
 
 class ChatHistoryOutputSchema(graphene.ObjectType):
     status_code = graphene.Int()
