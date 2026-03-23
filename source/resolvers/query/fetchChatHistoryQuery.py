@@ -1,17 +1,14 @@
+from datetime import datetime
 import json
 from langchain_openai import AzureChatOpenAI
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchChatHistorySchema import ChatHistoryOutputSchema, ChatHistoryModel,ConversationMessage
 
-async def fetch_chat_history(root,info,session_id,asset_id,agent_name,agent_description,capabilities,username,updated_at):
+async def fetch_chat_history(root,info,session_id,asset_id,username):
     try:
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
             raise Exception(str(db_pool.error))
-        agent_details = {"agent_name":agent_name,
-                         "description": agent_description,
-                         "agent_type": capabilities  # default type, can be enhanced to fetch specific type from DB if needed
-                         }
         query = """
             SELECT
                 session_id,
@@ -25,6 +22,25 @@ async def fetch_chat_history(root,info,session_id,asset_id,agent_name,agent_desc
         async with db_pool.acquire() as connection:
             record = await connection.fetchrow(query,session_id)
             if record is None:
+                agent_details = await connection.fetchrow(
+                        """
+                        SELECT name, capabilities, description
+                        FROM neump.agent
+                        WHERE asset_id = $1
+                        """,
+                        asset_id
+                    )
+                if not agent_details:
+                    raise Exception(f"No agent details found for asset_id: {asset_id}")
+                print("agent table details : ",agent_details)
+
+                agent_name = agent_details.get("name")  # default response if name is not present
+                agent_type = agent_details.get("capabilities")
+                description = agent_details.get("description")  # default response if description is not present
+                agent_details = {"agent_name":agent_name,
+                         "description": description,
+                         "agent_type": agent_type  # default type, can be enhanced to fetch specific type from DB if needed
+                         }
                 initial_chat = initial_chat_history(session_id=session_id,asset_id=asset_id,agent_details=agent_details)  # create initial chat history record
                 intro_response = initial_chat.get("intro_message","Hey I am your assistant, how can I help you?")
                 suggested_questions = initial_chat.get("suggested_questions", [])
@@ -32,6 +48,7 @@ async def fetch_chat_history(root,info,session_id,asset_id,agent_name,agent_desc
                 print(suggested_questions)
                 
                 update_initial_chat_data_response = update_initial_chat_history(session_id,username,asset_id,intro_response)  # update chat history with intro message
+                updated_at = datetime.now()  # get the current timestamp for updated_at field
                 return ChatHistoryOutputSchema(
                     status_code=200,
                     status_message="Success",
@@ -227,7 +244,7 @@ async def update_initial_chat_history(runtime_session_id,username,asset_id,agent
                 if isinstance(conversation, str):
                     conversation = json.loads(conversation)
                 print(type(chat_history))
-                conversation.append({"role": "user", "content": user_prompt})
+                # conversation.append({"role": "user", "content": user_prompt})
                 conversation.append({"role": "assistant", "content": agent_response})
                 await conn.execute(
                     """
