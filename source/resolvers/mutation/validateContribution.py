@@ -41,6 +41,19 @@ class ValidateContributionMutation(Mutation):
             # Fetch compliance checks
             compliance_checks = await get_validations_by_names(db_pool, validators, department_id)
             if not compliance_checks:
+                agent_update_status = await update_agent_status(
+                    db_pool=db_pool,
+                    agent_id=kwargs["agent_id"],
+                    status="validated"
+                )
+                if not agent_update_status:
+                    return ValidateContributionResponseSchema(
+                        status_code=500,
+                        status_message="Failed to update validation status",
+                        contribution_id=contribution_id,
+                        compliance_checks=[]
+                    )
+
                 return ValidateContributionResponseSchema(
                     status_code=404,
                     status_message="No compliance checks configured",

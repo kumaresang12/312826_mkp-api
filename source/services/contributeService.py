@@ -443,6 +443,7 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
             a.version,
             a.contribution_id,
             a.validation_status as contribution_status,
+            a.branch,
             a.merge_ref,
             a.created_by,
             d.department_name,
