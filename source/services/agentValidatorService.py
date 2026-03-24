@@ -125,7 +125,6 @@ def validate_agent_service(manifest):
 
         try:
             resp = requests.get(full_url, timeout=10)
-
             chat_status = resp.status_code
 
             if 200 <= chat_status < 400:
@@ -147,9 +146,7 @@ def validate_agent_service(manifest):
 
     else:
         config_block = deployment.get("hasUI", {}).get("config", {})
-
         authentication = config_block.get("authentication")
-
         input_prompt = manifest.get("input_output", {}).get("input", {}).get("input_prompt", {})
         chat_test = input_prompt.get("chat_test", {})
 
@@ -179,7 +176,6 @@ def validate_agent_service(manifest):
                 chat_body = chat_resp.json()
             except Exception:
                 chat_body = chat_resp.text
-
 
         except Exception as e:
             raise Exception(f"Chat endpoint failed: {str(e)}")
