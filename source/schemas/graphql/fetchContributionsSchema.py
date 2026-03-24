@@ -14,6 +14,7 @@ class ContributionItemModel(graphene.ObjectType):
     version = graphene.String()
     contribution_id = graphene.UUID()
     contribution_status = graphene.String()
+    branch = graphene.String()
     merge_ref = graphene.String()
     duration = graphene.String()
     created_by = graphene. String()
