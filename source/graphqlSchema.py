@@ -50,6 +50,9 @@ from schemas.graphql.addCatalogDataSchema import AddCatalogDataResponseType
 from schemas.graphql.fetchCatalogDataSchema import FetchCatalogDataResponseType
 from schemas.graphql.saveCatalogDataSchema import SaveCatalogDataResponseType
 from schemas.graphql.fetchLeftNavCatalogDataSchema import FetchLeftNavCatalogResponseType
+from schemas.graphql.fetchDisplayCardSchema import FetchDisplayCardResponseType
+from schemas.graphql.updateDisplayCardSchema import UpdateDisplayCardItemsResponseType
+
 
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
@@ -100,6 +103,7 @@ from resolvers.query.fetchCatalogDataQuery import fetch_catalog_data_resolver
 from resolvers.query.fetchLeftNavCatalogDataQuery import fetch_left_nav_catalog_data_resolver
 from resolvers.query.navigationPaneQuery import NavigationPaneQuery
 from resolvers.query.runtimeQuery import RuntimeQuery
+from resolvers.query.fetchDisplayCardQuery import fetch_display_card_resolver
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
@@ -144,6 +148,7 @@ from resolvers.mutation.saveCatalogDataMutation import SaveCatalogData
 
 from resolvers.mutation.navigationPaneMutation import NavigationPaneMutation
 from resolvers.mutation.runtimeMutation import RuntimeMutation
+from resolvers.mutation.updateDisplayCardMutation import UpdateDisplayCardItems
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -184,6 +189,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     validateAgent = graphene.Field(ValidateAgentOutput,input=ValidateAgentInput(required=True),resolver=validate_agent)
     fetchCatalogData = graphene.Field(FetchCatalogDataResponseType, resolver=fetch_catalog_data_resolver)
     fetchLeftNavCatalogData = graphene.Field(FetchLeftNavCatalogResponseType, resolver=fetch_left_nav_catalog_data_resolver)
+    fetchDisplayCardItems = graphene.Field(FetchDisplayCardResponseType, resolver=fetch_display_card_resolver)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
@@ -215,5 +221,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     addCatalog = AddCatalog.Field()
     addCatalogData = AddCatalogData.Field()
     saveCatalogData = SaveCatalogData.Field()
+    updateDisplayCardItems = UpdateDisplayCardItems.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
