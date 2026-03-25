@@ -175,7 +175,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchDepartments = graphene.Field(DepartmentOutputSchema, resolver=fetch_departments)
     fetchObjectStoredata = graphene.Field(FetchObjectStoreOutputSchema, resolver=fetch_object_store_data)
     featuredAgents = graphene.Field(FeaturedAssetsOutput,resolver=featured_assets_query)
-    recommendAgents = graphene.Field(RecommendAgentsOutputSchema,name=graphene.String(),department_id=graphene.Int(),domain_ids=graphene.List(graphene.Int), resolver = recommend_agents_query)
+    recommendAgents = graphene.Field(RecommendAgentsOutputSchema,name=graphene.String(),department_id=graphene.Int(),domain_ids=graphene.List(graphene.Int), lang=graphene.String(), resolver = recommend_agents_query)
     fetch_favorite_agents = graphene.Field(FetchUserAssetsOutput,enterprise_id=graphene.String(required=True),resolver=fetch_user_assets)
     fetch_sections = graphene.Field(FetchCatalogOutput,resolver=fetch_sections)
     validateAgent = graphene.Field(ValidateAgentOutput,input=ValidateAgentInput(required=True),resolver=validate_agent)

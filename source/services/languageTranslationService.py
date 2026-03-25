@@ -1,24 +1,23 @@
-# pip install fastapi uvicorn redis azure-ai-translation-text
-
 import hashlib
 import json
 import os
+import time
+import asyncio
 from typing import List, Dict, Any
-from fastapi import FastAPI, Query
 import redis.asyncio as redis
 from openai import AsyncAzureOpenAI
 
-app = FastAPI()
-
-# 1. Setup Clients
-# Using the env variables you provided
+# 1. Setup Clients (Global for connection pooling)
 client = AsyncAzureOpenAI(
-    azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
-    api_key=os.getenv("AZURE_OPENAI_API_KEY"),
-    api_version=os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-01")
+    azure_endpoint=os.getenv("LANG_AZURE_OPENAI_ENDPOINT"),
+    api_key=os.getenv("LANG_AZURE_OPENAI_API_KEY"),
+    api_version=os.getenv("LANG_AZURE_OPENAI_API_VERSION")
 )
 
-redis_client = redis.from_url(os.getenv("REDIS_URL", "redis://redis.ethan.svc.cluster.local:6378"), decode_responses=True)
+redis_client = redis.from_url(
+    os.getenv("REDIS_URL", "redis://redis.ethan.svc.cluster.local:6378"), 
+    decode_responses=True
+)
 
 class TranslationService:
     def __init__(self, model: str):
@@ -29,80 +28,109 @@ class TranslationService:
         return f"i18n:{target_lang}:{content_hash}"
 
     async def translate_batch(self, texts: List[str], target_lang: str) -> Dict[str, str]:
-        """Translates a list of strings in a single GPT-4 call."""
+        """Translates a small chunk of strings."""
         if not texts:
             return {}
 
-        prompt = f"Translate the following JSON list of strings into {target_lang}. Return ONLY a JSON list of strings in the same order."
-        
-        response = await client.chat.completions.create(
-            model=self.model,
-            messages=[
-                {"role": "system", "content": "You are a professional translator. Output only valid JSON lists."},
-                {"role": "user", "content": f"{prompt}\n{json.dumps(texts)}"}
-            ],
-            response_format={"type": "json_object"} # Ensures GPT-4 returns valid JSON
+        # Optimized System Prompt: "Strict Mode" for speed
+        system_message = (
+            f"Translate to {target_lang}. Input is a JSON list. "
+            "Return ONLY a JSON object with original keys and translated values. "
+            "Maintain technical accuracy. No conversational filler."
         )
         
-        # Parse the response (GPT-4 might wrap it in an object like {"translations": [...]})
-        result = json.loads(response.choices[0].message.content)
-        # Extract the list regardless of key name GPT uses
-        translated_list = list(result.values())[0] if isinstance(result, dict) else result
-        return dict(zip(texts, translated_list))
+        try:
+            response = await client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": system_message},
+                    {"role": "user", "content": json.dumps(texts)}
+                ],
+                response_format={"type": "json_object"},
+                temperature=0  # Faster, deterministic output
+            )
+            
+            raw_content = response.choices[0].message.content
+            return json.loads(raw_content)
+        except Exception as e:
+            print(f"Error in translate_batch chunk: {e}")
+            return {}
 
     async def process_data(self, data: List[Dict], fields: List[str], target_lang: str):
+        start = time.time()
         if target_lang.lower() in ["en", "english"]:
             return data
 
-        # Step A: Collect all strings that need translation (check Redis first)
+        # 1. Collect all unique strings
+        text_to_ckey = {}
+        for item in data:
+            for field in fields:
+                val = item.get(field)
+                if not val: continue
+                texts = val if isinstance(val, list) else [val]
+                for t in texts:
+                    if t not in text_to_ckey:
+                        text_to_ckey[t] = self.get_cache_key(t, target_lang)
+
+        # 2. Batch Fetch from Redis (MGET)
+        all_ckeys = list(text_to_ckey.values())
+        all_texts = list(text_to_ckey.keys())
+        cached_values = await redis_client.mget(*all_ckeys)
+        
+        cache_map = {}
         needed_translations = []
-        cache_map = {} # To keep track of what we already have
 
-        for item in data:
-            for field in fields:
-                val = item.get(field)
-                if not val: continue
-                
-                texts_to_check = val if isinstance(val, list) else [val]
-                for text in texts_to_check:
-                    ckey = self.get_cache_key(text, target_lang)
-                    cached = await redis_client.get(ckey)
-                    if cached:
-                        cache_map[ckey] = cached
-                    else:
-                        needed_translations.append(text)
-        print("cache_map length : ", len(cache_map))
+        for text, cached_val, ckey in zip(all_texts, cached_values, all_ckeys):
+            if cached_val:
+                cache_map[ckey] = cached_val
+            else:
+                needed_translations.append(text)
 
-        # Step B: Call Azure OpenAI for the "Misses"
+        print(f"Redis check (MGET) took: {time.time() - start:.4f}s")
+        mid = time.time()
+
+        # 3. Call Azure with Parallel Chunking
         if needed_translations:
-            # Remove duplicates to save tokens
-            unique_needed = list(set(needed_translations))
-            new_translations = await self.translate_batch(unique_needed, target_lang)
+            # Chunking strategy: 20 strings per worker (prevents timeouts/bloat)
+            chunk_size = 20 
+            chunks = [needed_translations[i:i + chunk_size] for i in range(0, len(needed_translations), chunk_size)]
             
-            # Step C: Save new translations to Redis
-            for original, translated in new_translations.items():
-                ckey = self.get_cache_key(original, target_lang)
-                await redis_client.setex(ckey, 2592000, translated) # 30 day TTL
-                cache_map[ckey] = translated
+            print(f"Firing {len(chunks)} parallel Azure requests...")
+            
+            # Fire all chunks simultaneously
+            tasks = [self.translate_batch(chunk, target_lang) for chunk in chunks]
+            chunk_results = await asyncio.gather(*tasks)
+            
+            new_translations = {}
+            for res in chunk_results:
+                new_translations.update(res)
+            
+            # Batch save to Redis using a Pipeline
+            async with redis_client.pipeline(transaction=True) as pipe:
+                for original, translated in new_translations.items():
+                    ckey = self.get_cache_key(original, target_lang)
+                    await pipe.setex(ckey, 2592000, translated)
+                    cache_map[ckey] = translated
+                await pipe.execute()
 
-        # Step D: Rebuild the final object
+        print(f"Total Azure (Parallel) took: {time.time() - mid:.4f}s")
+        final = time.time()
+
+        # 4. Rebuild the final object
         for item in data:
             for field in fields:
                 val = item.get(field)
                 if not val: continue
-                
                 if isinstance(val, list):
                     item[field] = [cache_map.get(self.get_cache_key(t, target_lang), t) for t in val]
                 else:
                     item[field] = cache_map.get(self.get_cache_key(val, target_lang), val)
-        
-        print("final data: ", data)
-        
+
+        print(f"Final response build took: {time.time() - final:.4f}s")
         return data
 
-async def get_agents(payload: List[Dict], lang: str = "Spanish"):
-    service = TranslationService(model=os.getenv("AZURE_OPENAI_MODEL", "genwizard-clientdemo-gpt4"))
-    fields = ["name", "description", "capabilities", "catalog_data_name"]
-    
-    translated_results = await service.process_data(payload, fields, lang)
-    return translated_results
+# 4. Initialize Service Globally
+service = TranslationService(model=os.getenv("LANG_AZURE_OPENAI_DEPLOYMENT"))
+
+async def get_agents(payload: List[Dict], lang: str, fields: List[str]):
+    return await service.process_data(payload, fields, lang)
