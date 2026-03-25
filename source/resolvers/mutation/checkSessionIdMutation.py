@@ -31,7 +31,7 @@ class CheckSessionIdMutation(Mutation):
                 if exists and (exists['created_at'] is not None) and (exists['created_at'] > (datetime.now() - timedelta(hours=8))):
                     return CheckSessionIdOutputSchema(status_code = 200, status_message="success", data=SessionIdDetails(session_id=exists['session_id'], is_new=False))
                 elif exists and (exists['created_at'] is not None) and (exists['created_at'] <= (datetime.now() - timedelta(hours=8))):
-                    new_session_id = str(uuid6.uuid7().hex)
+                    new_session_id = str(uuid6.uuid7())
                     await conn.execute(
                         """
                         UPDATE neump.session_management 
@@ -44,7 +44,7 @@ class CheckSessionIdMutation(Mutation):
                     )
                     return CheckSessionIdOutputSchema(status_code = 200, status_message="success", data=SessionIdDetails(session_id=new_session_id, is_new=True))
                 else:
-                    new_session_id = str(uuid6.uuid7().hex)
+                    new_session_id = str(uuid6.uuid7())
                     await conn.execute(
                         """
                         INSERT INTO neump.session_management (user_name, session_id, asset_id, agent_name, created_at)
