@@ -112,6 +112,7 @@ from resolvers.mutation.validateContribution import ValidateContributionMutation
 from resolvers.mutation.reviewContribution import ReviewContributionMutation
 from resolvers.mutation.approveContribution import ApproveContributionMutation
 from resolvers.mutation.rejectContribution import RejectContributionMutation
+from resolvers.mutation.needsChangesContribution import NeedsChangesContributionMutation
 from resolvers.mutation.llmconfigMutation import LlmConfigMutation
 from resolvers.mutation.projectMutation import ProjectMutation
 from resolvers.mutation.scmConfigMutation import SCMConfigMutation
@@ -192,6 +193,7 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     reviewContribution = ReviewContributionMutation.Field()
     approveContribution = ApproveContributionMutation.Field()
     rejectContribution = RejectContributionMutation.Field()
+    needsChangesContribution = NeedsChangesContributionMutation.Field()
     scmconfig = SCMConfigMutation.Field()
     generateManifest = GenerateManifestMutation.Field()
     uploadManifest = UploadManifestMutation.Field()

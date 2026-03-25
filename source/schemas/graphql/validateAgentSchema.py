@@ -12,7 +12,7 @@ class ValidateAgentData(graphene.ObjectType):
     warnings = graphene.List(graphene.String)
 
     agentName = graphene.String()
-
+    agentMode = graphene.String()
     healthStatus = graphene.Int()
     chatStatus = graphene.Int()
 
