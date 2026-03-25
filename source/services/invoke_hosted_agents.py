@@ -2,6 +2,6 @@ from httpx import AsyncClient
 
 async def invoke_hosted_agent(agent_endpoint):
     async with AsyncClient() as client:
-        payload = {}
-        response = await client.post(agent_endpoint, data=payload)
+        headers = {"Content-Type": "application/json"}
+        response = await client.post(agent_endpoint, content=b"", headers=headers)
         return response.json()
