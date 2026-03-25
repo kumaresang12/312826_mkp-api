@@ -3,6 +3,7 @@ import json
 from langchain_openai import AzureChatOpenAI
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from services.AgentCoreService import invoke_agentCore_runtime 
+from services.invoke_hosted_agents import invoke_hosted_agent
 from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSchema,AgentRuntimeOutputDetails
 
 
@@ -227,6 +228,11 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             # Call the Azure ChatGPT invocation function here
             pass
 
+        if agent_runtime_type == 'hosted':
+            # Call the hosted agent invocation function here
+            await invoke_hosted_agent(agent_endpoint="https://kubernetescartridgefactory.gvsmb.com/error-analysis-agent/analyze-jenkins")
+            pass
+
         if agent_runtime_type == 'Custom':
             print("Custom agent invocation logic goes here")
             llm_config = await fetch_llm_config()
@@ -306,4 +312,3 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             status_message="Invocation failed",
             data=AgentRuntimeOutputDetails(agent_response="Failed to invoke agent runtime.", next_prompt=[])
         )
-

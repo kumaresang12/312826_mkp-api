@@ -5,7 +5,6 @@ asyncpg==0.30.0
 uuid6==2025.0.1
 cryptography==46.0.3
 PyJWT==2.10.1
-httpx==0.28.1
 a2a-sdk==0.3.20
 python-dotenv==1.2.1
 websockets==15.0.1
