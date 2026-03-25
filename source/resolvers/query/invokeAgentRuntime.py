@@ -252,7 +252,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             print("Custom agent invocation logic goes here")
             llm_config = await fetch_llm_config()
             
-            llm = await initialize_azure_llm(llm_config)
+            llm = initialize_azure_llm(llm_config)
             # Build prompt with agent context
             prompt = f"""
                 You are {agent_name}, a {agent_type}.
