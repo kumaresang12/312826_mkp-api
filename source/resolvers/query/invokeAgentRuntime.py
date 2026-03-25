@@ -184,7 +184,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         async with db_pool.acquire() as conn:
             agent_details = await conn.fetchrow(
                 """
-                SELECT name, capabilities, description,end_point
+                SELECT name, capabilities, description,agent_endpoint,runtime
                 FROM neump.agent
                 WHERE asset_id = $1
                 """,
@@ -194,17 +194,32 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 raise Exception(f"No agent details found for asset_id: {asset_id}")
             print("runtime registry agent table details : ",agent_details)
 
+            #fetch runtime details from runtime registry based on runtine name
+            result = await conn.fetchrow(
+                """
+                SELECT runtime_name, registration_type, cloud, service, region, details
+                FROM neump.runtime_registry
+                WHERE runtime_name = $1
+                """,
+                agent_details.get("runtime")
+            )
+
+            if not result:
+                raise Exception(f"No  runtime found for runtime: {agent_details.get('runtime')}")
+            print("runtime registry agent table details : ",result)
+
         agent_name = agent_details.get("name")
         agent_type = agent_details.get("capabilities")
         description = agent_details.get("description")
-        end_point = agent_details.get("end_point")
+        agent_endpoint = agent_details.get("agent_endpoint")
+        service = result.get("service")
 
         input_data = json.dumps({"prompt": user_prompt})
         runtime_session_id = session_id
 
         #check the agent runtime type and call the respective invocation function
-        if agent_runtime_type == 'AWS_Bedrock_AgentCore':
-            agent_runtime_arn = end_point
+        if service == 'AWS_Bedrock_AgentCore':
+            agent_runtime_arn = agent_endpoint
             region = "eu-central-1" 
             print(agent_runtime_arn)
             print("inside the AWS bed Rock agentcore function")
@@ -220,20 +235,20 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             agent_response = response["response"]
             print(agent_response)
             
-        if agent_runtime_type == 'Google_Vertex_AI':
+        if service == 'Google_Vertex_AI':
             # Call the Google Vertex AI invocation function here
             pass
         
-        if agent_runtime_type == 'Azure_ChatGPT':
+        if service == '':
             # Call the Azure ChatGPT invocation function here
             pass
 
-        if agent_runtime_type == 'hosted':
+        if service == 'hosted':
             # Call the hosted agent invocation function here
             await invoke_hosted_agent(agent_endpoint="https://kubernetescartridgefactory.gvsmb.com/error-analysis-agent/analyze-jenkins")
             pass
 
-        if agent_runtime_type == 'Custom':
+        if service == 'Custom':
             print("Custom agent invocation logic goes here")
             llm_config = await fetch_llm_config()
             
