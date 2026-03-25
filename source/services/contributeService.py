@@ -226,6 +226,24 @@ async def update_reject_status(db_pool, agent_id: int) -> bool:
         )
 
         return result == "UPDATE 1"    
+
+async def update_agent_status( db_pool, agent_id: int, status: str ) -> bool:
+    """
+    Update contribution_status for given agent_id.
+    Returns True if updated, else False.
+    """
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.agent
+            SET validation_status = $1,
+                updated_at = now()
+            WHERE agent_id = $2
+            """,
+            status, agent_id
+        )
+
+        return result == "UPDATE 1"
     
 async def fetch_validator_status_by_contribution(db_pool, contribution_id):
     """
@@ -425,6 +443,7 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
             a.version,
             a.contribution_id,
             a.validation_status as contribution_status,
+            a.branch,
             a.merge_ref,
             a.created_by,
             d.department_name,

@@ -52,7 +52,11 @@ from schemas.graphql.saveCatalogDataSchema import SaveCatalogDataResponseType
 from schemas.graphql.fetchLeftNavCatalogDataSchema import FetchLeftNavCatalogResponseType
 from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSchema
 from schemas.graphql.fetchChatHistorySchema import ChatHistoryOutputSchema
-#Query 
+from schemas.graphql.fetchDisplayCardSchema import FetchDisplayCardResponseType
+from schemas.graphql.updateDisplayCardSchema import UpdateDisplayCardItemsResponseType
+
+
+#Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
 from resolvers.query.fetchAssetTypeQuery import fetch_asset_types
 from resolvers.query.fetchEcosystemPartner import fetch_ecosystem_partner
@@ -102,6 +106,9 @@ from resolvers.query.fetchLeftNavCatalogDataQuery import fetch_left_nav_catalog_
 from resolvers.query.navigationPaneQuery import NavigationPaneQuery
 from resolvers.query.invokeAgentRuntime import runtime_invocation_handler
 from resolvers.query.fetchChatHistoryQuery import fetch_chat_history
+from resolvers.query.runtimeQuery import RuntimeQuery
+from resolvers.query.fetchDisplayCardQuery import fetch_display_card_resolver
+
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
 from resolvers.mutation.removeCartMutation import RemoveCartMutation
@@ -113,6 +120,7 @@ from resolvers.mutation.validateContribution import ValidateContributionMutation
 from resolvers.mutation.reviewContribution import ReviewContributionMutation
 from resolvers.mutation.approveContribution import ApproveContributionMutation
 from resolvers.mutation.rejectContribution import RejectContributionMutation
+from resolvers.mutation.needsChangesContribution import NeedsChangesContributionMutation
 from resolvers.mutation.llmconfigMutation import LlmConfigMutation
 from resolvers.mutation.projectMutation import ProjectMutation
 from resolvers.mutation.scmConfigMutation import SCMConfigMutation
@@ -144,8 +152,10 @@ from resolvers.mutation.saveCatalogDataMutation import SaveCatalogData
 
 from resolvers.mutation.navigationPaneMutation import NavigationPaneMutation
 from resolvers.mutation.checkSessionIdMutation import CheckSessionIdMutation
+from resolvers.mutation.runtimeMutation import RuntimeMutation
+from resolvers.mutation.updateDisplayCardMutation import UpdateDisplayCardItems
 
-class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,graphene.ObjectType):
+class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
     fetchSolutions = graphene.Field(SolutionOutputSchema, resolver=fetch_solutions)
     fetchEcosystemPartner = graphene.Field(EcosystemOutputSchema, resolver=fetch_ecosystem_partner)
@@ -184,10 +194,11 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     validateAgent = graphene.Field(ValidateAgentOutput,input=ValidateAgentInput(required=True),resolver=validate_agent)
     fetchCatalogData = graphene.Field(FetchCatalogDataResponseType, resolver=fetch_catalog_data_resolver)
     fetchLeftNavCatalogData = graphene.Field(FetchLeftNavCatalogResponseType, resolver=fetch_left_nav_catalog_data_resolver)
+    fetchDisplayCardItems = graphene.Field(FetchDisplayCardResponseType, resolver=fetch_display_card_resolver)
     invokeAgentRuntime = graphene.Field(InvokeAgentRuntimeOutputSchema, asset_id=graphene.String(required=True), agent_runtime_type=graphene.String(required=True), username=graphene.String(required=True), user_prompt=graphene.String(required=True), session_id=graphene.String(required=True), resolver=runtime_invocation_handler)
     fetchChatHistory = graphene.Field(ChatHistoryOutputSchema, session_id=graphene.String(required=True), asset_id=graphene.String(required=True), username=graphene.String(required=True), resolver=fetch_chat_history)
     
-class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,graphene.ObjectType):
+class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
     removeCart = RemoveCartMutation.Field()
     saveContribution = SaveContributionMutation.Field()
@@ -195,6 +206,7 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     reviewContribution = ReviewContributionMutation.Field()
     approveContribution = ApproveContributionMutation.Field()
     rejectContribution = RejectContributionMutation.Field()
+    needsChangesContribution = NeedsChangesContributionMutation.Field()
     scmconfig = SCMConfigMutation.Field()
     generateManifest = GenerateManifestMutation.Field()
     uploadManifest = UploadManifestMutation.Field()
@@ -217,5 +229,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     addCatalogData = AddCatalogData.Field()
     saveCatalogData = SaveCatalogData.Field()
     checkSessionId = CheckSessionIdMutation.Field()
+    updateDisplayCardItems = UpdateDisplayCardItems.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
