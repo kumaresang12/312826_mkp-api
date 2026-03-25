@@ -63,7 +63,7 @@ def invoke_custom_llm(llm, system_prompt, prompt):
     content = result.content
     print("AI response content:", content)
 
-    return json.loads(content)
+    return content
 
 
 async def update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response):
@@ -160,6 +160,7 @@ async def generate_next_prompt(agent_response, agent_details):
         system_prompt = "You are a helpful assistant that generates follow-up questions based on the agent's response and context."
         #Azure OpenAI API call
         response = invoke_custom_llm(llm, system_prompt, prompt)
+        response = json.loads(response)
         print("Parsed response:", response)
         return response 
 
@@ -295,11 +296,9 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 - Helpful, not dismissive
                 - Clear and direct
 
-                Output Format (STRICT):
-                Output as JSON list with a single string element containing your response based on the above rules.
-
-                Example:
-                    ["your final answer here"]
+                Output:
+                - Return only the final response to the user.
+                - No explanations about validation or classification.
             """
             system_prompt = "You are a helpful assistant that answers user queries with validation and relevance checks. Always ensure your response is accurate and based on the provided information. If the user's query is unclear, ask for clarification. If the query is outside your knowledge, politely decline to answer."
             #Azure OpenAI API call
