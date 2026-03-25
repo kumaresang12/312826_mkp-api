@@ -239,7 +239,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             # Call the Google Vertex AI invocation function here
             pass
         
-        if service == '':
+        if service == 'Microsoft foundry':
             # Call the Azure ChatGPT invocation function here
             pass
 
@@ -296,9 +296,13 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 - Helpful, not dismissive
                 - Clear and direct
 
-                Output:
-                - Return only the final response to the user.
-                - No explanations about validation or classification.
+                Output Format (STRICT):
+                Return ONLY valid JSON. No extra text.
+
+                Example:
+                {{
+                    "response": "your final answer here"
+                }}
             """
             system_prompt = "You are a helpful assistant that answers user queries with validation and relevance checks. Always ensure your response is accurate and based on the provided information. If the user's query is unclear, ask for clarification. If the query is outside your knowledge, politely decline to answer."
             #Azure OpenAI API call
