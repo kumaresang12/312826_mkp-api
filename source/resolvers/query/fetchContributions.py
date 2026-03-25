@@ -48,6 +48,7 @@ async def fetch_contributions(root, info, **kwargs):
                     "agent_type": row["agent_type"],
                     "version": row["version"],
                     "contribution_status": row["contribution_status"],
+                    "branch": row["branch"],
                     "merge_ref": row["merge_ref"],
                     "contribution_id": cid,
                     "duration": row["duration"],
@@ -74,6 +75,7 @@ async def fetch_contributions(root, info, **kwargs):
                 version=meta[cid]["version"],
                 contribution_id=meta[cid]["contribution_id"],
                 contribution_status=meta[cid]["contribution_status"],
+                branch=meta[cid]["branch"],
                 merge_ref=meta[cid]["merge_ref"],
                 duration=meta[cid]["duration"],
                 created_by=meta[cid]["created_by"],
@@ -115,6 +117,7 @@ query FetchContributions {
             version
             contributionId
             contributionStatus
+            branch
             mergeRef
             duration
             createdBy
