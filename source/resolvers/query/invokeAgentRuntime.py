@@ -44,8 +44,7 @@ def initialize_azure_llm(llm_config):
         api_key=api_key,
         azure_deployment=deployment_name,
         api_version="2024-02-15-preview",
-        temperature=0,
-        max_retries=2,
+        temperature=0
     )
 
     print("Initialized AzureChatOpenAI:", llm)
@@ -297,12 +296,10 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 - Clear and direct
 
                 Output Format (STRICT):
-                Return ONLY valid JSON. No extra text.
+                Output as JSON list with a single string element containing your response based on the above rules.
 
                 Example:
-                {{
-                    "response": "your final answer here"
-                }}
+                    ["your final answer here"]
             """
             system_prompt = "You are a helpful assistant that answers user queries with validation and relevance checks. Always ensure your response is accurate and based on the provided information. If the user's query is unclear, ask for clarification. If the query is outside your knowledge, politely decline to answer."
             #Azure OpenAI API call
