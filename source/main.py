@@ -17,6 +17,7 @@ from config.config import (
     KAFKA_SASL_MECHANISM,
     KAFKA_SASL_USERNAME,
     KAFKA_SASL_PASSWORD,
+    BASE_PATH
 )
 
 
@@ -86,7 +87,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"Kafka shutdown cleanup failed (ignored): {e}")
 
-app = FastAPI(root_path="/marketplaceapi", lifespan=lifespan)
+app = FastAPI(root_path=f"/{BASE_PATH}/marketplace-api", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

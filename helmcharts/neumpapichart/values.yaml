@@ -75,6 +75,7 @@ global:
     KAFKA_TOPIC_FOR_CHECKOUT: ""
     CLOUDFRONT_COOKIE_PATHS: ""
     SECRET_STORE_MCP_URL: ""
+    BASE_PATH: ""
 
 deployment:
   # Annotations to add to deployment
@@ -89,7 +90,7 @@ image:
   pullPolicy: IfNotPresent
  # Overrides the image tag whose default is the chart appVersion.
 
-api_base_path: "/marketplaceapi(/|$)(.*)"
+api_base_path: "/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)"
 
 imagePullSecrets:
 - name: regcred
@@ -248,6 +249,7 @@ configmap:
     KAFKA_TOPIC_FOR_CHECKOUT: "{{- .Values.global.config.KAFKA_TOPIC_FOR_CHECKOUT }}"
     CLOUDFRONT_COOKIE_PATHS: "{{- .Values.global.config.CLOUDFRONT_COOKIE_PATHS }}"
     SECRET_STORE_MCP_URL: "{{- .Values.global.config.SECRET_STORE_MCP_URL }}"
+    BASE_PATH: "{{- .Values.global.config.BASE_PATH }}"
 
 
 #############RBAC Values###################
@@ -309,11 +311,11 @@ ingress:
       more_set_headers "X-Xss-Protection: 1; mode=block";
       more_set_headers "Strict-Transport-Security: max-age=31536000; includeSubDomains; preload" always;
       more_set_headers "Content-Security-Policy: frame-src 'self'; frame-ancestors 'self'; object-src 'none'";
-  path: "/marketplaceapi(/|$)(.*)"
+  path: "/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)"
   hosts:
     - host: "{{- .Values.global.ingress.host }}"
       paths:
-        - "{{- default `/marketplaceapi(/|$)(.*)` .Values.api_base_path }}" #/marketplaceapi(/|$)(.*)
+        - "{{- default `/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)` .Values.api_base_path }}" #/marketplaceapi(/|$)(.*)
   tls:
     - secretName: "{{- .Values.global.tls.secret }}"
       hosts:
