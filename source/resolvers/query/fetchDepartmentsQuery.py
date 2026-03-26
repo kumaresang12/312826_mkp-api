@@ -1,8 +1,9 @@
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchDepartmentSchema import DepartmentOutputSchema, DepartmentModel
 from services.auth.graphql_auth import graphql_require_auth
+from services.languageTranslationService import get_agents
 
-async def fetch_departments(root,info):
+async def fetch_departments(root,info, **kwargs):
 
     try:
         db_pool = await get_db_pool()
@@ -28,10 +29,14 @@ async def fetch_departments(root,info):
             )
             for r in records
         ]
+            
+        translating_fields = ["department_name"]
+        translated_data = get_agents(solutions, kwargs["lang"], translating_fields)
+
         return DepartmentOutputSchema(
             status_code=200,
             status_message="Success",
-            data=solutions
+            data=translated_data
         )
     except Exception as e:
         print(f"ERROR while Fetching Department Data: {str(e)}") 

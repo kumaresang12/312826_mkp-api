@@ -1,13 +1,14 @@
 import graphene
 from connector.database.postgresConnector import get_db_pool
 import services.fetchDisplayCardService as service
+from services.languageTranslationService import get_agents
 
 from schemas.graphql.fetchDisplayCardSchema import (
     FetchDisplayCardResponseType
 )
 
 
-async def fetch_display_card_resolver(root, info):
+async def fetch_display_card_resolver(root, info, **kwargs):
     """
     Resolver to fetch all display card items
     """
@@ -16,6 +17,8 @@ async def fetch_display_card_resolver(root, info):
         pool = await get_db_pool()
 
         result = await service.fetch_display_cards(pool)
+        translating_fields = ["card_name", "description"]
+        translated_data = get_agents(result, kwargs["lang"], translating_fields)
 
         if result is None:
             return FetchDisplayCardResponseType(
@@ -27,7 +30,7 @@ async def fetch_display_card_resolver(root, info):
         return FetchDisplayCardResponseType(
             status_code=200,
             status_message="Display card items fetched successfully",
-            data=result
+            data=translated_data
         )
 
     except Exception as e:

@@ -5,11 +5,12 @@ from schemas.graphql.navigationPaneTypeSchema import (
     NavigationPaneResponseType,
     NavigationPaneListResponseType
 )
+from services.languageTranslationService import get_agents
 
 
 class NavigationPaneQuery(graphene.ObjectType):
 
-    fetch_navigation_pane = graphene.Field(NavigationPaneListResponseType)
+    fetch_navigation_pane = graphene.Field(NavigationPaneListResponseType, lang=graphene.String())
 
     fetch_active_navigation_pane = graphene.Field(NavigationPaneListResponseType)
 
@@ -19,15 +20,17 @@ class NavigationPaneQuery(graphene.ObjectType):
     )
 
 
-    async def resolve_fetch_navigation_pane(self, info):
+    async def resolve_fetch_navigation_pane(self, info, **kwargs):
         pool = await get_db_pool()
 
         data = await service.get_all_navigation_panes(pool)
+        translating_fields = ["navigation_pane_name", "navigation_pane_description"]
+        translated_data = get_agents(data, kwargs["lang"], translating_fields)
 
         return NavigationPaneListResponseType(
             status_code=200,
             status_message="Success",
-            data=data
+            data=translated_data
         )
 
 
