@@ -73,5 +73,6 @@ global:
     KAFKA_TOPIC_FOR_CHECKOUT: "###KAFKA_TOPIC_FOR_CHECKOUT###"
     CLOUDFRONT_COOKIE_PATHS: "###CLOUDFRONT_COOKIE_PATHS###"    #comma separated list of paths eg: "/contribution,/assets"
     SECRET_STORE_MCP_URL: "###SECRET_STORE_MCP_URL###"
+    BASE_PATH: "###BASE_PATH###"
   neumpapi:
     image: "###IMAGE###"
