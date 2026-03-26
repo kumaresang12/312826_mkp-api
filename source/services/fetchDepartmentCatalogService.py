@@ -1,0 +1,49 @@
+from asyncpg import Pool
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+async def fetch_department_catalog(pool: Pool, department_id: int):
+    async with pool.acquire() as conn:
+        try:
+            rows = await conn.fetch("""
+                SELECT
+                    d.department_id,
+                    d.department_name,
+                    c.catalog_id,
+                    c.catalog_name,
+                    c.catalog_description,
+                    m.is_active AS catalog_active
+                FROM neump.department d
+                LEFT JOIN neump.department_catalog_mapper m
+                    ON d.department_id = m.department_id
+                LEFT JOIN neump.catalog c
+                    ON m.catalog_id = c.catalog_id
+                WHERE d.department_id = $1
+                ORDER BY c.catalog_id
+            """, department_id)
+
+            if not rows:
+                return None
+
+            department_data = {
+                "department_id": rows[0]["department_id"],
+                "department_name": rows[0]["department_name"],
+                "catalogs": []
+            }
+
+            for row in rows:
+                if row["catalog_id"]:
+                    department_data["catalogs"].append({
+                        "catalog_id": row["catalog_id"],
+                        "catalog_name": row["catalog_name"],
+                        "catalog_description": row["catalog_description"],
+                        "is_active": row["catalog_active"]
+                    })
+
+            return department_data
+
+        except Exception as e:
+            logger.error(f"Error fetching department catalogs: {str(e)}")
+            return None
