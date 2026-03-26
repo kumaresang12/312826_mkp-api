@@ -34,7 +34,7 @@ async def create_agent(db_pool, **data):
                 data.get("agent_type"), data.get("contribution_id"), data.get("name"), data.get("description"), data.get("audience"), data.get("version"), data.get("capabilities"), data.get("domain_ids"), data.get("department_id"),
                 data.get("repo_url"), data.get("branch"), data.get("a2a_compliant", True), data.get("mcp_compliant", False),
                 data.get("time_saved_per_exec", 0), data.get("cost_per_exec", 0), data.get("est_roi", 0), data.get("est_time_per_month", 0), data.get("est_net_val_per_month", 0), data.get("created_by"),
-                data.get("catalog_id", 1), data.get("catalog_data_id", 1)
+                data.get("catalog_id", []), data.get("catalog_data_id", [])
             )
         return True, agent_id, None
 
@@ -556,28 +556,36 @@ async def fetch_object_storage_config():
     ]
 
 
+async def get_active_object_storage_context():
+    storage_configs = await fetch_object_storage_config()
+
+    if not storage_configs:
+        raise RuntimeError("No active object storage config found")
+
+    storage = storage_configs[0]
+
+    creds = {
+        "access_key": storage.access_key,
+        "secret_key": storage.secret_key,
+        "bucket_name": storage.bucket_name,
+        "region": storage.region,
+    }
+
+    encoded_creds = base64.b64encode(
+        json.dumps(creds).encode()
+    ).decode()
+
+    return {
+        "storage": storage,
+        "encoded_creds": encoded_creds,
+    }
+
+
 async def upload_to_object_store(content, file_name, file_path):
     try:
-        # Fetch active storage config
-        storage_configs = await fetch_object_storage_config()
-
-        if not storage_configs:
-            raise RuntimeError("No active object storage config found")
-
-        storage = storage_configs[0]  # assuming single active config
-
-        # Prepare credentials dict (already decoded in service)
-        creds = {
-            "access_key": storage.access_key,
-            "secret_key": storage.secret_key,
-            "bucket_name": storage.bucket_name,
-            "region": storage.region,
-        }
-
-        # Encode credentials for MCP
-        encoded_creds = base64.b64encode(
-            json.dumps(creds).encode()
-        ).decode()
+        storage_context = await get_active_object_storage_context()
+        storage = storage_context["storage"]
+        encoded_creds = storage_context["encoded_creds"]
 
         storage_type = storage.storage_type
 
@@ -617,26 +625,9 @@ async def upload_to_object_store(content, file_name, file_path):
 
 async def fetch_from_object_store(file_path, file_name):
     try:
-        # Fetch active object storage config
-        storage_configs = await fetch_object_storage_config()
-
-        if not storage_configs:
-            raise RuntimeError("No active object storage config found")
-
-        storage = storage_configs[0]  # assuming single active config
-
-        # Prepare credentials dict (already decoded in service layer)
-        creds = {
-            "access_key": storage.access_key,
-            "secret_key": storage.secret_key,
-            "bucket_name": storage.bucket_name,
-            "region": storage.region,
-        }
-
-        # Encode credentials for MCP
-        encoded_creds = base64.b64encode(
-            json.dumps(creds).encode()
-        ).decode()
+        storage_context = await get_active_object_storage_context()
+        storage = storage_context["storage"]
+        encoded_creds = storage_context["encoded_creds"]
 
         # Call read_file tool
         async with Client(f"{os.getenv('STORAGE_MCP_URL')}") as client:
@@ -655,3 +646,23 @@ async def fetch_from_object_store(file_path, file_name):
     except Exception as e:
         print("Fetch document error:", str(e))
         raise
+
+
+async def fetch_agent_details(db_pool, agent_id: int):
+    query = """
+        SELECT
+            agent_id,
+            name,
+            repo_url,
+            branch,
+            version,
+            created_by
+        FROM neump.agent
+        WHERE agent_id = $1
+        LIMIT 1
+    """
+
+    async with db_pool.acquire() as connection:
+        row = await connection.fetchrow(query, agent_id)
+
+    return dict(row) if row else None

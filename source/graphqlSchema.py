@@ -112,6 +112,8 @@ from resolvers.mutation.reviewContribution import ReviewContributionMutation
 from resolvers.mutation.approveContribution import ApproveContributionMutation
 from resolvers.mutation.rejectContribution import RejectContributionMutation
 from resolvers.mutation.needsChangesContribution import NeedsChangesContributionMutation
+from resolvers.mutation.imageGenContribution import ImageGenContributionMutation
+from resolvers.mutation.deploySourceCodeContribution import DeploySourceCodeContributionMutation
 from resolvers.mutation.llmconfigMutation import LlmConfigMutation
 from resolvers.mutation.projectMutation import ProjectMutation
 from resolvers.mutation.scmConfigMutation import SCMConfigMutation
@@ -140,8 +142,8 @@ from resolvers.mutation.deleteVectorConfigMutation import DeleteVectorConfig
 from resolvers.mutation.addCatalogMutation import AddCatalog
 from resolvers.mutation.addCatalogDataMutation import AddCatalogData
 from resolvers.mutation.saveCatalogDataMutation import SaveCatalogData
-
 from resolvers.mutation.navigationPaneMutation import NavigationPaneMutation
+
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -213,5 +215,7 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     addCatalog = AddCatalog.Field()
     addCatalogData = AddCatalogData.Field()
     saveCatalogData = SaveCatalogData.Field()
+    imageGenContribution = ImageGenContributionMutation.Field()
+    deploySourceCodeContribution = DeploySourceCodeContributionMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
