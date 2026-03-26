@@ -54,6 +54,8 @@ from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSch
 from schemas.graphql.fetchChatHistorySchema import ChatHistoryOutputSchema
 from schemas.graphql.fetchDisplayCardSchema import FetchDisplayCardResponseType
 from schemas.graphql.updateDisplayCardSchema import UpdateDisplayCardItemsResponseType
+from schemas.graphql.fetchDepartmentCatalogSchema import FetchDepartmentCatalogResponseType
+from schemas.graphql.updateDepartmentCatalogSchema import UpdateDepartmentCatalogResponseType
 
 
 #Query
@@ -108,6 +110,7 @@ from resolvers.query.invokeAgentRuntime import runtime_invocation_handler
 from resolvers.query.fetchChatHistoryQuery import fetch_chat_history
 from resolvers.query.runtimeQuery import RuntimeQuery
 from resolvers.query.fetchDisplayCardQuery import fetch_display_card_resolver
+from resolvers.query.fetchDepartmentCatalogQuery import fetch_department_catalog_resolver
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
@@ -154,6 +157,7 @@ from resolvers.mutation.navigationPaneMutation import NavigationPaneMutation
 from resolvers.mutation.checkSessionIdMutation import CheckSessionIdMutation
 from resolvers.mutation.runtimeMutation import RuntimeMutation
 from resolvers.mutation.updateDisplayCardMutation import UpdateDisplayCardItems
+from resolvers.mutation.updateDepartmentCatalogMutation import UpdateDepartmentCatalog
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -198,6 +202,8 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     invokeAgentRuntime = graphene.Field(InvokeAgentRuntimeOutputSchema, asset_id=graphene.String(required=True), agent_runtime_type=graphene.String(required=True), username=graphene.String(required=True), user_prompt=graphene.String(required=True), session_id=graphene.String(required=True), resolver=runtime_invocation_handler)
     fetchChatHistory = graphene.Field(ChatHistoryOutputSchema, session_id=graphene.String(required=True), asset_id=graphene.String(required=True), username=graphene.String(required=True), resolver=fetch_chat_history)
     
+    fetchDepartmentCatalog = graphene.Field(FetchDepartmentCatalogResponseType,department_id=graphene.Int(required=True), resolver=fetch_department_catalog_resolver)
+
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
     removeCart = RemoveCartMutation.Field()
@@ -230,5 +236,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     saveCatalogData = SaveCatalogData.Field()
     checkSessionId = CheckSessionIdMutation.Field()
     updateDisplayCardItems = UpdateDisplayCardItems.Field()
+    updateDepartmentCatalog = UpdateDepartmentCatalog.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 

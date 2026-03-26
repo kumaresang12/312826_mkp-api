@@ -17,7 +17,8 @@ async def fetch_left_nav_catalog_data(pool: Pool):
                     c.catalog_description,
                     cd.catalog_data_id,
                     cd.catalog_data_name,
-                    cd.is_active
+                    cd.is_active,
+                    cd.icon
                 FROM neump.catalog c
                 JOIN neump.catalog_data cd
                     ON c.catalog_id = cd.catalog_id
@@ -43,7 +44,8 @@ async def fetch_left_nav_catalog_data(pool: Pool):
                 catalogs[cid]["catalog_items"].append({
                     "catalog_data_id": row["catalog_data_id"],
                     "catalog_data_name": row["catalog_data_name"],
-                    "is_active": row["is_active"]
+                    "is_active": row["is_active"],
+                    "icon": row["icon"]
                 })
 
             return catalogs.values()
