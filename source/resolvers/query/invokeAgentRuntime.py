@@ -245,7 +245,6 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
 
         if service == 'hosted':
             # Call the hosted agent invocation function here
-            await invoke_hosted_agent(agent_endpoint="https://kubernetescartridgefactory.gvsmb.com/error-analysis-agent/analyze-jenkins")
             pass
 
         if service == 'Custom':
