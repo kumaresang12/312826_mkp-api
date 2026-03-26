@@ -16,7 +16,7 @@ class RuntimeQuery(graphene.ObjectType):
 
         data = await service.get_all_runtimes(pool)
         translating_fields = ["runtime_name", "runtime_framework_name"]
-        translated_data = get_agents(data, kwargs.get('lang', "en-English"), translating_fields)
+        translated_data = get_agents(data, kwargs["lang"], translating_fields)
 
         return RuntimeListResponseType(
             status_code=200,

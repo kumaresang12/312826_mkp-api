@@ -39,7 +39,7 @@ async def fetch_vectorConfig(root, info, **kwargs):
             ]
 
             translating_fields = ["vector_type"]
-            translated_data = get_agents(vectorDetails, kwargs.get('lang', "en-English"), translating_fields)
+            translated_data = get_agents(vectorDetails, kwargs["lang"], translating_fields)
 
         return fetchVectorConfigOutputSchema(
             status_code=200,

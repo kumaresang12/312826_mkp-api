@@ -17,10 +17,10 @@ async def fetch_catalog_data_resolver(root, info, **kwargs):
 
         result = await service.fetch_catalog_data(pool)
         translating_fields = ["catalog_name", "catalog_description"]
-        translated_data = get_agents(result, kwargs.get('lang', "en-English"), translating_fields)
+        translated_data = get_agents(result, kwargs["lang"], translating_fields)
         for catalog_items in translated_data:
             translating_fields = ["catalog_data_name"]
-            translated_catalog_data = get_agents(catalog_items["catalog_items"], kwargs.get('lang', "en-English"), translating_fields)
+            translated_catalog_data = get_agents(catalog_items["catalog_items"], kwargs["lang"], translating_fields)
             catalog_items["catalog_items"] = translated_catalog_data
 
         if result is None:

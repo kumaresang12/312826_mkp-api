@@ -31,7 +31,7 @@ async def fetch_departments(root,info, **kwargs):
         ]
             
         translating_fields = ["department_name"]
-        translated_data = get_agents(solutions, kwargs.get('lang', "en-English"), translating_fields)
+        translated_data = get_agents(solutions, kwargs["lang"], translating_fields)
 
         return DepartmentOutputSchema(
             status_code=200,

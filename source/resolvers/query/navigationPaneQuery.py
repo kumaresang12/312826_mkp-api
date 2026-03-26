@@ -25,7 +25,7 @@ class NavigationPaneQuery(graphene.ObjectType):
 
         data = await service.get_all_navigation_panes(pool)
         translating_fields = ["navigation_pane_name", "navigation_pane_description"]
-        translated_data = get_agents(data, kwargs.get('lang', "en-English"), translating_fields)
+        translated_data = get_agents(data, kwargs["lang"], translating_fields)
 
         return NavigationPaneListResponseType(
             status_code=200,

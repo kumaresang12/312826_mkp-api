@@ -317,7 +317,7 @@ async def recommend_agents_query(root, info, **kwargs):
             asset_details_list.append(agent_details.data[0])  # Assuming data is a list of agents
     
     translating_fields = ["name", "description", "capabilities", "catalog_data_name"]
-    translated_data = get_agents(asset_details_list, kwargs.get('lang', "en-English"), translating_fields)
+    translated_data = get_agents(asset_details_list, kwargs["lang"], translating_fields)
             
 
 

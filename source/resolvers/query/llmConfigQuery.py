@@ -12,7 +12,7 @@ class LlmConfigQuery(graphene.ObjectType):
         pool = await get_db_pool()
         data = await service.get_all_llm_configs(pool)
         translating_fields = ["provider", "model_description"]
-        translated_data = get_agents(data, kwargs.get('lang', "en-English"), translating_fields)
+        translated_data = get_agents(data, kwargs["lang"], translating_fields)
 
         return LlmConfigListResponseType(
             status_code=200,

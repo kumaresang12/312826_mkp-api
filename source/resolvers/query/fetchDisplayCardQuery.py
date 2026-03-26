@@ -18,7 +18,7 @@ async def fetch_display_card_resolver(root, info, **kwargs):
 
         result = await service.fetch_display_cards(pool)
         translating_fields = ["card_name", "description"]
-        translated_data = get_agents(result, kwargs.get('lang', "en-English"), translating_fields)
+        translated_data = get_agents(result, kwargs["lang"], translating_fields)
 
         if result is None:
             return FetchDisplayCardResponseType(
