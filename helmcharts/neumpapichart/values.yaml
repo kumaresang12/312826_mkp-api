@@ -21,6 +21,16 @@ global:
     AD_FERNET_KEY: ""
     AD_CLIENT_SECRET: ""
     CLOUDFRONT_PRIV_KEY: ""
+    # AWS Credentials
+    AWS_ACCESS_KEY_ID: ""
+    AWS_SECRET_ACCESS_KEY: ""
+    # Azure Credentials
+    AZURE_SUBSCRIPTION_ID: ""
+    AZURE_TENANT_ID: ""
+    AZURE_CLIENT_ID: ""
+    AZURE_CLIENT_SECRET: ""
+    # GCP Credentials (The entire JSON content goes here)
+    GCP_CREDENTIALS_JSON: ""
   config:
     enable: true
     SERVER_MODE: ""
