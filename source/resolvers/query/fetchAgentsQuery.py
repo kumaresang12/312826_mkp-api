@@ -11,9 +11,9 @@ async def fetch_agents_query(root, info, **kwargs):
 
         asset_id = kwargs.get("asset_id")
         query = (
-            "SELECT a.*, cd.catalog_data_name FROM neump.agent a LEFT JOIN neump.catalog_data cd ON a.catalog_data_id = cd.catalog_data_id WHERE a.asset_id = $1 AND a.is_active = TRUE AND a.is_publish = TRUE"
+            "SELECT * FROM neump.agent WHERE asset_id = $1 AND is_active = TRUE AND is_publish = TRUE"
             if asset_id
-            else "SELECT a.*, cd.catalog_data_name FROM neump.agent a LEFT JOIN neump.catalog_data cd ON a.catalog_data_id = cd.catalog_data_id WHERE a.is_active = TRUE AND a.is_publish = TRUE"
+            else "SELECT * FROM neump.agent WHERE is_active = TRUE AND is_publish = TRUE"
         )
 
         #query = (
@@ -28,9 +28,38 @@ async def fetch_agents_query(root, info, **kwargs):
             else:
                 records = await connection.fetch(query)
 
-        # ✅ Convert UUID values to string
+        # Convert UUID values to string
         agents = jsonable_encoder([dict(r) for r in records])
 
+        print("agents data before catalog data name",agents)
+
+        all_catalog_ids = set()
+        for agent in agents:
+            # assuming agent['catalog_data_id'] is already a list
+            all_catalog_ids.update(agent.get('catalog_data_id', []))
+        
+        print("catalog data ids",all_catalog_ids)
+
+        catalog_query = """
+            SELECT catalog_data_id, catalog_data_name 
+            FROM neump.catalog_data 
+            WHERE catalog_data_id = ANY($1::int[])
+        """
+
+        catalog_records = await connection.fetch(catalog_query, list(all_catalog_ids))
+
+        print("catalog records",catalog_records)
+
+        catalog_map = {r['catalog_data_id']: r['catalog_data_name'] for r in catalog_records}
+
+        for agent in agents:
+            agent['catalog_data_names'] = [
+                catalog_map.get(cid) for cid in agent.get('catalog_data_id', [])
+            ]
+
+        agents = jsonable_encoder(agents)
+            
+        print("after catalog data name changes",agents)
         return FetchAgentsOutput(
             status_code=200,
             status_message="Success",
