@@ -175,7 +175,7 @@ async def generate_next_prompt(agent_response, agent_details):
             "Is there anything else I should know?"
         ]
 
-async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,username,user_prompt,session_id): 
+async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,username,user_prompt,session_id,extra_variables): 
     try:
         #fetch the agent runtime details from runtime registry based on asset id and agent runtime type
         db_pool = await get_db_pool()
@@ -216,6 +216,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
 
         input_data = json.dumps({"prompt": user_prompt})
         runtime_session_id = session_id
+        agent_response = ""
 
         #check the agent runtime type and call the respective invocation function
         if service == 'AWS_Bedrock_AgentCore':
@@ -245,8 +246,8 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
 
         if service == 'hosted':
             # Call the hosted agent invocation function here
-            await invoke_hosted_agent(agent_endpoint="https://kubernetescartridgefactory.gvsmb.com/error-analysis-agent/analyze-jenkins")
-            pass
+            response = await invoke_hosted_agent(agent_endpoint, extra_variables)
+            agent_response = response if isinstance(response, str) else json.dumps(response)
 
         if service == 'Custom':
             print("Custom agent invocation logic goes here")
@@ -306,7 +307,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             print("Parsed response:", agent_response)
             #call the function that will generate the next prompt based on the agentCore response 
         
-        generate_next_prompt_response = generate_next_prompt(agent_response, {"agent_name":agent_name , "agent_type": agent_type, "description": description})
+        generate_next_prompt_response = await generate_next_prompt(agent_response, {"agent_name":agent_name , "agent_type": agent_type, "description": description})
         print(f"Next prompt generation response: {generate_next_prompt_response}")
 
         #update the chat history with the user prompt and agent response
