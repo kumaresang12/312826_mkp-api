@@ -5,9 +5,10 @@ import services.fetchLeftNavCatalogDataService as service
 from schemas.graphql.fetchLeftNavCatalogDataSchema import (
     FetchLeftNavCatalogResponseType
 )
+from services.languageTranslationService import get_agents
 
 
-async def fetch_left_nav_catalog_data_resolver(root, info):
+async def fetch_left_nav_catalog_data_resolver(root, info, **kwargs):
 
     try:
         pool = await get_db_pool()
@@ -20,11 +21,20 @@ async def fetch_left_nav_catalog_data_resolver(root, info):
                 status_message="Failed to fetch left navigation catalog data",
                 data=None
             )
+        
+        lang = kwargs.get("lang", "en-English")
+        translating_fields = ["catalog_name", "catalog_description"]
+        translated_data = await get_agents(result, lang, translating_fields)
+
+        for catalog_items in translated_data:
+            translating_fields = ["catalog_data_name"]
+            translated_catalog_data = await get_agents(catalog_items.get("catalog_items", []),lang, translating_fields)
+            catalog_items["catalog_items"] = translated_catalog_data
 
         return FetchLeftNavCatalogResponseType(
             status_code=200,
             status_message="Left navigation catalog fetched successfully",
-            data=result
+            data=translated_data
         )
 
     except Exception as e:

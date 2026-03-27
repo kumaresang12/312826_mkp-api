@@ -60,6 +60,8 @@ class TranslationService:
         start = time.time()
         if target_lang.lower() in ["en", "english"]:
             return data
+        if not data:
+            return data
 
         # 1. Collect all unique strings
         text_to_ckey = {}
@@ -71,6 +73,9 @@ class TranslationService:
                 for t in texts:
                     if t not in text_to_ckey:
                         text_to_ckey[t] = self.get_cache_key(t, target_lang)
+
+        if not text_to_ckey:
+            return data
 
         # 2. Batch Fetch from Redis (MGET)
         all_ckeys = list(text_to_ckey.values())

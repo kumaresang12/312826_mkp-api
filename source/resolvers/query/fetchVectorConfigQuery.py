@@ -27,19 +27,19 @@ async def fetch_vectorConfig(root, info, **kwargs):
             records = await connection.fetch(query)
 
             vectorDetails = [
-                VectorConfigModel(
-                    vector_config_id=r['vector_config_id'],
-                    vector_type=r['vector_type'],
-                    url=r['url'],
-                    port=r['port'],
-                    username=r['username'],
-                    is_active=r['is_active']
-                )
+                {
+                    "vector_config_id": r["vector_config_id"],
+                    "vector_type": r["vector_type"],
+                    "url": r["url"],
+                    "port": r["port"],
+                    "username": r["username"],
+                    "is_active": r["is_active"],
+                }
                 for r in records
             ]
 
             translating_fields = ["vector_type"]
-            translated_data = get_agents(vectorDetails, kwargs["lang"], translating_fields)
+            translated_data = await get_agents(vectorDetails, kwargs.get("lang", "en-English"), translating_fields)
 
         return fetchVectorConfigOutputSchema(
             status_code=200,
