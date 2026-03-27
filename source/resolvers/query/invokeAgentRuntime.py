@@ -175,7 +175,7 @@ async def generate_next_prompt(agent_response, agent_details):
             "Is there anything else I should know?"
         ]
 
-async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,username,user_prompt,session_id,extra_variables): 
+async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,username,user_prompt,session_id,extra_variables=None): 
     try:
         #fetch the agent runtime details from runtime registry based on asset id and agent runtime type
         db_pool = await get_db_pool()
