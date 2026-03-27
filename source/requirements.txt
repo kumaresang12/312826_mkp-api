@@ -22,3 +22,5 @@ graphene_file_upload
 GitPython
 boto3==1.42.68
 langchain-openai<1.0.0
+redis==7.3.0
+azure-ai-translation-text==1.0.1
