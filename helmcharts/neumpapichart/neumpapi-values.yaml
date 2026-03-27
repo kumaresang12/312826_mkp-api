@@ -8,6 +8,7 @@ global:
   rbac:
     create: true
   storageClass: "ebs"
+  ### All environment variables used must be declared here and must be defined in required templates ###
   config:
     enable: true
     SERVER_MODE: "###SERVER_MODE###"
@@ -43,6 +44,7 @@ global:
     CLOUDFRONT_COOKIE_PATHS: "###CLOUDFRONT_COOKIE_PATHS###"    #comma separated list of paths eg: "/contribution,/assets"
     SECRET_STORE_MCP_URL: "###SECRET_STORE_MCP_URL###"
     BASE_PATH: "###BASE_PATH###"
+    HOST: "###HOST###"
 
     ### Secret defined ###
     VAULT_TOKEN: "###VAULT_TOKEN###"
