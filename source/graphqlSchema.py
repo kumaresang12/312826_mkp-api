@@ -114,6 +114,7 @@ from resolvers.mutation.rejectContribution import RejectContributionMutation
 from resolvers.mutation.needsChangesContribution import NeedsChangesContributionMutation
 from resolvers.mutation.imageGenContribution import ImageGenContributionMutation
 from resolvers.mutation.deploySourceCodeContribution import DeploySourceCodeContributionMutation
+# from resolvers.mutation.saveCustomRuntimeContribution import SaveCustomRuntimeContributionMutation
 from resolvers.mutation.llmconfigMutation import LlmConfigMutation
 from resolvers.mutation.projectMutation import ProjectMutation
 from resolvers.mutation.scmConfigMutation import SCMConfigMutation
@@ -144,6 +145,10 @@ from resolvers.mutation.addCatalogDataMutation import AddCatalogData
 from resolvers.mutation.saveCatalogDataMutation import SaveCatalogData
 from resolvers.mutation.navigationPaneMutation import NavigationPaneMutation
 
+from resolvers.mutation.mcpConnectContribution import McpConnectContribution
+from resolvers.mutation.saveMcpContribution import SaveMcpContribution
+from resolvers.mutation.updateMcpStatusContribution import UpdateMcpStatusContribution
+from resolvers.mutation.activateMcpContribution import ActivateMcpContribution
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -217,5 +222,11 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     saveCatalogData = SaveCatalogData.Field()
     imageGenContribution = ImageGenContributionMutation.Field()
     deploySourceCodeContribution = DeploySourceCodeContributionMutation.Field()
+    # saveCustomRuntimeContribution = SaveCustomRuntimeContributionMutation.Field()
+
+    mcpConnectContribution = McpConnectContribution.Field()
+    saveMcpContribution = SaveMcpContribution.Field()
+    updateMcpStatusContribution = UpdateMcpStatusContribution.Field()
+    activateMcpContribution = ActivateMcpContribution.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
