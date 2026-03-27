@@ -4,6 +4,8 @@
 
 #below are global variables declared in the same way for most of the tools
 
+### All env values required must be defined under config ###
+
 global:
   image:
     repository: ""
@@ -11,26 +13,8 @@ global:
     enabled: false
   tls:
     secret: ""
-  ingress:
-    host: ""
   storageClass: "ebs"
   serveAshttps: ""
-  secret_data:
-    VAULT_TOKEN: ""
-    DATABASE_PASSWORD: ""
-    AD_FERNET_KEY: ""
-    AD_CLIENT_SECRET: ""
-    CLOUDFRONT_PRIV_KEY: ""
-    # AWS Credentials
-    AWS_ACCESS_KEY_ID: ""
-    AWS_SECRET_ACCESS_KEY: ""
-    # Azure Credentials
-    AZURE_SUBSCRIPTION_ID: ""
-    AZURE_TENANT_ID: ""
-    AZURE_CLIENT_ID: ""
-    AZURE_CLIENT_SECRET: ""
-    # GCP Credentials (The entire JSON content goes here)
-    GCP_CREDENTIALS_JSON: ""
   config:
     enable: true
     SERVER_MODE: ""
@@ -66,6 +50,24 @@ global:
     CLOUDFRONT_COOKIE_PATHS: ""
     SECRET_STORE_MCP_URL: ""
     BASE_PATH: ""
+    HOST: ""
+
+    ### Secret data ###
+    VAULT_TOKEN: ""
+    DATABASE_PASSWORD: ""
+    AD_FERNET_KEY: ""
+    AD_CLIENT_SECRET: ""
+    CLOUDFRONT_PRIV_KEY: ""
+    # AWS Credentials
+    AWS_ACCESS_KEY_ID: ""
+    AWS_SECRET_ACCESS_KEY: ""
+    # Azure Credentials
+    AZURE_SUBSCRIPTION_ID: ""
+    AZURE_TENANT_ID: ""
+    AZURE_CLIENT_ID: ""
+    AZURE_CLIENT_SECRET: ""
+    # GCP Credentials (The entire JSON content goes here)
+    GCP_CREDENTIALS_JSON: ""
 
 deployment:
   # Annotations to add to deployment
@@ -73,10 +75,10 @@ deployment:
   replicaCount: 1
 #aiindevops.azurecr.io/aiindevops/development/marketplaceapi:v1.0.0
 image:
-  registry: aiindevops.azurecr.io/aiindevops/
-  repository: development/
-  name: neumpapi
-  tag: crud_2.5.5
+  registry:
+  repository: 
+  name: 
+  tag: 
   pullPolicy: IfNotPresent
  # Overrides the image tag whose default is the chart appVersion.
 
@@ -185,7 +187,7 @@ configmap:
   configmapFromValues:
     enabled: true
   configmapContents:
-    APP_URL: "https://{{- .Values.global.ingress.host }}"
+    APP_URL: "{{- .Values.global.config.HOST }}"
     SERVER_MODE: "{{- .Values.global.config.SERVER_MODE }}"
     KEYCLOAK_REALM: "{{- .Values.global.config.KEYCLOAK_REALM }}"
     KEYCLOAK_CLIENT_ID: "{{- .Values.global.config.KEYCLOAK_CLIENT_ID }}"
@@ -283,10 +285,10 @@ ingress:
       more_set_headers "Content-Security-Policy: frame-src 'self'; frame-ancestors 'self'; object-src 'none'";
   path: "/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)"
   hosts:
-    - host: "{{- .Values.global.ingress.host }}"
+    - host: '{{ .Values.global.config.HOST | trimPrefix "https://" | trimPrefix "http://" }}'
       paths:
         - "{{- default `/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)` .Values.api_base_path }}" #/marketplaceapi(/|$)(.*)
   tls:
     - secretName: "{{- .Values.global.tls.secret }}"
       hosts:
-        - "{{- .Values.global.ingress.host }}"
+        - '{{ .Values.global.config.HOST | trimPrefix "https://" | trimPrefix "http://" }}'
