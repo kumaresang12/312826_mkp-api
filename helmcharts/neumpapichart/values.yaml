@@ -66,6 +66,10 @@ global:
     CLOUDFRONT_COOKIE_PATHS: ""
     SECRET_STORE_MCP_URL: ""
     BASE_PATH: ""
+    LANG_AZURE_OPENAI_API_KEY: ""
+    LANG_AZURE_OPENAI_API_VERSION: ""
+    LANG_AZURE_OPENAI_DEPLOYMENT: ""
+    LANG_AZURE_OPENAI_ENDPOINT: ""
 
 deployment:
   # Annotations to add to deployment
