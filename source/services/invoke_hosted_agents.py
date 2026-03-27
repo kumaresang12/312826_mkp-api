@@ -18,12 +18,16 @@ async def invoke_hosted_agent(agent_endpoint, extra_variables):
         headers = {"Content-Type": "application/json"}
         response = await client.post(agent_endpoint, json=payload, headers=headers)
         print("Response: ", response)
-        response.raise_for_status()
 
         try:
-            print("Response JSON: ", response.json())
-            return response.json()
+            response_data = response.json()
         except json.JSONDecodeError:
-            print("Response Text: ", response.text)
-            return {"response": response.text}
+            response_data = {"response": response.text}
+
+        print("Response data: ", response_data)
+
+        if response.status_code >= 400:
+            raise Exception(f"Hosted agent returned {response.status_code}: {json.dumps(response_data)}")
+
+        return response_data
 

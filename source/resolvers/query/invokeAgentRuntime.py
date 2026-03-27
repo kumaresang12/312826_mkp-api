@@ -328,5 +328,5 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         return InvokeAgentRuntimeOutputSchema(
             status_code=500,
             status_message="Invocation failed",
-            data=AgentRuntimeOutputDetails(agent_response="Failed to invoke agent runtime.", next_prompt=[])
+            data=AgentRuntimeOutputDetails(agent_response=f"Failed to invoke agent runtime. Error: {str(e)}", next_prompt=[])
         )
