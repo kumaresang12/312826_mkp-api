@@ -21,17 +21,18 @@ async def fetch_departments(root,info, **kwargs):
         """
         async with db_pool.acquire() as connection:
             records = await connection.fetch(query)
-            solutions = [DepartmentModel(
-                department_id=r["department_id"],
-                department_name=r["department_name"],
-                description=r["description"],
-                is_active=r["is_active"]
-            )
-            for r in records
-        ]
+            solutions = [
+                {
+                    "department_id": r["department_id"],
+                    "department_name": r["department_name"],
+                    "description": r["description"],
+                    "is_active": r["is_active"],
+                }
+                for r in records
+            ]
             
         translating_fields = ["department_name"]
-        translated_data = get_agents(solutions, kwargs["lang"], translating_fields)
+        translated_data = await get_agents( solutions, kwargs.get("lang", "en-English"), translating_fields)
 
         return DepartmentOutputSchema(
             status_code=200,
