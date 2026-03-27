@@ -1,10 +1,8 @@
 global:
-  image:
-    repository: ""
+  neumpapi:
+    image: "###neumpapi###"
   dns:
     enabled: true
-  twostep:
-    enabled: false
   tls:
     secret: "ingress-ssl-cert"
   ingress:
@@ -12,7 +10,6 @@ global:
   rbac:
     create: true
   storageClass: "ebs"
-  serveAshttps: ""
   secret_data:
     VAULT_TOKEN: "###VAULT_TOKEN###"
     DATABASE_PASSWORD: "###DATABASE_PASSWORD###"
