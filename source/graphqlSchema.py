@@ -114,7 +114,7 @@ from resolvers.mutation.rejectContribution import RejectContributionMutation
 from resolvers.mutation.needsChangesContribution import NeedsChangesContributionMutation
 from resolvers.mutation.imageGenContribution import ImageGenContributionMutation
 from resolvers.mutation.deploySourceCodeContribution import DeploySourceCodeContributionMutation
-# from resolvers.mutation.saveCustomRuntimeContribution import SaveCustomRuntimeContributionMutation
+from resolvers.mutation.saveCustomRuntimeContribution import SaveCustomRuntimeContributionMutation
 from resolvers.mutation.llmconfigMutation import LlmConfigMutation
 from resolvers.mutation.projectMutation import ProjectMutation
 from resolvers.mutation.scmConfigMutation import SCMConfigMutation
@@ -222,7 +222,7 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     saveCatalogData = SaveCatalogData.Field()
     imageGenContribution = ImageGenContributionMutation.Field()
     deploySourceCodeContribution = DeploySourceCodeContributionMutation.Field()
-    # saveCustomRuntimeContribution = SaveCustomRuntimeContributionMutation.Field()
+    saveCustomRuntimeContribution = SaveCustomRuntimeContributionMutation.Field()
 
     mcpConnectContribution = McpConnectContribution.Field()
     saveMcpContribution = SaveMcpContribution.Field()

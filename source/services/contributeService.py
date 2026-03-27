@@ -741,3 +741,18 @@ async def fetch_agent_details(db_pool, agent_id: int):
         row = await connection.fetchrow(query, agent_id)
 
     return dict(row) if row else None
+
+
+async def update_agent_runtime_and_status_by_contribution_id(db_pool, contribution_id: str, runtime_name: str) -> bool:
+    query = """
+        UPDATE neump.agent
+        SET runtime = $1,
+            validation_status = 'packaged',
+            updated_at = now()
+        WHERE contribution_id = $2::uuid
+    """
+
+    async with db_pool.acquire() as connection:
+        result = await connection.execute(query, runtime_name, contribution_id)
+
+    return result == "UPDATE 1"

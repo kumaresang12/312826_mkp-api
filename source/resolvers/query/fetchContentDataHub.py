@@ -1,4 +1,4 @@
-from schemas.graphql.fetchDataHubContentSchema import (StoredFileOutputSchema,StoredFileContent,ComplianceCheck)
+from schemas.graphql.fetchDataHubContentSchema import StoredFileOutputSchema
 from services.contributeService import fetch_from_object_store
 import os
 from dotenv import load_dotenv
@@ -20,24 +20,10 @@ async def fetch_stored_file(root, info, **kwargs):
         response = await fetch_from_object_store(file_path,file_name)
         content = response.get("content")
 
-        checks = [
-            ComplianceCheck(
-                name=check.get("name"),
-                status=check.get("status"),
-                details=check.get("details", {})
-            )
-            for check in content.get("checks", [])
-        ]
-
         return StoredFileOutputSchema(
             statusCode=response.get("status_code", 200),
             statusMessage=response.get("message", "Success"),
-            data=StoredFileContent(
-                name=content.get("name"),
-                status=content.get("status"),
-                summary=content.get("summary"),
-                checks=checks
-            )
+            data=content
         )
 
     except Exception as e:
@@ -57,16 +43,7 @@ query FetchDataHubFileContent {
     ) {
         statusCode
         statusMessage
-        data {
-            name
-            status
-            summary
-            checks {
-                name
-                status
-                details
-            }
-        }
+        data
     }
 }
 '''

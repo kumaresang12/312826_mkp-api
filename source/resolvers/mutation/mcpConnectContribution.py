@@ -8,7 +8,7 @@ from fastmcp.client.transports import SSETransport, StreamableHttpTransport, WST
 from schemas.graphql.mcpConnectContributionSchema import (
     McpConnectContributionData,
     McpConnectContributionOutput,
-    MCPToolItem,
+    McpConnectToolItem,
 )
 
 
@@ -116,11 +116,11 @@ class McpConnectContribution(graphene.Mutation):
                 tools = await client.list_tools()
 
             tool_details = [
-                MCPToolItem(
+                McpConnectToolItem(
                     name=getattr(tool, "name", ""),
-                    title=getattr(tool, "title", None),
                     description=getattr(tool, "description", None),
-                    meta=getattr(tool, "meta", None),
+                    input_schema=getattr(tool, "inputSchema", None) or getattr(tool, "input_schema", None),
+                    output_schema=getattr(tool, "outputSchema", None) or getattr(tool, "output_schema", None),
                 )
                 for tool in tools
             ]
@@ -137,3 +137,4 @@ class McpConnectContribution(graphene.Mutation):
                 status_message=f"Unable to fetch MCP tools: {str(e)}",
                 data=McpConnectContributionData(tool_details=[]),
             )
+ 

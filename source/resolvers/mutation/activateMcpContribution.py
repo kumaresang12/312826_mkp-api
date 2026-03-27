@@ -1,11 +1,18 @@
 import graphene
+import os
+from dotenv import load_dotenv
 
 from connector.database.postgresConnector import DBConnectionError, get_db_pool
+from services.contributeService import fetch_from_object_store
+from services.createAgentEmbeddingsService import create_agent_embeddings
 from schemas.graphql.updateMcpContributionSchema import (
     MCPContributionStatusItem,
     UpdateMcpContributionData,
     UpdateMcpContributionOutput,
 )
+
+if(os.path.exists(".env")):
+    load_dotenv()
 
 
 class ActivateMcpContribution(graphene.Mutation):
@@ -68,6 +75,17 @@ class ActivateMcpContribution(graphene.Mutation):
                     enterprise_mail_name,
                 )
 
+                if row and os.getenv('SERVER_MODE') == "production":
+                    manifest = await fetch_from_object_store(
+                        file_name="manifest.json",
+                        file_path=f"contribution/mcp/{row['asset_id']}/manifest/manifest.json"
+                    )
+
+                    await create_agent_embeddings({
+                        "asset_id": row["asset_id"],
+                        "manifest": manifest,
+                    })
+
             if not row:
                 return UpdateMcpContributionOutput(
                     status="failed",
@@ -102,3 +120,4 @@ class ActivateMcpContribution(graphene.Mutation):
                 status_message=f"Unable to activate MCP contribution: {str(e)}",
                 data=UpdateMcpContributionData(mcp_details=[]),
             )
+ 
