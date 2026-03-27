@@ -4,14 +4,19 @@ import httpx
 from a2a.client import A2ACardResolver, A2AClient
 from a2a.types import MessageSendParams, SendStreamingMessageRequest
 from a2a.client.auth import AuthInterceptor
-from services.contributeService import update_validator_status, are_all_validators_finished
+from services.contributeService import (
+    update_validator_status,
+    are_all_validators_finished,
+    upload_to_object_store,
+    update_data_object_store,
+)
+from services.manifestUpdateService import compliance_check_status_update
 from services.fetchSCMConfigService import fetch_scm_config
 from services.websocketManagerService import ws_manager
 from connector.database import postgresConnector
 import json
 from services.auth.token_service import decrypt_token_if_needed
 import logging
-from services.contributeService import upload_to_object_store
 import os
 from dotenv import load_dotenv
 
@@ -239,6 +244,7 @@ async def run_single_check( *, validator_name: str, validation_id: int, validato
             is_final = data.get("final") is True
             type = data.get("type")
             status = data.get("state")
+            mapped_validator_status = None
 
             if type == "task_started" and status == "submitted":
                 await update_validator_status(
@@ -250,15 +256,16 @@ async def run_single_check( *, validator_name: str, validation_id: int, validato
             
             # Update check status when final
             elif type == "status" and is_final:
+                mapped_validator_status = (
+                    "failed" if status == "input-required"
+                    else "passed" if status == "completed"
+                    else status
+                )
                 await update_validator_status(
                     db_pool=db_pool,
                     validation_id=validation_id,
                     contribution_id=payload["contribution_id"],
-                    status = (
-                        "failed" if status == "input-required"
-                        else "passed" if status == "completed"
-                        else status
-                    )
+                    status=mapped_validator_status
                 )
 
             # Publish event to websocket
@@ -286,6 +293,16 @@ async def run_single_check( *, validator_name: str, validation_id: int, validato
                 )
 
                 if all_finished:
+                    await update_data_object_store(
+                        file_path=f"contribution/agent/{payload['contribution_id']}/manifest/manifest.json",
+                        file_name="manifest.json",
+                        updates={
+                            "validator_name": validator_name,
+                            "status": mapped_validator_status or status,
+                        },
+                        update_handler=compliance_check_status_update,
+                    )
+
                     # Clear replay buffer
                     ws_manager.clear_user_buffer(user)
 

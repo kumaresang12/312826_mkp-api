@@ -6,9 +6,10 @@ from langchain_mcp_adapters.client import MultiServerMCPClient
 from fastmcp import Client
 import json
 import os
+from typing import Callable
 from dotenv import load_dotenv
 
-if(os.path.exists(".env")):
+if os.path.exists(".env"):
     load_dotenv()
 
 async def create_agent(db_pool, **data):
@@ -583,6 +584,13 @@ async def get_active_object_storage_context():
 
 async def upload_to_object_store(content, file_name, file_path):
     try:
+        normalized_content = content
+        if isinstance(content, str):
+            try:
+                normalized_content = json.loads(content)
+            except Exception:
+                normalized_content = content
+
         storage_context = await get_active_object_storage_context()
         storage = storage_context["storage"]
         encoded_creds = storage_context["encoded_creds"]
@@ -613,7 +621,7 @@ async def upload_to_object_store(content, file_name, file_path):
                 "credentials": encoded_creds,
                 "file_path": file_path,
                 "file_name": file_name,
-                "content": content,
+                "content": normalized_content,
                 "content_type": "application/json",
             }
         )
@@ -648,10 +656,77 @@ async def fetch_from_object_store(file_path, file_name):
         raise
 
 
+def _merge_json(existing: dict, updates: dict) -> dict:
+    for key, value in updates.items():
+        if (
+            key in existing
+            and isinstance(existing[key], dict)
+            and isinstance(value, dict)
+        ):
+            existing[key] = _merge_json(existing[key], value)
+        else:
+            existing[key] = value
+    return existing
+
+
+def _normalize_manifest_payload(payload):
+    if isinstance(payload, dict):
+        if "content" in payload:
+            payload = payload["content"]
+        elif "result" in payload and isinstance(payload["result"], (dict, str, list)):
+            payload = payload["result"]
+
+    if isinstance(payload, list) and payload:
+        first_item = payload[0]
+        if isinstance(first_item, dict) and "text" in first_item:
+            payload = first_item["text"]
+
+    if isinstance(payload, str):
+        return json.loads(payload)
+
+    if isinstance(payload, dict):
+        return payload
+
+    raise ValueError("Unsupported manifest format from object store")
+
+
+async def update_data_object_store(file_path, file_name, updates: dict, update_handler: Callable | None = None):
+    try:
+        existing_manifest_raw = await fetch_from_object_store(file_path, file_name)
+        existing_manifest = _normalize_manifest_payload(existing_manifest_raw)
+
+        if not isinstance(existing_manifest, dict):
+            raise ValueError("Manifest content must be a JSON object")
+
+        if update_handler:
+            updated_manifest = update_handler(existing_manifest, updates)
+        else:
+            updated_manifest = _merge_json(existing_manifest, updates)
+
+        upload_response = await upload_to_object_store(
+            content=updated_manifest,
+            file_name=file_name,
+            file_path=file_path,
+        )
+
+        return {
+            "status": "success",
+            "message": "Manifest updated successfully",
+            "file_path": file_path,
+            "file_name": file_name,
+            "upload_response": upload_response,
+        }
+
+    except Exception as e:
+        print("Update object store error:", str(e))
+        raise
+
+
 async def fetch_agent_details(db_pool, agent_id: int):
     query = """
         SELECT
             agent_id,
+            contribution_id,
             name,
             repo_url,
             branch,

@@ -113,10 +113,10 @@ class SaveContributionMutation(Mutation):
                 )
             
             manifest = kwargs.get("manifest", {})
-            manifest["source"] = {
-                "repoUrl": repo_details["data"]["repo"]["url"],
-                "branch": repo_details["data"]["repo"]["feature_branch"]
-            }
+            source = manifest.get("source") or {}
+            source["repoUrl"] = repo_details["data"]["repo"]["url"]
+            source["branch"] = repo_details["data"]["repo"]["feature_branch"]
+            manifest["source"] = source
 
             tool_response =  await upload_to_object_store(
                 content=manifest, 

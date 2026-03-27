@@ -1,6 +1,6 @@
 import asyncio
 import os
-from graphene import Mutation, Int
+from graphene import Mutation, Int, String
 from dotenv import load_dotenv
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from services.fetchSCMConfigService import fetch_scm_config
@@ -14,6 +14,8 @@ if os.path.exists(".env"):
 class ImageGenContributionMutation(Mutation):
     class Arguments:
         agent_id = Int(required=True)
+        runtime_name = String(required=True)
+        runtime_type = String(required=True)
 
     Output = ImageGenContributionResponseSchema
 
@@ -74,6 +76,9 @@ class ImageGenContributionMutation(Mutation):
                         "registry_username": registry_username,
                         "registry_password": registry_password,
                         "user": agent["created_by"],
+                        "contribution_id": str(agent["contribution_id"]),
+                        "runtime_name": kwargs["runtime_name"],
+                        "runtime_type": kwargs["runtime_type"],
                     },
                 )
             )
@@ -95,6 +100,8 @@ class ImageGenContributionMutation(Mutation):
 mutation ImageGenContribution {
     imageGenContribution(
         agentId: <agent_id>
+        runtimeName: "<runtime_name>"
+        runtimeType: "<runtime_type>"
     ) {
         statusCode
         statusMessage
