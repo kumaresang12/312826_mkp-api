@@ -191,8 +191,8 @@ configmap:
     KEYCLOAK_CLIENT_ID: "{{- .Values.global.config.KEYCLOAK_CLIENT_ID }}"
     KEYCLOAK_CLIENT_SECRET: "{{- .Values.global.config.KEYCLOAK_CLIENT_SECRET }}"
     KEYCLOAK_BASE_URL: "{{- .Values.global.config.KEYCLOAK_BASE_URL }}"
-    KEYCLOAK_REDIRECT_URI: "{{- .Values.global.config.KEYCLOAK_REDIRECT_URI }}"
-    CALLBACK_URL: "{{- .Values.global.config.CALLBACK_URL }}"
+    KEYCLOAK_REDIRECT_URI: '"{{- .Values.global.config.HOST }}"/riai/marketplace-api/auth/login/callback'
+    CALLBACK_URL: '"{{- .Values.global.config.HOST }}"/riai/marketplace-ui/#/'
     AZURE_OPENAI_API_KEY: "{{- .Values.global.config.AZURE_OPENAI_API_KEY }}"
     AZURE_OPENAI_ENDPOINT: "{{- .Values.global.config.AZURE_OPENAI_ENDPOINT }}"
     AZURE_OPENAI_DEPLOYMENT: "{{- .Values.global.config.AZURE_OPENAI_DEPLOYMENT }}"
@@ -275,10 +275,6 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
     alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=120
     nginx.ingress.kubernetes.io/rewrite-target: /$2
-    nginx.ingress.kubernetes.io/configuration-snippet: |
-      more_set_headers "X-Xss-Protection: 1; mode=block";
-      more_set_headers "Strict-Transport-Security: max-age=31536000; includeSubDomains; preload" always;
-      more_set_headers "Content-Security-Policy: frame-src 'self'; frame-ancestors 'self'; object-src 'none'";
   path: "/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)"
   hosts:
     - host: '{{ .Values.global.config.HOST | trimPrefix "https://" | trimPrefix "http://" }}'
