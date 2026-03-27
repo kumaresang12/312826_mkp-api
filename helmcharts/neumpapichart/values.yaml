@@ -224,6 +224,10 @@ configmap:
     CLOUDFRONT_COOKIE_PATHS: "{{- .Values.global.config.CLOUDFRONT_COOKIE_PATHS }}"
     SECRET_STORE_MCP_URL: "{{- .Values.global.config.SECRET_STORE_MCP_URL }}"
     BASE_PATH: "{{- .Values.global.config.BASE_PATH }}"
+    LANG_AZURE_OPENAI_API_KEY: "{{- .Values.global.config.LANG_AZURE_OPENAI_API_KEY }}"
+    LANG_AZURE_OPENAI_API_VERSION: "{{- .Values.global.config.LANG_AZURE_OPENAI_API_VERSION }}"
+    LANG_AZURE_OPENAI_DEPLOYMENT: "{{- .Values.global.config.LANG_AZURE_OPENAI_DEPLOYMENT }}"
+    LANG_AZURE_OPENAI_ENDPOINT: "{{- .Values.global.config.LANG_AZURE_OPENAI_ENDPOINT }}"
 
 
 #############RBAC Values###################
