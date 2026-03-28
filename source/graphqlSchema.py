@@ -113,6 +113,7 @@ from resolvers.query.runtimeQuery import RuntimeQuery
 from resolvers.query.fetchDisplayCardQuery import fetch_display_card_resolver
 from resolvers.query.fetchDepartmentCatalogQuery import fetch_department_catalog_resolver
 from resolvers.query.fetchMcpContributions import fetch_mcp_contributions
+from resolvers.query.mcpConnectContribution import mcp_connect_contribution
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
@@ -213,6 +214,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     invokeAgentRuntime = graphene.Field(InvokeAgentRuntimeOutputSchema, asset_id=graphene.String(required=True), agent_runtime_type=graphene.String(required=True), username=graphene.String(required=True), user_prompt=graphene.String(required=True), session_id=graphene.String(required=True), resolver=runtime_invocation_handler)
     fetchChatHistory = graphene.Field(ChatHistoryOutputSchema, session_id=graphene.String(required=True), asset_id=graphene.String(required=True), username=graphene.String(required=True), resolver=fetch_chat_history)
     fetchDepartmentCatalog = graphene.Field(FetchDepartmentCatalogResponseType,department_id=graphene.Int(required=True), resolver=fetch_department_catalog_resolver)
+    mcpConnectContribution = graphene.Field( McpConnectContributionOutput, mcp_name=graphene.String(required=True), url=graphene.String(required=True), transport=graphene.String(required=True), authentication_type=graphene.String(required=True), auth_details=graphene.types.generic.GenericScalar(), resolver=mcp_connect_contribution, )
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()

@@ -2,7 +2,9 @@ import asyncio
 from graphene import Mutation, String, Int, JSONString, Boolean
 import os
 from dotenv import load_dotenv
+from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.deploySourceCodeContributionSchema import DeploySourceCodeContributionResponseSchema
+from services.contributeService import fetch_agent_details
 from services.customRunDeployContribution import run_deploy_source_code_contribution
 
 if os.path.exists(".env"):
@@ -10,15 +12,12 @@ if os.path.exists(".env"):
 
 class DeploySourceCodeContributionMutation(Mutation):
     class Arguments:
-        contribution_id = String(required=True)
-        runtime_name = String(required=True)
-        app_name = String(required=True)
+        agent_id = Int(required=True)
         image = String(required=True)
         regcred_name = String(required=True)
         configmap_values = JSONString(required=True)
         dns = String(required=True)
         port = Int(required=True)
-        ingress_path = String(required=True)
         invoke_path = String(required=False)
         namespace = String(required=True)
         has_ui = Boolean(required=False, default_value=False)
@@ -27,17 +26,33 @@ class DeploySourceCodeContributionMutation(Mutation):
 
     async def mutate(self, info, **kwargs):
         try:
+            db_pool = await get_db_pool()
+            if isinstance(db_pool, DBConnectionError):
+                raise Exception(str(db_pool.error))
+
+            agent = await fetch_agent_details(
+                db_pool=db_pool,
+                agent_id=kwargs["agent_id"],
+            )
+            if not agent:
+                return DeploySourceCodeContributionResponseSchema(
+                    status_code=404,
+                    status_message="Agent not found",
+                    route=None,
+                )
+
+            agent_name = (agent.get("name") or "").lower().replace(" ", "")
+
             route = await run_deploy_source_code_contribution(
                 payload={
-                    "contribution_id": kwargs["contribution_id"],
-                    "runtime_name": kwargs["runtime_name"],
-                    "app_name": kwargs["app_name"],
+                    "contribution_id": str(agent.get("contribution_id")),
+                    "app_name": agent.get("name"),
                     "image": kwargs["image"],
                     "regcred_name": kwargs["regcred_name"],
                     "configmap_values": kwargs["configmap_values"],
                     "dns": kwargs["dns"],
                     "port": kwargs["port"],
-                    "ingress_path": kwargs["ingress_path"],
+                    "ingress_path": agent_name,
                     "invoke_path": kwargs.get("invoke_path"),
                     "namespace": kwargs["namespace"],
                     "has_ui": kwargs.get("has_ui", False),
@@ -63,15 +78,12 @@ class DeploySourceCodeContributionMutation(Mutation):
 '''
 mutation DeploySourceCodeContribution {
     deploySourceCodeContribution(
-        contributionId: "<contribution_id>"
-        runtimeName: "<runtime_name>"
-        appName: "<app_name>"
+        agentId: <agent_id>
         image: "<image>"
         regcredName: "<regcred_name>"
         configmapValues: {<config_key>: <config_value>, <config_key>: <config_value>}
         dns: "<dns>"
         port: <port>
-        ingressPath: "<ingress_path>"
         invokePath: "<invoke_path>"
         namespace: "<namespace>"
         hasUi: <has_ui>
