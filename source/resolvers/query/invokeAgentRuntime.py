@@ -1,5 +1,7 @@
 import json
-
+import aiohttp
+import os
+import requests
 from langchain_openai import AzureChatOpenAI
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from services.AgentCoreService import invoke_agentCore_runtime 
@@ -175,6 +177,77 @@ async def generate_next_prompt(agent_response, agent_details):
             "Is there anything else I should know?"
         ]
 
+"""
+CREATE TABLE IF NOT EXISTS neump.agent_authentication
+(
+    agent_authentication_id integer NOT NULL GENERATED ALWAYS AS IDENTITY ( INCREMENT 1 START 1 MINVALUE 1 MAXVALUE 2147483647 CACHE 1 ),
+    agent_type character varying(100) COLLATE pg_catalog."default" NOT NULL,
+    agent_id integer,
+    agent_name character varying(100) COLLATE pg_catalog."default",
+    auth_type character varying(20) COLLATE pg_catalog."default" NOT NULL,
+    username text COLLATE pg_catalog."default",
+    password text COLLATE pg_catalog."default",
+    client_id text COLLATE pg_catalog."default",
+    client_secret text COLLATE pg_catalog."default",
+    token_endpoint text COLLATE pg_catalog."default",
+    token text COLLATE pg_catalog."default",
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT agent_authentication_pkey PRIMARY KEY (agent_authentication_id),
+    CONSTRAINT fk_agent_id FOREIGN KEY (agent_id)
+        REFERENCES neump.agent (agent_id) MATCH SIMPLE
+        ON UPDATE NO ACTION
+        ON DELETE NO ACTION,
+    CONSTRAINT agent_authentication_auth_type_check CHECK (auth_type::text = ANY (ARRAY['oauth'::character varying, 'api_key'::character varying, 'jwt'::character varying, 'basic'::character varying, 'bearer'::character varying]::text[]))
+)
+
+CREATE TABLE neump.agent_authentication (
+    agent_authentication_id integer NOT NULL GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    agent_type VARCHAR(100) NOT NULL,
+    agent_id int ,
+	agent_name varchar(100) ,
+    auth_type VARCHAR(20) NOT NULL CHECK (
+        auth_type IN ('oauth', 'api_key', 'jwt', 'basic')
+    ),
+    -- Basic Auth
+    username TEXT,
+    password TEXT,
+    -- OAuth / JWT
+    client_id TEXT,
+    client_secret TEXT,
+    token_endpoint TEXT,
+    -- Common token field
+    token TEXT,
+    -- Metadata
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+	CONSTRAINT fk_agent_id
+      FOREIGN KEY (agent_id)
+      REFERENCES neump.agent(agent_id)
+)
+
+"""
+async def fetch_agent_authentication_details(agent_id,db_pool):
+    # This function can be used to fetch the authentication details for a given agent from the database
+    # based on the agent name or any other identifier available in the agent details
+    if isinstance(db_pool, DBConnectionError):
+        raise Exception(str(db_pool.error))
+    async with db_pool.acquire() as conn:
+        auth_details = await conn.fetchrow(
+            """
+            SELECT auth_type, username, password, client_id, client_secret, token_endpoint, token
+            FROM neump.agent_authentication
+            WHERE agent_id   = $1
+            """,
+            agent_id
+        )
+
+        
+        if not auth_details:
+            raise Exception(f"No authentication details found for agent: {agent_id}")
+
+        return auth_details
+
 async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,username,user_prompt,session_id): 
     try:
         #fetch the agent runtime details from runtime registry based on asset id and agent runtime type
@@ -217,6 +290,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         input_data = json.dumps({"prompt": user_prompt})
         runtime_session_id = session_id
 
+
         #check the agent runtime type and call the respective invocation function
         if service == 'AWS_Bedrock_AgentCore':
             agent_runtime_arn = agent_endpoint
@@ -243,9 +317,77 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             # Call the Azure ChatGPT invocation function here
             pass
 
+        #this function is called when agent is deployed in same cluster so we have Below details for thsi type 
         if service == 'hosted':
+            auth_details = await fetch_agent_authentication_details(agent_id=asset_id, db_pool=db_pool)
+            if auth_details['auth_type'] == 'oauth' or auth_details['auth_type'] == 'jwt':
+                auth_details = {
+                    "auth_type": auth_details['auth_type'],
+                    "client_id": auth_details['client_id'],
+                    "client_secret": auth_details['client_secret'],
+                    "token_endpoint": auth_details['token_endpoint']
+                }
+                headers = {
+                "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['client_id']}:{auth_details['client_secret']}:{auth_details['token_endpoint']}",
+                "Accept": "application/json",
+                }
+
+            if auth_details['auth_type'] == 'api_key' or auth_details['auth_type'] == 'bearer' or auth_details['auth_type'] == 'basic':
+                auth_details = {
+                    "auth_type": auth_details['auth_type'],
+                    "token": auth_details['token']
+                }
+                headers = {
+                    "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['token']}",
+                    "Accept": "application/json",
+                }
+            if auth_details['auth_type'] == 'basic':
+                auth_details = {
+                    "auth_type": auth_details['auth_type'],
+                    "username": auth_details['username'],
+                    "password": auth_details['password']
+                }
+                headers = {
+                "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['username']}:{auth_details['password']}",
+                "Accept": "application/json",
+                }
+            print("Fetched authentication details: ", auth_details)
+            
+            
+            # Using form-data style payload to match curl -F behavior.
+            payload = {
+                "message": "Hello",
+                "session_id": session_id,
+            }
+
+            try:
+                response = requests.post(
+                    agent_endpoint,
+                    headers=headers,
+                    data=payload
+                )
+                print("response details : ",response)
+                response.raise_for_status()
+            except requests.RequestException as exc:
+                return {
+                    "session_id": session_id,
+                    "error": f"HTTP request failed: {str(exc)}",
+                }
+
+            # Try JSON first; if response is not JSON, return raw text.
+            try:
+                print("Raw response text:", response.json())
+
+                agent_response = response.json('response')
+                print("agent response for the custom service:", agent_response)
+            except ValueError:
+                return {
+                    "session_id": session_id,
+                    "response": response.text,
+                }
+
             # Call the hosted agent invocation function here
-            pass
+            # pass
 
         if service == 'Custom':
             print("Custom agent invocation logic goes here")
