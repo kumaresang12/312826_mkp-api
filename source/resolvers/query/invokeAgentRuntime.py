@@ -215,7 +215,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         description = agent_details.get("description")
         agent_endpoint = agent_details.get("agent_endpoint")
         service = result.get("service")
-        agent_as_mcp = result.get("agentasmcp")
+        agent_as_mcp = agent_details.get("agentasmcp")
 
         input_data = json.dumps({"prompt": user_prompt})
         runtime_session_id = session_id
