@@ -138,3 +138,31 @@ class McpConnectContribution(graphene.Mutation):
                 data=McpConnectContributionData(tool_details=[]),
             )
  
+
+'''
+mutation McpConnectContribution {
+    mcpConnectContribution(
+        mcpName: "<mcp_name>",
+        url: "<mcp_url>",
+        transport: "http",
+        authenticationType: "oauth2",
+        authDetails: {
+            token_endpoint: "<token_endpoint>",
+            client_id_env: "<client_id>",
+            client_secret_env: "<client_secret>",
+            scopes: []
+        }
+    ) {
+        status
+        statusMessage
+        data {
+            toolDetails {
+                name
+                description
+                inputSchema
+                outputSchema
+            }
+        }
+    }
+}
+'''

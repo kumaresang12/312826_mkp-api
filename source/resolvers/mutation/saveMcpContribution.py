@@ -2,6 +2,7 @@ import json
 
 import graphene
 from graphene import JSONString
+from graphene.types.generic import GenericScalar
 
 from connector.database.postgresConnector import DBConnectionError, get_db_pool
 from services.contributeService import upload_to_object_store
@@ -28,6 +29,7 @@ class SaveMcpContribution(graphene.Mutation):
         catalog_data = graphene.List(graphene.Int, required=False)
         runtime = graphene.String(required=False)
         updated_by = graphene.String(required=False)
+        usage = GenericScalar(required=False)
         manifest = JSONString(required=True)
 
     Output = SaveMcpContributionOutput
@@ -105,53 +107,108 @@ class SaveMcpContribution(graphene.Mutation):
             def _list_or_none(value):
                 return value if isinstance(value, list) else None
 
+            usage_value = payload.get("usage")
+            usage_json = json.dumps(usage_value) if usage_value is not None else None
+
             async with db_pool.acquire() as connection:
                 async with connection.transaction():
-                    created = await connection.fetchrow(
-                        """
-                        SELECT id, asset_id, created_at
-                        FROM neump.create_mcp(
-                            p_name => $1,
-                            p_type => $2,
-                            p_version => $3,
-                            p_publisher => $4,
-                            p_department => $5,
-                            p_description => $6,
-                            p_license => $7,
-                            p_domain => $8,
-                            p_capabilities => $9,
-                            p_integrations => $10,
-                            p_catalog => $11,
-                            p_catalog_data => $12,
-                            p_runtime => $13,
-                            p_published => $14,
-                            p_active => $15,
-                            p_status => $16,
-                            p_deployed => $17,
-                            p_merge_ref => $18,
-                            p_updated_by => $19
+                    try:
+                        created = await connection.fetchrow(
+                            """
+                            SELECT id, asset_id, created_at
+                            FROM neump.create_mcp(
+                                p_name => $1,
+                                p_type => $2,
+                                p_version => $3,
+                                p_publisher => $4,
+                                p_department => $5,
+                                p_description => $6,
+                                p_license => $7,
+                                p_domain => $8,
+                                p_capabilities => $9,
+                                p_integrations => $10,
+                                p_catalog => $11,
+                                p_catalog_data => $12,
+                                p_runtime => $13,
+                                p_published => $14,
+                                p_active => $15,
+                                p_status => $16,
+                                p_deployed => $17,
+                                p_usage => $18::jsonb,
+                                p_merge_ref => $19,
+                                p_updated_by => $20
+                            )
+                            """,
+                            payload.get("name"),
+                            payload.get("mcp_type"),
+                            payload.get("version"),
+                            publisher,
+                            department,
+                            payload.get("description"),
+                            payload.get("license"),
+                            _list_or_none(payload.get("domain")),
+                            _list_or_none(payload.get("capabilities")),
+                            _list_or_none(payload.get("integrations")),
+                            _list_or_none(payload.get("catalog")),
+                            _list_or_none(payload.get("catalog_data")),
+                            payload.get("runtime"),
+                            False,
+                            True,
+                            "in_review",
+                            False,
+                            usage_json,
+                            "",
+                            updated_by,
                         )
-                        """,
-                        payload.get("name"),
-                        payload.get("mcp_type"),
-                        payload.get("version"),
-                        publisher,
-                        department,
-                        payload.get("description"),
-                        payload.get("license"),
-                        _list_or_none(payload.get("domain")),
-                        _list_or_none(payload.get("capabilities")),
-                        _list_or_none(payload.get("integrations")),
-                        _list_or_none(payload.get("catalog")),
-                        _list_or_none(payload.get("catalog_data")),
-                        payload.get("runtime"),
-                        False,
-                        True,
-                        "in_review",
-                        False,
-                        "",
-                        updated_by,
-                    )
+                    except Exception as create_err:
+                        if "p_usage" not in str(create_err) and "does not exist" not in str(create_err) and "expected str" not in str(create_err):
+                            raise
+
+                        created = await connection.fetchrow(
+                            """
+                            SELECT id, asset_id, created_at
+                            FROM neump.create_mcp(
+                                p_name => $1,
+                                p_type => $2,
+                                p_version => $3,
+                                p_publisher => $4,
+                                p_department => $5,
+                                p_description => $6,
+                                p_license => $7,
+                                p_domain => $8,
+                                p_capabilities => $9,
+                                p_integrations => $10,
+                                p_catalog => $11,
+                                p_catalog_data => $12,
+                                p_runtime => $13,
+                                p_published => $14,
+                                p_active => $15,
+                                p_status => $16,
+                                p_deployed => $17,
+                                p_merge_ref => $18,
+                                p_updated_by => $19
+                            )
+                            """,
+                            payload.get("name"),
+                            payload.get("mcp_type"),
+                            payload.get("version"),
+                            publisher,
+                            department,
+                            payload.get("description"),
+                            payload.get("license"),
+                            _list_or_none(payload.get("domain")),
+                            _list_or_none(payload.get("capabilities")),
+                            _list_or_none(payload.get("integrations")),
+                            _list_or_none(payload.get("catalog")),
+                            _list_or_none(payload.get("catalog_data")),
+                            payload.get("runtime"),
+                            False,
+                            True,
+                            "in_review",
+                            False,
+                            "",
+                            updated_by,
+                        )
 
                     if not created:
                         raise Exception("Failed to insert MCP contribution")
@@ -173,6 +230,7 @@ class SaveMcpContribution(graphene.Mutation):
                     mcp_type=payload.get("mcp_type"),
                     version=payload.get("version"),
                     publisher=publisher,
+                    usage=payload.get("usage"),
                     created_at=created["created_at"].isoformat() if created["created_at"] else None,
                 )
             ]
@@ -189,3 +247,40 @@ class SaveMcpContribution(graphene.Mutation):
                 status_message=f"Unable to save MCP contribution: {str(e)}",
                 data=SaveMcpContributionData(mcp_details=[]),
             )
+ 
+
+'''
+mutation SaveMcpContribution {
+    saveMcpContribution(
+        name: "<name>",
+        mcpType: "deployed",
+        version: "1.0.0",
+        department: 1,
+        description: "<description>",
+        license: "MIT",
+        domain: [1, 2],
+        capabilities: ["cap1", "cap2"],
+        integrations: ["int1", "int2"],
+        catalog: [1],
+        catalogData: [10],
+        runtime: "python3.11",
+        usage: {rating: "4.8", total_runs: "10"},
+        manifest: "<manifest_json_string>"
+    ) {
+        status
+        statusMessage
+        data {
+            mcpDetails {
+                id
+                assetId
+                name
+                mcpType
+                version
+                publisher
+                usage
+                createdAt
+            }
+        }
+    }
+}
+'''

@@ -274,110 +274,127 @@ async def fetch_validator_status_by_contribution(db_pool, contribution_id):
     return rows
 
 
-async def fetch_agent_status_counts(db_pool, user: dict):
-    """
-    Fetch count of agents grouped by contribution_status along with total count.
-    
-    Admin -> all agents
-    Contributor -> only their own agents
-    """
-
-    roles = user.get("roles", [])
-    email = user.get("email")
+async def fetch_combined_status_counts(db_pool, user: dict, statuses: list[str] | None = None):
+    roles = user.get("roles", []) if isinstance(user, dict) else []
+    email = user.get("email") if isinstance(user, dict) else None
 
     is_admin = "admin" in roles
     is_contributor = "contributor" in roles
+    enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
 
-    # Extract username from email safely
-    enterprise_mail_name = None
-    if email and isinstance(email, str):
-        enterprise_mail_name = email.split("@")[0]
+    if not is_admin and not (is_contributor and enterprise_mail_name):
+        return [], 0
 
-    query = """
-        SELECT 
-            validation_status as contribution_status,
-            COUNT(*) AS count,
-            SUM(COUNT(*)) OVER() AS total_count
-        FROM neump.agent
-        WHERE is_active = TRUE
-    """
-
-    conditions = []
+    filters = []
     values = []
     idx = 1
 
-    # Role-based data scoping
     if not is_admin:
-        if is_contributor and enterprise_mail_name:
-            conditions.append(f"created_by = ${idx}")
-            values.append(enterprise_mail_name)
-            idx += 1
-        else:
-            return [], 0  # safety fallback
+        filters.append(
+            f"((src.source_type = 'agent' AND src.owner = ${idx}) OR (src.source_type = 'mcp' AND src.owner = ${idx}))"
+        )
+        values.append(enterprise_mail_name)
+        idx += 1
 
-    if conditions:
-        query += " AND " + " AND ".join(conditions)
+    if statuses:
+        filters.append(f"src.contribution_status = ANY(${idx})")
+        values.append(statuses)
+        idx += 1
 
-    query += " GROUP BY validation_status"
+    where_clause = " AND ".join(filters)
+    if where_clause:
+        where_clause = " AND " + where_clause
+
+    query = f"""
+        WITH src AS (
+            SELECT
+                a.validation_status AS contribution_status,
+                a.created_by AS owner,
+                'agent' AS source_type
+            FROM neump.agent a
+            WHERE a.is_active = TRUE
+
+            UNION ALL
+
+            SELECT
+                m.status AS contribution_status,
+                m.publisher AS owner,
+                'mcp' AS source_type
+            FROM neump.mcp m
+            WHERE m.active = TRUE
+        )
+        SELECT
+            src.contribution_status,
+            COUNT(*) AS count,
+            SUM(COUNT(*)) OVER() AS total_count
+        FROM src
+        WHERE 1 = 1
+        {where_clause}
+        GROUP BY src.contribution_status
+    """
 
     async with db_pool.acquire() as conn:
         rows = await conn.fetch(query, *values)
 
     total_count = rows[0]["total_count"] if rows else 0
-
     return rows, total_count
+ 
 
-
-async def fetch_department_status_counts(db_pool, user: dict):
-    """
-    Fetch contribution_status counts segregated by department.
-    Admin -> all data
-    Contributor -> only their own contributions
-    """
-
-    roles = user.get("roles", [])
-    email = user.get("email")
+async def fetch_combined_department_status_counts(db_pool, user: dict):
+    roles = user.get("roles", []) if isinstance(user, dict) else []
+    email = user.get("email") if isinstance(user, dict) else None
 
     is_admin = "admin" in roles
     is_contributor = "contributor" in roles
+    enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
 
-    # Extract username from email safely
-    enterprise_mail_name = None
-    if email and isinstance(email, str):
-        enterprise_mail_name = email.split("@")[0]
+    if not is_admin and not (is_contributor and enterprise_mail_name):
+        return []
 
-    query = """
-        SELECT
-            a.department_id,
-            d.department_name,
-            a.validation_status as contribution_status,
-            COUNT(*) AS count
-        FROM neump.agent a
-        LEFT JOIN neump.department d
-            ON a.department_id = d.department_id
-        WHERE a.is_active = TRUE
-    """
-
-    conditions = []
+    contributor_filter = ""
     values = []
-    idx = 1
 
-    # Role-based data scoping
     if not is_admin:
-        if is_contributor and enterprise_mail_name:
-            conditions.append(f"a.created_by = ${idx}")
-            values.append(enterprise_mail_name)
-            idx += 1
-        else:
-            # Safety fallback (should not happen if decorator is correct)
-            return []
+        contributor_filter = """
+            AND (
+                (src.source_type = 'agent' AND src.owner = $1)
+                OR (src.source_type = 'mcp' AND src.owner = $1)
+            )
+        """
+        values.append(enterprise_mail_name)
 
-    if conditions:
-        query += " AND " + " AND ".join(conditions)
+    query = f"""
+        WITH src AS (
+            SELECT
+                a.department_id AS department_id,
+                a.validation_status AS contribution_status,
+                a.created_by AS owner,
+                'agent' AS source_type
+            FROM neump.agent a
+            WHERE a.is_active = TRUE
 
-    query += """
-        GROUP BY a.department_id, d.department_name, a.validation_status
-        ORDER BY a.department_id
+            UNION ALL
+
+            SELECT
+                m.department AS department_id,
+                m.status AS contribution_status,
+                m.publisher AS owner,
+                'mcp' AS source_type
+            FROM neump.mcp m
+            WHERE m.active = TRUE
+        )
+        SELECT
+            src.department_id,
+            d.department_name,
+            src.contribution_status,
+            COUNT(*) AS count
+        FROM src
+        LEFT JOIN neump.department d
+            ON src.department_id = d.department_id
+        WHERE 1 = 1
+        {contributor_filter}
+        GROUP BY src.department_id, d.department_name, src.contribution_status
+        ORDER BY src.department_id
     """
 
     async with db_pool.acquire() as conn:
@@ -514,6 +531,102 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
             row_dict["enabled_for_user"] = (
                 row_dict["created_by"] == enterprise_mail_name
             )
+
+        result.append(row_dict)
+
+    return result
+
+async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None = None, departments: list[str] | None = None, statuses: list[str] | None = None):
+    roles = user.get("roles", []) if isinstance(user, dict) else []
+    email = user.get("email") if isinstance(user, dict) else None
+    groups = [
+        g.lstrip("/")
+        for g in (user.get("groups", []) if isinstance(user, dict) else [])
+        if g.lstrip("/") not in {"DefaultProject", "cloveui-group"}
+    ]
+
+    all_departments = await fetchDepartmentService(db_pool)
+    user_department_ids = [
+        d["department_id"]
+        for d in all_departments
+        if d["department_name"] in set(groups)
+    ]
+
+    is_admin = "admin" in roles
+    enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
+
+    department_name_to_id = {
+        d["department_name"]: d["department_id"]
+        for d in all_departments
+    }
+    department_id_to_name = {
+        d["department_id"]: d["department_name"]
+        for d in all_departments
+    }
+
+    selected_department_ids = None
+    if departments:
+        selected_department_ids = [
+            department_name_to_id[d]
+            for d in departments
+            if d in department_name_to_id
+        ]
+        if not selected_department_ids:
+            return []
+
+    async with db_pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT *
+            FROM neump.list_mcps(
+                p_type => $1,
+                p_publisher => $2,
+                p_department => $3,
+                p_published => $4,
+                p_status => $5
+            )
+            """,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+
+    result = []
+    for row in rows:
+        row_dict = dict(row)
+
+        if not is_admin and row_dict.get("department") not in user_department_ids:
+            continue
+
+        if selected_department_ids and row_dict.get("department") not in selected_department_ids:
+            continue
+
+        if mcp_name and mcp_name.lower() not in (row_dict.get("name") or "").lower():
+            continue
+
+        if statuses and row_dict.get("status") not in statuses:
+            continue
+
+        created_at = row_dict.get("created_at")
+        last_updated = row_dict.get("last_updated")
+        duration = None
+        if created_at and last_updated:
+            diff_seconds = int((last_updated - created_at).total_seconds())
+            days = diff_seconds // 86400
+            hours = (diff_seconds % 86400) // 3600
+            duration = f"{days} days {hours} hours"
+
+        row_dict["mcp_type"] = row_dict.get("type")
+        row_dict["contribution_status"] = row_dict.get("status")
+        row_dict["department_name"] = department_id_to_name.get(row_dict.get("department"))
+        row_dict["duration"] = duration
+
+        if is_admin:
+            row_dict["enabled_for_user"] = True
+        else:
+            row_dict["enabled_for_user"] = (row_dict["publisher"] == enterprise_mail_name)
 
         result.append(row_dict)
 

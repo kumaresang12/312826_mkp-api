@@ -75,3 +75,27 @@ class UpdateMcpStatusContribution(graphene.Mutation):
                 status_message=f"Unable to update MCP contribution status: {str(e)}",
                 data=UpdateMcpContributionData(mcp_details=[]),
             )
+ 
+
+'''
+mutation UpdateMcpStatusContribution {
+    updateMcpStatusContribution(id: 1, status: "approved") {
+        status
+        statusMessage
+        data {
+            mcpDetails {
+                id
+                assetId
+                name
+                mcpType
+                version
+                publisher
+                status
+                published
+                deployed
+                updatedBy
+            }
+        }
+    }
+}
+'''

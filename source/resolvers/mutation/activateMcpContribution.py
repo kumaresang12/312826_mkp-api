@@ -121,3 +121,27 @@ class ActivateMcpContribution(graphene.Mutation):
                 data=UpdateMcpContributionData(mcp_details=[]),
             )
  
+
+'''
+mutation ActivateMcpContribution {
+    activateMcpContribution(id: 1) {
+        status
+        statusMessage
+        data {
+            mcpDetails {
+                id
+                assetId
+                name
+                mcpType
+                version
+                publisher
+                status
+                published
+                deployed
+                updatedBy
+            }
+        }
+    }
+}
+'''
+ 

@@ -1,4 +1,5 @@
 import graphene
+from graphene.types.generic import GenericScalar
 
 
 class SaveMcpContributionInput(graphene.InputObjectType):
@@ -26,6 +27,7 @@ class MCPContributionItem(graphene.ObjectType):
     mcp_type = graphene.String()
     version = graphene.String()
     publisher = graphene.String()
+    usage = GenericScalar()
     created_at = graphene.String()
 
 

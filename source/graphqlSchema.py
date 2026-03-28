@@ -50,6 +50,7 @@ from schemas.graphql.addCatalogDataSchema import AddCatalogDataResponseType
 from schemas.graphql.fetchCatalogDataSchema import FetchCatalogDataResponseType
 from schemas.graphql.saveCatalogDataSchema import SaveCatalogDataResponseType
 from schemas.graphql.fetchLeftNavCatalogDataSchema import FetchLeftNavCatalogResponseType
+from schemas.graphql.fetchMcpContributionsSchema import FetchMcpContributionsOutputSchema
 
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
@@ -99,6 +100,7 @@ from resolvers.query.fetchSectionsQuery import fetch_sections
 from resolvers.query.fetchCatalogDataQuery import fetch_catalog_data_resolver
 from resolvers.query.fetchLeftNavCatalogDataQuery import fetch_left_nav_catalog_data_resolver
 from resolvers.query.navigationPaneQuery import NavigationPaneQuery
+from resolvers.query.fetchMcpContributions import fetch_mcp_contributions
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
@@ -160,6 +162,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchContributionCount = graphene.Field(FetchContributioCountOutputSchema, resolver=fetch_contribution_counts)
     fetchContributionByDepartment = graphene.Field(FetchContributionByDepartmentOutputSchema, resolver=fetch_department_contribution_counts)
     fetchContributions = graphene.Field(FetchContributionsOutputSchema, agentName=graphene.String(), departments=graphene.List(graphene.String), statuses=graphene.List(graphene.String), failureTypes=graphene.List(graphene.String), resolver=fetch_contributions)
+    fetchMcpContributions = graphene.Field(FetchMcpContributionsOutputSchema, mcpName=graphene.String(), departments=graphene.List(graphene.String), statuses=graphene.List(graphene.String), resolver=fetch_mcp_contributions)
     fetch_cart = graphene.Field(FetchCartOutput, name=graphene.String(required=True),status=graphene.String(required=True), resolver=fetch_cart_query)
     loginUrl = graphene.String(resolver=resolve_loginUrl)
     loginDetails = graphene.Field(LoginDetailsType, resolver=resolve_loginDetails)
