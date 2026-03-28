@@ -158,6 +158,9 @@ from resolvers.mutation.checkSessionIdMutation import CheckSessionIdMutation
 from resolvers.mutation.runtimeMutation import RuntimeMutation
 from resolvers.mutation.updateDisplayCardMutation import UpdateDisplayCardItems
 from resolvers.mutation.updateDepartmentCatalogMutation import UpdateDepartmentCatalog
+from resolvers.mutation.updateApproveStatusMutation import UpdateApproveStatusMutation
+from resolvers.mutation.packageUpdateApproveStatusMutation import PackageUpdateApproveStatusMutation
+from resolvers.mutation.packageDeploymentMutation import PackageDeployment
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -236,5 +239,9 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     checkSessionId = CheckSessionIdMutation.Field()
     updateDisplayCardItems = UpdateDisplayCardItems.Field()
     updateDepartmentCatalog = UpdateDepartmentCatalog.Field()
+    updateApproveStatus = UpdateApproveStatusMutation.Field()
+    packageUpdateApproveStatus = PackageUpdateApproveStatusMutation.Field()
+    packageDeployment = PackageDeployment.Field()
+
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
