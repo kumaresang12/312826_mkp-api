@@ -42,16 +42,19 @@ class GenerateManifestService:
                 warnings.append(f"Unresolved placeholders: {', '.join(unresolved)}")
         
             if not is_valid:
-                return JSONResponse(
-                    status_code=400,
-                    content={
-                        "is_valid": False,
-                        "validation_errors": errors,
-                        "warnings": warnings,
-                        "crd_generated": False,
-                        "kubernetes_version": request.k8sVersion
-                    }
-                )
+                return {
+                    "isValid": False,
+                    "validationErrors": errors,
+                    "warnings": warnings,
+                    "analysis": None,
+                    "recommendations": None,
+                    "crdGenerated": False,
+                    "kubernetesVersion": request.get("k8sVersion"),
+                    "kubernetesManifests": None,
+                    "generatedFiles": None,
+                    "k8sValidation": None,
+                    "generationMethod": None
+                }
 
             # Detect K8s version
             k8s_version = request.k8sVersion or "latest"
