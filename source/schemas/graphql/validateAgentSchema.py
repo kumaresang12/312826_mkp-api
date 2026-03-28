@@ -4,7 +4,7 @@ from graphene.types.generic import GenericScalar
 
 class ValidateAgentInput(graphene.InputObjectType):
     manifest = GenericScalar(required=True)
-
+    mcpConfig = GenericScalar()
 
 class ValidateAgentData(graphene.ObjectType):
     validManifest = graphene.Boolean()
@@ -17,7 +17,7 @@ class ValidateAgentData(graphene.ObjectType):
     chatStatus = graphene.Int()
 
     chatResponse = GenericScalar()
-
+    runtimeContext = GenericScalar()
 
 class ValidateAgentOutput(graphene.ObjectType):
     data = graphene.Field(ValidateAgentData)

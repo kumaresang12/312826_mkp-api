@@ -50,7 +50,13 @@ from schemas.graphql.addCatalogDataSchema import AddCatalogDataResponseType
 from schemas.graphql.fetchCatalogDataSchema import FetchCatalogDataResponseType
 from schemas.graphql.saveCatalogDataSchema import SaveCatalogDataResponseType
 from schemas.graphql.fetchLeftNavCatalogDataSchema import FetchLeftNavCatalogResponseType
-from schemas.graphql.validateMCPAgentSchema import ValidateMCPResponse, ValidateMCPInput
+from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSchema
+from schemas.graphql.fetchChatHistorySchema import ChatHistoryOutputSchema
+from schemas.graphql.fetchDisplayCardSchema import FetchDisplayCardResponseType
+from schemas.graphql.updateDisplayCardSchema import UpdateDisplayCardItemsResponseType
+from schemas.graphql.fetchDepartmentCatalogSchema import FetchDepartmentCatalogResponseType
+from schemas.graphql.updateDepartmentCatalogSchema import UpdateDepartmentCatalogResponseType
+#from schemas.graphql.validateMCPAgentSchema import ValidateMCPResponse, ValidateMCPInput
 
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
@@ -100,7 +106,12 @@ from resolvers.query.fetchSectionsQuery import fetch_sections
 from resolvers.query.fetchCatalogDataQuery import fetch_catalog_data_resolver
 from resolvers.query.fetchLeftNavCatalogDataQuery import fetch_left_nav_catalog_data_resolver
 from resolvers.query.navigationPaneQuery import NavigationPaneQuery
-from resolvers.query.validateMCPAgentQuery import validate_mcp_agent
+from resolvers.query.invokeAgentRuntime import runtime_invocation_handler
+from resolvers.query.fetchChatHistoryQuery import fetch_chat_history
+from resolvers.query.runtimeQuery import RuntimeQuery
+from resolvers.query.fetchDisplayCardQuery import fetch_display_card_resolver
+from resolvers.query.fetchDepartmentCatalogQuery import fetch_department_catalog_resolver
+#from resolvers.query.validateMCPAgentQuery import validate_mcp_agent
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
@@ -144,8 +155,12 @@ from resolvers.mutation.addCatalogDataMutation import AddCatalogData
 from resolvers.mutation.saveCatalogDataMutation import SaveCatalogData
 
 from resolvers.mutation.navigationPaneMutation import NavigationPaneMutation
+from resolvers.mutation.checkSessionIdMutation import CheckSessionIdMutation
+from resolvers.mutation.runtimeMutation import RuntimeMutation
+from resolvers.mutation.updateDisplayCardMutation import UpdateDisplayCardItems
+from resolvers.mutation.updateDepartmentCatalogMutation import UpdateDepartmentCatalog
 
-class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,graphene.ObjectType):
+class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
     fetchSolutions = graphene.Field(SolutionOutputSchema, resolver=fetch_solutions)
     fetchEcosystemPartner = graphene.Field(EcosystemOutputSchema, resolver=fetch_ecosystem_partner)
@@ -167,26 +182,30 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     analyzeManifest = graphene.Field(ManifestAnalysisResponse, file = Upload(required=True) ,resolver=analyze_manifest)
     checkImageExists = graphene.Field(CheckImageExistsOutput, project_path = graphene.String(required=True), resolver=check_image_exists)
     readCatalog = graphene.Field(CatalogQueryResponseType, resolver=get_catalog_items_resolver)
-    listVectorConfig = graphene.Field(fetchVectorConfigOutputSchema,resolver=fetch_vectorConfig)
+    listVectorConfig = graphene.Field(fetchVectorConfigOutputSchema, lang=graphene.String(),resolver=fetch_vectorConfig)
     fetchSecretStoreConfiguration = graphene.Field(FetchPrefixSecretsResponse, resolver=fetchSecretStoreConfig)
-    fetchAgents = graphene.Field(FetchAgentsOutput, asset_id=graphene.String(), resolver=fetch_agents_query)
+    fetchAgents = graphene.Field(FetchAgentsOutput, asset_id=graphene.String(), lang=graphene.String(), resolver=fetch_agents_query)
     fetchMCPs = graphene.Field(FetchMCPOutput, asset_id=graphene.String(), resolver=fetch_mcps_query)
     fetchMethods = graphene.Field(FetchMethodOutput, asset_id=graphene.String(), resolver=fetch_methods_query)
     fetchProducts = graphene.Field(FetchProductOutput, asset_id=graphene.String(), resolver=fetch_products_query)
     fetchSkills = graphene.Field(FetchSkillOutput, asset_id=graphene.String(), resolver=fetch_skills_query)
     fetchDomains = graphene.Field(DomainOutputSchema, resolver=fetch_domains)
-    fetchDepartments = graphene.Field(DepartmentOutputSchema, resolver=fetch_departments)
+    fetchDepartments = graphene.Field(DepartmentOutputSchema, lang=graphene.String(), resolver=fetch_departments)
     fetchObjectStoredata = graphene.Field(FetchObjectStoreOutputSchema, resolver=fetch_object_store_data)
     featuredAgents = graphene.Field(FeaturedAssetsOutput,resolver=featured_assets_query)
-    recommendAgents = graphene.Field(RecommendAgentsOutputSchema,name=graphene.String(),department_id=graphene.Int(),domain_ids=graphene.List(graphene.Int), resolver = recommend_agents_query)
+    recommendAgents = graphene.Field(RecommendAgentsOutputSchema,name=graphene.String(),department_id=graphene.Int(),domain_ids=graphene.List(graphene.Int), lang=graphene.String(), resolver = recommend_agents_query)
     fetch_favorite_agents = graphene.Field(FetchUserAssetsOutput,enterprise_id=graphene.String(required=True),resolver=fetch_user_assets)
     fetch_sections = graphene.Field(FetchCatalogOutput,resolver=fetch_sections)
     validateAgent = graphene.Field(ValidateAgentOutput,input=ValidateAgentInput(required=True),resolver=validate_agent)
-    fetchCatalogData = graphene.Field(FetchCatalogDataResponseType, resolver=fetch_catalog_data_resolver)
-    fetchLeftNavCatalogData = graphene.Field(FetchLeftNavCatalogResponseType, resolver=fetch_left_nav_catalog_data_resolver)
-    validateMCPAgent = graphene.Field(ValidateMCPResponse,input=ValidateMCPInput(required=True),resolver=validate_mcp_agent)
+    fetchCatalogData = graphene.Field(FetchCatalogDataResponseType, lang=graphene.String(), resolver=fetch_catalog_data_resolver)
+    fetchLeftNavCatalogData = graphene.Field(FetchLeftNavCatalogResponseType, lang=graphene.String(), resolver=fetch_left_nav_catalog_data_resolver)
+    fetchDisplayCardItems = graphene.Field(FetchDisplayCardResponseType, lang=graphene.String(), resolver=fetch_display_card_resolver)
+    invokeAgentRuntime = graphene.Field(InvokeAgentRuntimeOutputSchema, asset_id=graphene.String(required=True), agent_runtime_type=graphene.String(required=True), username=graphene.String(required=True), user_prompt=graphene.String(required=True), session_id=graphene.String(required=True), resolver=runtime_invocation_handler)
+    fetchChatHistory = graphene.Field(ChatHistoryOutputSchema, session_id=graphene.String(required=True), asset_id=graphene.String(required=True), username=graphene.String(required=True), resolver=fetch_chat_history)
+    fetchDepartmentCatalog = graphene.Field(FetchDepartmentCatalogResponseType,department_id=graphene.Int(required=True), resolver=fetch_department_catalog_resolver)
+    #validateMCPAgent = graphene.Field(ValidateMCPResponse,input=ValidateMCPInput(required=True),resolver=validate_mcp_agent)
 
-class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,graphene.ObjectType):
+class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
     removeCart = RemoveCartMutation.Field()
     saveContribution = SaveContributionMutation.Field()
@@ -216,5 +235,8 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     addCatalog = AddCatalog.Field()
     addCatalogData = AddCatalogData.Field()
     saveCatalogData = SaveCatalogData.Field()
+    checkSessionId = CheckSessionIdMutation.Field()
+    updateDisplayCardItems = UpdateDisplayCardItems.Field()
+    updateDepartmentCatalog = UpdateDepartmentCatalog.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 

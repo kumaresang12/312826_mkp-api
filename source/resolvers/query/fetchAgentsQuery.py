@@ -1,6 +1,7 @@
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.catalogueSchemas import Agent, FetchAgentsOutput
 from fastapi.encoders import jsonable_encoder
+from services.languageTranslationService import get_agents
 
 async def fetch_agents_query(root, info, **kwargs):
     try:
@@ -30,11 +31,13 @@ async def fetch_agents_query(root, info, **kwargs):
 
         # ✅ Convert UUID values to string
         agents = jsonable_encoder([dict(r) for r in records])
+        translating_fields = ["name", "description", "capabilities", "catalog_data_name"]
+        translated_data = get_agents(agents, kwargs.get('lang', "en-English"), translating_fields)
 
         return FetchAgentsOutput(
             status_code=200,
             status_message="Success",
-            data=agents
+            data=translated_data
         )
 
     except Exception as e:

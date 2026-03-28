@@ -49,56 +49,67 @@ async def check_endpoint_accessibility(
 # -----------------------------------
 # MAIN VALIDATOR
 # -----------------------------------
-async def validate_mcp_async(manifest: Dict[str, Any]):
+async def validate_mcp_async(
+    mcp_config: Dict[str, Any],
+    runtime_context: Dict[str, Any]
+):
     print("\n========== VALIDATING MCP AGENT ==========\n")
 
     errors = []
     warnings = []
 
-    deployment = manifest.get("deployment", {})
+    # -----------------------------
+    # Validate MCP Enabled
+    # -----------------------------
+    deployment = mcp_config.get("deployment", {})
     agent_mcp = deployment.get("agentAsMCP", {})
 
     if not agent_mcp.get("enabled"):
         raise Exception("agentAsMCP.enabled must be true")
 
-    # -----------------------------------
-    # Extract Endpoint
-    # -----------------------------------
-    endpoint = agent_mcp.get("endpoint", {})
-    server = agent_mcp.get("server", {})
+    # -----------------------------
+    # Get URL from runtime_context
+    # -----------------------------
+    url = runtime_context.get("full_url")
 
-    base_url = endpoint.get("base_url")
-    route = endpoint.get("route")
-
-    if not base_url or not route:
-        raise Exception("agentAsMCP.endpoint.base_url and route are required")
-
-    route = route if route.startswith("/") else f"/{route}"
-    url = f"{base_url.rstrip('/')}{route}"
+    if not url:
+        raise Exception("runtime_context.full_url is required for MCP validation")
 
     print(f"[DEBUG] MCP URL: {url}")
 
-    # -----------------------------------
-    # Authentication
-    # -----------------------------------
+    # -----------------------------
+    # Authentication (from MCP config)
+    # -----------------------------
+    server = agent_mcp.get("server", {})
     auth_config = server.get("authentication", {})
+
     auth_enabled = auth_config.get("enabled", False)
-    headers = auth_config.get("headers", {}) if auth_enabled else {}
+
+    headers = {}
+    if auth_enabled:
+        headers = auth_config.get("headers", {})
 
     print(f"[DEBUG] Auth enabled: {auth_enabled}")
+    print(f"[DEBUG] Auth type: {auth_type}")
     print(f"[DEBUG] Headers: {headers}")
 
-    if auth_enabled and not headers:
-        raise Exception("Authentication enabled but no headers provided")
+    if auth_enabled:
+        if not auth_type:
+            raise Exception("authentication.type is required when authentication is enabled")
 
-    # -----------------------------------
+        if auth_type not in ["jwt", "apiKey", "oauth", "basic"]:
+            raise Exception(f"Unsupported authentication type: {auth_type}")
+
+        if not headers or not isinstance(headers, dict):
+            raise Exception("headers are required when authentication is enabled")
+
+    # -----------------------------
     # Timeout Config
-    # -----------------------------------
+    # -----------------------------
     timeout_config = server.get("timeout", {})
     connect_timeout = timeout_config.get("connect_seconds", 5)
     read_timeout = timeout_config.get("read_seconds", 30)
 
-    # ✅ FIX: Proper timeout object
     timeout = httpx.Timeout(
         connect=connect_timeout,
         read=read_timeout,
@@ -106,39 +117,36 @@ async def validate_mcp_async(manifest: Dict[str, Any]):
         pool=connect_timeout
     )
 
-    # -----------------------------------
-    # STEP 0: Accessibility
-    # -----------------------------------
+    # -----------------------------
+    # STEP 0: Accessibility Check
+    # -----------------------------
     try:
         await check_endpoint_accessibility(url, headers, timeout=connect_timeout)
     except Exception as e:
         print(f"[WARNING] Ignoring HTTP check failure: {str(e)}")
         warnings.append(str(e))
 
-    # -----------------------------------
+    # -----------------------------
     # STEP 1: FastMCP Connection
-    # -----------------------------------
+    # -----------------------------
     try:
         print("\n[STEP 1] Connecting using FastMCP client...\n")
 
-        # ✅ CLIENT FACTORY (key fix)
         def client_factory(**kwargs):
             return httpx.AsyncClient(
                 headers={
                     **headers,
-                    "Accept": "text/event-stream"  # important for MCP
+                    "Accept": "text/event-stream"
                 },
                 timeout=timeout,
                 verify=False
             )
 
-        # ✅ TRANSPORT (correct way)
         transport = StreamableHttpTransport(
             url=url,
             httpx_client_factory=client_factory
         )
 
-        # ✅ CLIENT (correct usage)
         async with Client(transport) as client:
 
             print("[DEBUG] Initializing MCP session...")
@@ -146,7 +154,7 @@ async def validate_mcp_async(manifest: Dict[str, Any]):
             print("[SUCCESS] MCP initialized")
 
             # -------------------------
-            # FETCH TOOLS
+            # STEP 2: Fetch Tools
             # -------------------------
             print("\n[STEP 2] Fetching tools...\n")
 
@@ -166,7 +174,7 @@ async def validate_mcp_async(manifest: Dict[str, Any]):
                 warnings.append("No tools returned by MCP server")
 
             # -------------------------
-            # STEP 3: LLM ANALYSIS
+            # STEP 3: LLM Analysis
             # -------------------------
             analysis = None
             recommendations = []
@@ -177,13 +185,13 @@ async def validate_mcp_async(manifest: Dict[str, Any]):
                 llm = LLMAnalyzer()
 
                 llm_result = llm.analyze_manifest({
-    **manifest,   # ✅ flatten manifest
-    "_mcp_context": {
-        "endpoint": url,
-        "tools": tools,
-        "tool_count": len(tools)
-    }
-})
+                    **mcp_config,
+                    "_mcp_context": {
+                        "endpoint": url,
+                        "tools": tools,
+                        "tool_count": len(tools)
+                    }
+                })
 
                 analysis = llm_result.get("analysis")
                 recommendations = llm_result.get("recommendations")
@@ -217,6 +225,9 @@ async def validate_mcp_async(manifest: Dict[str, Any]):
 # -----------------------------------
 # Sync Wrapper
 # -----------------------------------
-def validate_mcp_service(manifest: Dict[str, Any]):
+def validate_mcp_service(
+    mcp_config: Dict[str, Any],
+    runtime_context: Dict[str, Any]
+):
     print("[DEBUG] Running MCP validation (sync wrapper)")
-    return asyncio.run(validate_mcp_async(manifest))
+    return asyncio.run(validate_mcp_async(mcp_config, runtime_context))

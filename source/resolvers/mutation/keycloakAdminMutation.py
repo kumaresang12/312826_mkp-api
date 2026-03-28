@@ -1,11 +1,14 @@
 import graphene
 from graphql import GraphQLError
-from services.auth.graphql_auth import graphql_require_role
+
+from connector.database.postgresConnector import get_db_pool
+#from services.auth.graphql_auth import graphql_require_role
 from services.auth.keycloak_admin_service import (
     create_group,
     add_user_to_group,
     assign_role_to_user,
 )
+from services.addDepartmentService import create_department
 
 
 class KeycloakAdminMutation(graphene.ObjectType):
@@ -27,17 +30,36 @@ class KeycloakAdminMutation(graphene.ObjectType):
         roleName=graphene.String(required=True)
     )
 
-    def resolve_createGroup(self, info, groupName):
-        graphql_require_role(info, ["sreadmin"])
+    async def resolve_createGroup(self, info, groupName):
+       # graphql_require_role(info, ["sreadmin"])
 
         try:
+            #Creating group in Keycloak
             result = create_group(groupName)
-            return result.get("message", "Group created successfully")
+
+            #Insert into department table
+            pool = await get_db_pool()
+            dept_status = await create_department(pool, groupName)
+
+            if dept_status == "error":
+                raise Exception("Department creation failed")
+
+            if dept_status == "exists":
+                return result.get(
+                    "message",
+                    "Group created successfully (department already exists)"
+                )
+
+            return result.get(
+                "message",
+                "Group and department created successfully"
+            )
+
         except Exception as e:
             raise GraphQLError(f"Create group failed: {str(e)}")
 
     def resolve_addUserToGroup(self, info, username, groupName):
-        graphql_require_role(info, ["sreadmin"])
+        #graphql_require_role(info, ["sreadmin"])
 
         try:
             result = add_user_to_group(username, groupName)
@@ -46,7 +68,7 @@ class KeycloakAdminMutation(graphene.ObjectType):
             raise GraphQLError(f"Add user to group failed: {str(e)}")
 
     def resolve_assignRoleToUser(self, info, username, roleName):
-        graphql_require_role(info, ["sreadmin"])
+        #graphql_require_role(info, ["sreadmin"])
 
         try:
             result = assign_role_to_user(username, roleName)

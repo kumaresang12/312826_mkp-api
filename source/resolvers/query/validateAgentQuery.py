@@ -5,21 +5,24 @@ def validate_agent(parent, info, input):
 
     try:
         manifest = input.get("manifest")
+        mcp_config = input.get("mcpConfig")
+
         if not manifest:
             raise Exception("manifest is required in input")
 
-        result = validate_agent_service(manifest)
+        result = await validate_agent_service(manifest, mcp_config)
 
         return {
             "data": {
-                "validManifest": result.get("valid_manifest"),
+                "validManifest": result.get("validManifest"),
                 "errors": result.get("errors"),
                 "warnings": result.get("warnings"),
-                "agentName": result.get("agent_name"),
-                "agentMode": result.get("agent_mode"),
-                "healthStatus": result.get("health_status"),
-                "chatStatus": result.get("chat_status"),
-                "chatResponse": result.get("chat_response")
+                "agentName": result.get("agentName"),
+                "agentMode": result.get("agentMode"),
+                "healthStatus": result.get("healthStatus"),
+                "chatStatus": result.get("chatStatus"),
+                "chatResponse": result.get("chatResponse"),
+                "runtimeContext": result.get("runtimeContext")
             },
             "statusCode": 200,
             "statusMessage": "Validated successfully"
