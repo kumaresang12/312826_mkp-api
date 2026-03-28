@@ -1,7 +1,7 @@
 from services.agentValidatorService import validate_agent_service
 
 
-def validate_agent(parent, info, input):
+async def validate_agent(parent, info, input):
 
     try:
         manifest = input.get("manifest")
@@ -14,15 +14,16 @@ def validate_agent(parent, info, input):
 
         return {
             "data": {
-                "validManifest": result.get("validManifest"),
+                 "validManifest": result.get("valid_manifest"),
                 "errors": result.get("errors"),
                 "warnings": result.get("warnings"),
-                "agentName": result.get("agentName"),
-                "agentMode": result.get("agentMode"),
-                "healthStatus": result.get("healthStatus"),
-                "chatStatus": result.get("chatStatus"),
-                "chatResponse": result.get("chatResponse"),
-                "runtimeContext": result.get("runtimeContext")
+                "agentName": result.get("agent_name"),
+                "agentMode": result.get("agent_mode"),
+                "healthStatus": result.get("health_status"),
+                "chatStatus": result.get("chat_status"),
+                "chatResponse": result.get("chat_response"),
+                "runtimeContext": result.get("runtime_context"),
+                "mcpDetails": result.get("mcp_details")
             },
             "statusCode": 200,
             "statusMessage": "Validated successfully"

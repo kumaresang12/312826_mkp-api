@@ -18,6 +18,7 @@ class ValidateAgentData(graphene.ObjectType):
 
     chatResponse = GenericScalar()
     runtimeContext = GenericScalar()
+    mcpDetails = GenericScalar()
 
 class ValidateAgentOutput(graphene.ObjectType):
     data = graphene.Field(ValidateAgentData)

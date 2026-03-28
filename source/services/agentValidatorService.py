@@ -1,17 +1,13 @@
 # agentValidatorService.py
 
 import requests
-from services.mcpValidatorService import validate_mcp_service
+from services.mcpValidatorService import validate_mcp_async
 
-
-def validate_agent_service(manifest, mcp_config=None):
+async def validate_agent_service(manifest, mcp_config=None):
 
     errors = []
     warnings = []
 
-    # -----------------------------------
-    # Basic Validations
-    # -----------------------------------
     contribution_type = manifest.get("contributionType")
 
     if contribution_type != "Deployed":
@@ -24,9 +20,6 @@ def validate_agent_service(manifest, mcp_config=None):
 
     deployment = manifest.get("deployment", {})
 
-    # -----------------------------------
-    # Build Base URL
-    # -----------------------------------
     base_url = deployment.get("service_endpoint", {}).get("base_url")
 
     if not base_url:
@@ -39,15 +32,9 @@ def validate_agent_service(manifest, mcp_config=None):
 
     full_url = f"{base_url.rstrip('/')}{route}" if route else None
 
-    # -----------------------------------
-    # hasUI Check
-    # -----------------------------------
     has_ui_raw = deployment.get("hasUI", {}).get("enabled", False)
     has_ui_enabled = str(has_ui_raw).lower() == "true"
 
-    # -----------------------------------
-    # CASE 1: UI Agent
-    # -----------------------------------
     if has_ui_enabled:
 
         try:
@@ -77,15 +64,10 @@ def validate_agent_service(manifest, mcp_config=None):
         except Exception as e:
             raise Exception(f"UI not reachable: {str(e)}")
 
-    # -----------------------------------
-    # CASE 2: MCP Agent (NO UI)
-    # -----------------------------------
     else:
 
         if not mcp_config:
             raise Exception("mcp_config is required when hasUI is false")
-
-        print("\n[INFO] hasUI is false → Using MCP validation\n")
 
         runtime_context = {
             "base_url": base_url,
@@ -93,7 +75,7 @@ def validate_agent_service(manifest, mcp_config=None):
             "full_url": full_url
         }
 
-        mcp_result = validate_mcp_service(mcp_config, runtime_context)
+        mcp_result = await validate_mcp_async(mcp_config, runtime_context)
 
         return {
             "valid_manifest": True,
@@ -105,13 +87,9 @@ def validate_agent_service(manifest, mcp_config=None):
             "chat_status": None,
             "chat_response": None,
             "runtime_context": runtime_context,
-
-            # Optional but VERY useful for debugging/UI
             "mcp_details": {
                 "endpoint": mcp_result.get("mcp_endpoint"),
                 "tool_count": mcp_result.get("tool_count"),
-                "tools": mcp_result.get("tools"),
-                "analysis": mcp_result.get("analysis"),
-                "recommendations": mcp_result.get("recommendations")
+                "tools": mcp_result.get("tools")
             }
         }
