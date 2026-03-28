@@ -4,6 +4,7 @@ from langchain_openai import AzureChatOpenAI
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from services.AgentCoreService import invoke_agentCore_runtime 
 from services.invoke_hosted_agents import invoke_hosted_agent
+from services.VertexAIService import invoke_vertex_ai_runtime
 from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSchema,AgentRuntimeOutputDetails
 
 
@@ -242,8 +243,26 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             print(agent_response)
             
         if service == 'Google_Vertex_AI':
-            # Call the Google Vertex AI invocation function here
-            pass
+            agent_runtime_resource = agent_endpoint
+            runtime_details = result.get("details") or {}
+            if isinstance(runtime_details, str):
+                runtime_details = json.loads(runtime_details)
+            gcp_project_id = runtime_details.get("project_id", "")
+            gcp_region = result.get("region") or runtime_details.get("region", "us-east4")
+            if not gcp_project_id:
+                raise Exception("GCP project_id not found in runtime registry details for Google_Vertex_AI")
+            print(f"Invoking Vertex AI agent: {agent_runtime_resource} in {gcp_project_id}/{gcp_region}")
+            response = invoke_vertex_ai_runtime(
+                agent_runtime_name=agent_runtime_resource,
+                input_data=input_data,
+                project_id=gcp_project_id,
+                region=gcp_region,
+                runtime_session_id=runtime_session_id,
+            )
+            print("Vertex AI response:", response)
+            agent_response = response.get("output", "") if isinstance(response, dict) else str(response)
+            if not agent_response and isinstance(response, dict):
+                agent_response = json.dumps(response)
         
         if service == 'Microsoft foundry':
             # Call the Azure ChatGPT invocation function here

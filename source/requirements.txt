@@ -21,6 +21,7 @@ PyYAML==6.0.2
 graphene_file_upload
 GitPython
 boto3==1.42.68
+google-cloud-aiplatform>=1.74.0
 langchain-openai<1.0.0
 redis==7.3.0
 azure-ai-translation-text==1.0.1
