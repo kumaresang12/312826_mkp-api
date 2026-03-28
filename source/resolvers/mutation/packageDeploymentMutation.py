@@ -24,6 +24,8 @@ mutation packageDeployment {
             repoUrl: "<repo_url>"
             branch: "<branch>"
             namespace: "<namespace>"
+            agentName: "<agent_name>"
+            authType: "<auth_type>"
         }
     ) {
         statusCode
