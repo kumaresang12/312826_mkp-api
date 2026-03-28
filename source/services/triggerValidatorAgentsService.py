@@ -10,7 +10,7 @@ from services.contributeService import (
     upload_to_object_store,
     update_data_object_store,
 )
-from services.manifestUpdateService import compliance_check_status_update
+from services.manifestDetailsService import compliance_check_status_update
 from services.fetchSCMConfigService import fetch_scm_config
 from services.websocketManagerService import ws_manager
 from connector.database import postgresConnector

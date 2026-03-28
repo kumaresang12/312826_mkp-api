@@ -32,6 +32,8 @@ class SaveContributionMutation(Mutation):
         created_by = NonNull(String)
         catalog_id = List(Int)
         catalog_data_id = List(Int)
+        usage = JSONString()
+        integration = List(String)
         manifest = NonNull(JSONString)
 
     Output = SaveContributionOutputSchema
@@ -182,6 +184,8 @@ mutation saveContribution {
         createdBy: "<user>"
         catalogId: [<catalog_id1>, <catalog_id2>]
         catalogDataId: [<catalog_data_id1>, <catalog_data_id2>]
+        usage: "<usage json>"
+        integration: ["<integration1>", "<integration2>"]
         manifest: "<manifest json>"
     ) {
         statusCode
