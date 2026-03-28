@@ -58,3 +58,7 @@ class AgentCreateInput(graphene.InputObjectType):
     est_time_per_month = graphene.Float()
     est_net_val_per_month = graphene.Float()
     created_by = graphene.String()
+    runtime = graphene.String()
+    deployed = graphene.String()
+    has_ui = graphene.String()
+    agentasmcp = graphene.String()
