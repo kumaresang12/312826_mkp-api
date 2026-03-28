@@ -21,9 +21,42 @@ class AddRuntime(graphene.Mutation):
 
     async def mutate(self, info, input):
 
+        data = dict(input)
+        runtime_type = data.get("runtime_type")
+
+        if runtime_type == "managed":
+            if not data.get("cloud_provider") or not data.get("runtime_service"):
+                return RuntimeMutationResponseType(
+                    status_code=400,
+                    status_message="Failed",
+                    data="cloud_provider and runtime_service are required for managed runtime"
+                )
+
+        elif runtime_type == "common":
+            if not data.get("namespace") or not data.get("common_runtime_type"):
+                return RuntimeMutationResponseType(
+                    status_code=400,
+                    status_message="Failed",
+                    data="namespace and common_runtime_type are required for common runtime"
+                )
+
+        else:
+            return RuntimeMutationResponseType(
+                status_code=400,
+                status_message="Failed",
+                data="Invalid runtime_type"
+            )
+
         pool = await get_db_pool()
 
-        runtime_id = await service.create_runtime(pool, dict(input))
+        try:
+            runtime_id = await service.create_runtime(pool, data)
+        except Exception as e:
+            return RuntimeMutationResponseType(
+                status_code=500,
+                status_message="Failed",
+                data=str(e)
+            )
 
         return RuntimeMutationResponseType(
             status_code=200,
@@ -44,17 +77,24 @@ class UpdateRuntime(graphene.Mutation):
 
         pool = await get_db_pool()
 
-        updated = await service.update_runtime(
-            pool,
-            runtime_id,
-            dict(input)
-        )
+        try:
+            updated = await service.update_runtime(
+                pool,
+                runtime_id,
+                dict(input)
+            )
+        except Exception as e:
+            return RuntimeMutationResponseType(
+                status_code=500,
+                status_message="Failed",
+                data=str(e)
+            )
 
         if not updated:
             return RuntimeMutationResponseType(
                 status_code=404,
                 status_message="Failed",
-                data="Runtime not find unable to update the runtime"
+                data="Runtime not found or nothing to update"
             )
 
         return RuntimeMutationResponseType(
@@ -64,7 +104,35 @@ class UpdateRuntime(graphene.Mutation):
         )
 
 
+class DeleteRuntime(graphene.Mutation):
+
+    class Arguments:
+        runtime_id = graphene.Int(required=True)
+
+    Output = RuntimeMutationResponseType
+
+    async def mutate(self, info, runtime_id):
+
+        pool = await get_db_pool()
+
+        deleted = await service.delete_runtime(pool, runtime_id)
+
+        if not deleted:
+            return RuntimeMutationResponseType(
+                status_code=404,
+                status_message="Failed",
+                data="Runtime not found"
+            )
+
+        return RuntimeMutationResponseType(
+            status_code=200,
+            status_message="Success",
+            data="Runtime deleted successfully"
+        )
+
+
 class RuntimeMutation(graphene.ObjectType):
 
     add_runtime = AddRuntime.Field()
     update_runtime = UpdateRuntime.Field()
+    delete_runtime = DeleteRuntime.Field()

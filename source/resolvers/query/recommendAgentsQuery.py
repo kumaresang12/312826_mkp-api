@@ -311,7 +311,7 @@ async def recommend_agents_query(root, info, **kwargs):
             asset_id = agent['asset_id']
         final_score = agent['final_score']
         final_score_percent = round(final_score * 100, 2)
-        agent_details = await fetch_agents_query(root, info, asset_id=asset_id)
+        agent_details = await fetch_agents_query(root, info, asset_id=asset_id, lang=kwargs.get("lang", "en-English"))
         if agent_details and agent_details.data:
             agent_details.data[0]["final_score"] = final_score_percent  # Attach final score to agent details
             asset_details_list.append(agent_details.data[0])  # Assuming data is a list of agents
