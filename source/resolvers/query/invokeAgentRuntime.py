@@ -220,6 +220,8 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         runtime_session_id = session_id
         agent_response = ""
 
+        print(f"Service type from DB: '{service}'")
+
         #check the agent runtime type and call the respective invocation function
         if service == 'AWS_Bedrock_AgentCore':
             agent_runtime_arn = agent_endpoint
@@ -309,6 +311,9 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             print("Parsed response:", agent_response)
             #call the function that will generate the next prompt based on the agentCore response 
         
+        if not agent_response:
+            raise Exception(f"No response received. Service type '{service}' may be unsupported or the agent returned an empty response.")
+
         generate_next_prompt_response = await generate_next_prompt(agent_response, {"agent_name":agent_name , "agent_type": agent_type, "description": description})
         print(f"Next prompt generation response: {generate_next_prompt_response}")
 
@@ -324,9 +329,10 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt_response)
         )
     except Exception as e:
-        print(f"ERROR while invoking agent runtime: {str(e)}")
+        error_msg = str(e) or f"{type(e).__name__} - No details available"
+        print(f"ERROR while invoking agent runtime: [{type(e).__name__}] {error_msg}")
         return InvokeAgentRuntimeOutputSchema(
             status_code=500,
             status_message="Invocation failed",
-            data=AgentRuntimeOutputDetails(agent_response=f"Failed to invoke agent runtime. Error: {str(e)}", next_prompt=[])
+            data=AgentRuntimeOutputDetails(agent_response=f"Failed to invoke agent runtime. Error: {error_msg}", next_prompt=[])
         )
