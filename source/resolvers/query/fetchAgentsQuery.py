@@ -26,8 +26,8 @@ async def fetch_agents_query(root, info, **kwargs):
             ) AS catalog_data_names
         FROM neump.agent a
         WHERE a.asset_id = $1
-        AND a.active = TRUE
-        AND a.published = TRUE
+        AND a.is_active = TRUE
+        AND a.is_publish = TRUE
         """
         if asset_id
         else
@@ -43,8 +43,8 @@ async def fetch_agents_query(root, info, **kwargs):
                 '[]'
             ) AS catalog_data_names
         FROM neump.agent a
-        WHERE a.active = TRUE
-        AND a.published = TRUE
+        WHERE a.is_active = TRUE
+        AND a.is_publish = TRUE
         """
     )
 
