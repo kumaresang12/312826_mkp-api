@@ -9,7 +9,6 @@ async def validate_agent_service(manifest, mcp_config=None):
     warnings = []
 
     contribution_type = manifest.get("contributionType")
-
     if contribution_type != "Deployed":
         raise Exception("Only Deployed agents are supported")
 
