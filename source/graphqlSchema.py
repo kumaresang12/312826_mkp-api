@@ -166,6 +166,9 @@ from resolvers.mutation.checkSessionIdMutation import CheckSessionIdMutation
 from resolvers.mutation.runtimeMutation import RuntimeMutation
 from resolvers.mutation.updateDisplayCardMutation import UpdateDisplayCardItems
 from resolvers.mutation.updateDepartmentCatalogMutation import UpdateDepartmentCatalog
+from resolvers.mutation.updateApproveStatusMutation import UpdateApproveStatusMutation
+from resolvers.mutation.packageUpdateApproveStatusMutation import PackageUpdateApproveStatusMutation
+from resolvers.mutation.packageDeploymentMutation import PackageDeployment
 from resolvers.mutation.saveMcpContribution import SaveMcpContribution
 from resolvers.mutation.updateMcpStatusContribution import UpdateMcpStatusContribution
 from resolvers.mutation.activateMcpContribution import ActivateMcpContribution
@@ -196,7 +199,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     listVectorConfig = graphene.Field(fetchVectorConfigOutputSchema, lang=graphene.String(),resolver=fetch_vectorConfig)
     fetchSecretStoreConfiguration = graphene.Field(FetchPrefixSecretsResponse, resolver=fetchSecretStoreConfig)
     fetchAgents = graphene.Field(FetchAgentsOutput, asset_id=graphene.String(), lang=graphene.String(), resolver=fetch_agents_query)
-    fetchMCPs = graphene.Field(FetchMCPOutput, asset_id=graphene.String(), resolver=fetch_mcps_query)
+    fetchMCPs = graphene.Field(FetchMCPOutput, asset_id=graphene.String(), lang=graphene.String(), resolver=fetch_mcps_query)
     fetchMethods = graphene.Field(FetchMethodOutput, asset_id=graphene.String(), resolver=fetch_methods_query)
     fetchProducts = graphene.Field(FetchProductOutput, asset_id=graphene.String(), resolver=fetch_products_query)
     fetchSkills = graphene.Field(FetchSkillOutput, asset_id=graphene.String(), resolver=fetch_skills_query)
@@ -249,6 +252,10 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     checkSessionId = CheckSessionIdMutation.Field()
     updateDisplayCardItems = UpdateDisplayCardItems.Field()
     updateDepartmentCatalog = UpdateDepartmentCatalog.Field()
+    updateApproveStatus = UpdateApproveStatusMutation.Field()
+    packageUpdateApproveStatus = PackageUpdateApproveStatusMutation.Field()
+    packageDeployment = PackageDeployment.Field()
+
     imageGenContribution = ImageGenContributionMutation.Field()
     deploySourceCodeContribution = DeploySourceCodeContributionMutation.Field()
     saveCustomRuntimeContribution = SaveCustomRuntimeContributionMutation.Field()
