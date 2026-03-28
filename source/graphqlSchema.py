@@ -159,6 +159,7 @@ from resolvers.mutation.runtimeMutation import RuntimeMutation
 from resolvers.mutation.updateDisplayCardMutation import UpdateDisplayCardItems
 from resolvers.mutation.updateDepartmentCatalogMutation import UpdateDepartmentCatalog
 from resolvers.mutation.updateApproveStatusMutation import UpdateApproveStatusMutation
+from resolvers.mutation.packageUpdateApproveStatusMutation import PackageUpdateApproveStatusMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -238,5 +239,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     updateDisplayCardItems = UpdateDisplayCardItems.Field()
     updateDepartmentCatalog = UpdateDepartmentCatalog.Field()
     updateApproveStatus = UpdateApproveStatusMutation.Field()
+    packageUpdateApproveStatus = PackageUpdateApproveStatusMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
