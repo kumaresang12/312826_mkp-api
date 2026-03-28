@@ -41,6 +41,7 @@ class DeploySourceCodeContributionMutation(Mutation):
                     "invoke_path": kwargs.get("invoke_path"),
                     "namespace": kwargs["namespace"],
                     "has_ui": kwargs.get("has_ui", False),
+                    "update_manifest": True,
                 }
             )
 

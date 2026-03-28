@@ -178,8 +178,6 @@ async def run_deploy_source_code_contribution(*, payload):
     if payload.get("invoke_path"):
         query += f" and invoke path {payload['invoke_path']}"
 
-    print("*"*50,query)
-
     helmchart_gen_url = os.getenv("HELMCHART_GEN_URL")
     endpoint = f"{helmchart_gen_url.rstrip('/')}/generateordeploy"
 
@@ -192,7 +190,7 @@ async def run_deploy_source_code_contribution(*, payload):
         if response.status_code >= 400:
             raise Exception(f"Helm chart generate/deploy failed: {response.text}")
 
-        if response.status_code == 200:
+        if response.status_code == 200 and payload.get("update_manifest"):
             await update_data_object_store(
                 file_path=f"contribution/agent/{payload['contribution_id']}/manifest/manifest.json",
                 file_name="manifest.json",
@@ -278,7 +276,11 @@ async def run_deploy_source_code_contribution(*, payload):
                         "api_key": "NA",
                         "model_deployment": "Bedrock",
                         "api_version": "NA",
-                        "configuration": payload.get("configmap_values") or {},
+                        "configuration": {
+                            "temperature": "0.2",
+                            "max_tokens": 4000
+                        },
+                        "configmap_values": payload.get("configmap_values") or {},
                     },
                 },
             )

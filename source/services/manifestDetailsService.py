@@ -33,14 +33,20 @@ def extract_activation_manifest_details(manifest_raw) -> dict:
 
     runtime = manifest.get("runtime") if isinstance(manifest, dict) else {}
     deployment = manifest.get("deployment") if isinstance(manifest, dict) else {}
+    environment = manifest.get("environment") if isinstance(manifest, dict) else {}
 
     runtime_image = (runtime or {}).get("image") or {}
     service_endpoint = (deployment or {}).get("service_endpoint") or {}
+    has_ui = ((deployment or {}).get("hasUI") or {}).get("enabled", False)
 
+    runtime_name = (runtime or {}).get("runtime_name")
     image = runtime_image.get("ref")
     base_url = service_endpoint.get("base_url")
     protocol = service_endpoint.get("protocol")
     port = service_endpoint.get("port")
+    configmap_values = (environment or {}).get("configmap_values", {})
+    if not isinstance(configmap_values, dict):
+        configmap_values = {}
 
     dns = None
     ingress_path = None
@@ -60,10 +66,13 @@ def extract_activation_manifest_details(manifest_raw) -> dict:
 
     return {
         "image": image,
+        "runtime_name": runtime_name,
         "base_url": base_url,
         "protocol": protocol,
         "port": port,
         "dns": dns,
         "ingress_path": ingress_path,
         "invoke_path": invoke_path,
+        "configmap_values": configmap_values,
+        "has_ui": has_ui,
     }
