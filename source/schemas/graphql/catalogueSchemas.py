@@ -75,7 +75,7 @@ class MCP(ObjectType):
 class FetchMCPOutput(ObjectType):
     status_code = Int()
     status_message = String()
-    data = List(MCP)
+    data = List(GenericScalar)
 
 class Method(ObjectType):
     asset_id = String()
