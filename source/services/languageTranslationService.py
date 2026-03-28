@@ -58,7 +58,7 @@ class TranslationService:
 
     async def process_data(self, data: List[Dict], fields: List[str], target_lang: str):
         start = time.time()
-        if target_lang.lower() in ["en", "english"]:
+        if target_lang.lower() in ["en", "english", "en-english"]:
             return data
         if not data:
             return data
