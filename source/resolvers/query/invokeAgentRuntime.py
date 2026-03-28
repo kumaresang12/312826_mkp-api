@@ -186,7 +186,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         async with db_pool.acquire() as conn:
             agent_details = await conn.fetchrow(
                 """
-                SELECT name, capabilities, description,agent_endpoint,runtime
+                SELECT name, capabilities, description,agent_endpoint,runtime,agentasmcp
                 FROM neump.agent
                 WHERE asset_id = $1
                 """,
