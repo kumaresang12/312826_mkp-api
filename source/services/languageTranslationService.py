@@ -15,7 +15,8 @@ client = AsyncAzureOpenAI(
 )
 
 redis_client = redis.from_url(
-    os.getenv("REDIS_URL"), 
+    os.getenv("REDIS_URL"),
+    password=os.getenv("REDIS_PASSWORD") if os.getenv("REDIS_PASSWORD") else None,
     decode_responses=True
 )
 
@@ -58,7 +59,7 @@ class TranslationService:
 
     async def process_data(self, data: List[Dict], fields: List[str], target_lang: str):
         start = time.time()
-        if target_lang.lower() in ["en", "english"]:
+        if target_lang.lower() in ["en", "english", "en-english"]:
             return data
         if not data:
             return data
