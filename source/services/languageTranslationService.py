@@ -15,7 +15,7 @@ client = AsyncAzureOpenAI(
 )
 
 redis_client = redis.from_url(
-    os.getenv("REDIS_URL", "redis://redis.ethan.svc.cluster.local:6378"), 
+    os.getenv("REDIS_URL"), 
     decode_responses=True
 )
 
