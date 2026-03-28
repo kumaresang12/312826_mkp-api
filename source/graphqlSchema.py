@@ -57,7 +57,6 @@ from schemas.graphql.updateDisplayCardSchema import UpdateDisplayCardItemsRespon
 from schemas.graphql.fetchDepartmentCatalogSchema import FetchDepartmentCatalogResponseType
 from schemas.graphql.updateDepartmentCatalogSchema import UpdateDepartmentCatalogResponseType
 
-
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
 from resolvers.query.fetchAssetTypeQuery import fetch_asset_types
