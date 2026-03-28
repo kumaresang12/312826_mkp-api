@@ -58,7 +58,7 @@ async def fetch_agents_query(root, info, **kwargs):
         agents = jsonable_encoder([{**dict(r), "catalog_data_names": json.loads(dict(r)["catalog_data_names"]) if isinstance(dict(r).get("catalog_data_names"), str) else dict(r).get("catalog_data_names")} for r in records])
 
         translating_fields = ["name", "description", "capabilities", "catalog_data_name"]
-        translated_data = get_agents(agents, kwargs.get('lang', "en-English"), translating_fields)
+        translated_data = await get_agents(agents, kwargs.get("lang", "en-English"), translating_fields)
 
         return FetchAgentsOutput(
             status_code=200,
