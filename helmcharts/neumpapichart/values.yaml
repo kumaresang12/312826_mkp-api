@@ -71,6 +71,7 @@ global:
     LANG_AZURE_OPENAI_DEPLOYMENT: ""
     LANG_AZURE_OPENAI_ENDPOINT: ""
     REDIS_URL: ""
+    REDIS_PASSWORD: ""
 
 deployment:
   # Annotations to add to deployment
@@ -230,6 +231,7 @@ configmap:
     LANG_AZURE_OPENAI_DEPLOYMENT: "{{- .Values.global.config.LANG_AZURE_OPENAI_DEPLOYMENT }}"
     LANG_AZURE_OPENAI_ENDPOINT: "{{- .Values.global.config.LANG_AZURE_OPENAI_ENDPOINT }}"
     REDIS_URL: "{{- .Values.global.config.REDIS_URL }}"
+    REDIS_PASSWORD: "{{- .Values.global.config.REDIS_PASSWORD }}"
 
 
 #############RBAC Values###################

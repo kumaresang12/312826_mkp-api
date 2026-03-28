@@ -15,7 +15,8 @@ client = AsyncAzureOpenAI(
 )
 
 redis_client = redis.from_url(
-    os.getenv("REDIS_URL"), 
+    os.getenv("REDIS_URL"),
+    password=os.getenv("REDIS_PASSWORD") if os.getenv("REDIS_PASSWORD") else None,
     decode_responses=True
 )
 
