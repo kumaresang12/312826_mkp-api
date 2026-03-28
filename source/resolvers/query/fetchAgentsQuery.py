@@ -12,7 +12,7 @@ async def fetch_agents_query(root, info, **kwargs):
             raise Exception(str(db_pool.error))
 
         asset_id = kwargs.get("asset_id")
-            query = (
+        query = (
         """
         SELECT
             a.*,
@@ -47,17 +47,6 @@ async def fetch_agents_query(root, info, **kwargs):
         AND a.published = TRUE
         """
     )
-     #   query = (
-     #       "SELECT a.*, cd.catalog_data_name FROM neump.agent a LEFT JOIN neump.catalog_data cd ON a.catalog_data_id = cd.catalog_data_id WHERE a.asset_id = $1 AND a.is_active = TRUE AND a.is_publish = TRUE"
-     #       if asset_id
-     #       else "SELECT a.*, cd.catalog_data_name FROM neump.agent a LEFT JOIN neump.catalog_data cd ON a.catalog_data_id = cd.catalog_data_id WHERE a.is_active = TRUE AND a.is_publish = TRUE"
-     #   )
-
-        #query = (
-        #    "SELECT * FROM neump.agent WHERE asset_id = $1 AND is_active = TRUE AND is_publish = TRUE"
-        #    if asset_id
-        #    else "SELECT * FROM neump.agent WHERE is_active = TRUE AND is_publish = TRUE"
-        #)
 
         async with db_pool.acquire() as connection:
             if asset_id:
