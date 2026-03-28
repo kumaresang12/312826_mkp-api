@@ -50,6 +50,7 @@ from schemas.graphql.addCatalogDataSchema import AddCatalogDataResponseType
 from schemas.graphql.fetchCatalogDataSchema import FetchCatalogDataResponseType
 from schemas.graphql.saveCatalogDataSchema import SaveCatalogDataResponseType
 from schemas.graphql.fetchLeftNavCatalogDataSchema import FetchLeftNavCatalogResponseType
+from schemas.graphql.validateMCPAgentSchema import ValidateMCPResponse, ValidateMCPInput
 
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
@@ -99,6 +100,7 @@ from resolvers.query.fetchSectionsQuery import fetch_sections
 from resolvers.query.fetchCatalogDataQuery import fetch_catalog_data_resolver
 from resolvers.query.fetchLeftNavCatalogDataQuery import fetch_left_nav_catalog_data_resolver
 from resolvers.query.navigationPaneQuery import NavigationPaneQuery
+from resolvers.query.validateMCPAgentQuery import validate_mcp_agent
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
@@ -182,6 +184,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     validateAgent = graphene.Field(ValidateAgentOutput,input=ValidateAgentInput(required=True),resolver=validate_agent)
     fetchCatalogData = graphene.Field(FetchCatalogDataResponseType, resolver=fetch_catalog_data_resolver)
     fetchLeftNavCatalogData = graphene.Field(FetchLeftNavCatalogResponseType, resolver=fetch_left_nav_catalog_data_resolver)
+    validateMCPAgent = graphene.Field(ValidateMCPResponse,input=ValidateMCPInput(required=True),resolver=validate_mcp_agent)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
