@@ -153,8 +153,47 @@ async def image_generation(*, payload):
         print(f"Failed to generate image: {str(e)}")
 
 
+async def uninstall_helm(agent_name: str, namespace: str):
+    helmchart_gen_url = os.getenv("HELMCHART_GEN_URL")
+    endpoint = f"{helmchart_gen_url.rstrip('/')}/uninstall"
+
+    release_name = (agent_name or "").replace(" ", "")
+    data = {
+        "release_name": release_name,
+        "namespace": namespace,
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(endpoint, json=data)
+
+        try:
+            response_body = response.json()
+            status_message = response_body.get("status_message") if isinstance(response_body, dict) else str(response_body)
+        except Exception:
+            status_message = response.text
+
+        if response.status_code >= 400:
+            return {
+                "status_code": response.status_code,
+                "status_message": status_message or "Helm chart uninstall failed",
+            }
+
+        return {
+            "status_code": response.status_code,
+            "status_message": status_message or "Helm uninstall successful",
+        }
+    except Exception as e:
+        return {
+            "status_code": 500,
+            "status_message": str(e),
+        }
+
+
 async def run_deploy_source_code_contribution(*, payload):
     await asyncio.sleep(0)
+
+    app_name = (payload.get("app_name") or "").replace(" ", "")
 
     configmap_values = payload.get("configmap_values") or {}
     if isinstance(configmap_values, str):
@@ -167,7 +206,7 @@ async def run_deploy_source_code_contribution(*, payload):
     configmap_text = ", ".join([f"{k}:{v}" for k, v in configmap_items])
 
     query = (
-        f"Create and deploy helmchart for {payload['app_name']} which will be using {payload['image']} "
+        f"Create and deploy helmchart for {app_name} which will be using {payload['image']} "
         f"as image with {payload['regcred_name']} as registry credential having configmap values {configmap_text} "
         f"my cluster dns is {payload['dns']} with containerport {payload['port']} and my application "
         f"should be accessible at path /{payload['ingress_path']}(/|$)(.*) having 2 ingress annotation "
