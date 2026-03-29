@@ -3,20 +3,19 @@ from schemas.graphql.addManifestToObjectStoreOutputSchema import AddManifestToOb
 from services.contributeService import upload_to_object_store
 
 class AddManifestToObjectStore(Mutation):
-
     class Arguments:
         manifest = NonNull(JSONString)
-        contribution_id = String()
-        agent_id = Int()
-    
-    output = AddManifestToObjectStoreOutputSchema
+        contribution_id = NonNull(String)
+        agent_id = NonNull(Int)
+        
+    Output = AddManifestToObjectStoreOutputSchema
 
     async def mutate(self, info, **kwargs):
 
         try:
             manifest = kwargs.get("manifest", {})
             contribution_id = kwargs.get("contribution_id", "")
-            agent_id = kwargs.get(agent_id, 0)
+            agent_id = kwargs.get("agent_id", 0)
             tool_response =  await upload_to_object_store(
                     content=manifest, 
                     file_name="manifest.json", 
