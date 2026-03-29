@@ -5,11 +5,10 @@ class RuntimeCreateInput(graphene.InputObjectType):
 
     runtime_name = graphene.String(required=True)
     description = graphene.String()
-    runtime_service = graphene.String()
+    runtime_service = graphene.String(required=True)
     runtime_type = graphene.String(required=True)
 
     cloud_provider = graphene.String()
-    common_runtime_type = graphene.String()
     namespace = graphene.String()
 
     runtime_input_registration_details = graphene.JSONString()
@@ -25,7 +24,6 @@ class RuntimeUpdateInput(graphene.InputObjectType):
     runtime_type = graphene.String()
 
     cloud_provider = graphene.String()
-    common_runtime_type = graphene.String()
     namespace = graphene.String()
 
     runtime_input_registration_details = graphene.JSONString()
