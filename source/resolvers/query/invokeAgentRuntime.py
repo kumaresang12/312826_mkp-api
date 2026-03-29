@@ -1,5 +1,4 @@
 import json
-import aiohttp
 import os
 import requests
 from langchain_openai import AzureChatOpenAI
