@@ -210,7 +210,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         async with db_pool.acquire() as conn:
             agent_details = await conn.fetchrow(
                 """
-                SELECT agent_id, name, capabilities, description,agent_endpoint,runtime,agentasmcp
+                SELECT agent_id, name, capabilities, description,agent_endpoint,runtime,agentasmcp,agent_type
                 FROM neump.agent
                 WHERE asset_id = $1
                 """,
@@ -241,6 +241,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         agent_as_mcp = agent_details.get("agentasmcp")
         agent_id = agent_details.get("agent_id")
         service = result.get("runtime_service")
+        agent_type = agent_details.get("agent_type")
 
         input_data = json.dumps({"prompt": user_prompt})
         runtime_session_id = session_id
@@ -267,7 +268,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             agent_response = response["response"]
             print(agent_response)
             
-        if service == 'Google_Vertex_AI':
+        elif service == 'Google_Vertex_AI':
             agent_runtime_resource = agent_endpoint
             runtime_details = result.get("runtime_output_registration_details") or {}
             if isinstance(runtime_details, str):
@@ -289,59 +290,71 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             if not agent_response and isinstance(response, dict):
                 agent_response = json.dumps(response)
         
-        if service == 'Microsoft foundry':
+        elif service == 'Microsoft foundry':
             # Call the Azure ChatGPT invocation function here
             pass
 
-        if service == 'External' and agent_as_mcp == False:
+        elif service == 'External' and agent_as_mcp == False:
             # Call the hosted agent invocation function here
             response = await invoke_hosted_agent(agent_endpoint, extra_variables)
             agent_response = response if isinstance(response, str) else json.dumps(response)
             
         #this function is called when agent is deployed in same cluster so we have Below details for thsi type 
-        if service == 'Internal':
+        elif service == 'Internal':
             print("inside hosted agent invocation logic")
-            auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
-            print("Fetched authentication details from DB: ", auth_details)
-            if auth_details['auth_type'] == 'oauth' or auth_details['auth_type'] == 'jwt':
-                auth_details = {
-                    "auth_type": auth_details['auth_type'],
-                    "client_id": auth_details['client_id'],
-                    "client_secret": auth_details['client_secret'],
-                    "token_endpoint": auth_details['token_endpoint']
-                }
+            if agent_type == 'source_code':
+                # For source code agents, we assume no authentication is needed and the payload is just the user prompt and session ID.
                 headers = {
-                "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['client_id']}:{auth_details['client_secret']}:{auth_details['token_endpoint']}",
-                "Accept": "application/json",
-                }
-
-            if auth_details['auth_type'] == 'api_key' or auth_details['auth_type'] == 'bearer':
-                auth_details = {
-                    "auth_type": auth_details['auth_type'],
-                    "token": auth_details['token']
-                }
-                headers = {
-                    "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['token']}",
+                    "Content-Type": "application/json",
                     "Accept": "application/json",
                 }
-            if auth_details['auth_type'] == 'basic':
-                auth_details = {
-                    "auth_type": auth_details['auth_type'],
-                    "username": auth_details['username'],
-                    "password": auth_details['password']
+                payload = {
+                    "message": user_prompt,
+                    "session_id": session_id,
+                    "reset_session": False
                 }
-                headers = {
-                "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['username']}:{auth_details['password']}",
-                "Accept": "application/json",
+            else:
+                auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
+                print("Fetched authentication details from DB: ", auth_details)
+                if auth_details['auth_type'] == 'oauth' or auth_details['auth_type'] == 'jwt':
+                    auth_details = {
+                        "auth_type": auth_details['auth_type'],
+                        "client_id": auth_details['client_id'],
+                        "client_secret": auth_details['client_secret'],
+                        "token_endpoint": auth_details['token_endpoint']
+                    }
+                    headers = {
+                    "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['client_id']}:{auth_details['client_secret']}:{auth_details['token_endpoint']}",
+                    "Accept": "application/json",
+                    }
+
+                if auth_details['auth_type'] == 'api_key' or auth_details['auth_type'] == 'bearer':
+                    auth_details = {
+                        "auth_type": auth_details['auth_type'],
+                        "token": auth_details['token']
+                    }
+                    headers = {
+                        "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['token']}",
+                        "Accept": "application/json",
+                    }
+                if auth_details['auth_type'] == 'basic':
+                    auth_details = {
+                        "auth_type": auth_details['auth_type'],
+                        "username": auth_details['username'],
+                        "password": auth_details['password']
+                    }
+                    headers = {
+                    "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['username']}:{auth_details['password']}",
+                    "Accept": "application/json",
+                    }
+                print("Fetched authentication details: ", auth_details)
+                
+                
+                # Using form-data style payload to match curl -F behavior.
+                payload = {
+                    "message": "Hello",
+                    "session_id": session_id
                 }
-            print("Fetched authentication details: ", auth_details)
-            
-            
-            # Using form-data style payload to match curl -F behavior.
-            payload = {
-                "message": "Hello",
-                "session_id": session_id,
-            }
 
             try:
                 response = requests.post(
@@ -358,14 +371,14 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                     data=AgentRuntimeOutputDetails(agent_response="Failed to get the response from server", next_prompt=[])
                 )
 
-            # Try JSON first; if response is not JSON, return raw text.
-            # Raw response text: {'session_id': '019d37c9-26b4-75b1-950c-446523534bc8', 'response': "Hello! I can help you generate architecture diagrams for your code repository. Please provide the following details:\n\n1. **Repository URL (repo_url)**: The URL of your code repository.\n2. **Branch**: The branch you want to analyze.\n3. **Personal Access Token (PAT)**: Your access token for authentication.\n\nLet me know when you're ready!"}
-            # ERROR while invoking agent runtime: Response.json() takes 1 positional argument but 2 were given
-
             try:
                 print("Raw response text:", response.json())
-
-                agent_response = response.json().get('response')
+                if agent_type == 'source_code':
+                    agent_response = response.json().get('output')
+                    generate_next_prompt_response = response.json().get('suggested_questions')
+                    user_input_needed = response.json().get('needs_user_input')
+                else:
+                    agent_response = response.json().get('response')
                 print("agent response for the custom service:", agent_response)
             except ValueError:
                 return InvokeAgentRuntimeOutputSchema(
@@ -377,7 +390,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             # Call the hosted agent invocation function here
             # pass
 
-        if service == 'Custom':
+        elif service == 'Custom':
             print("Custom agent invocation logic goes here")
             llm_config = await fetch_llm_config()
             
@@ -438,14 +451,13 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         if not agent_response:
             raise Exception(f"No response received. Service type '{service}' may be unsupported or the agent returned an empty response.")
 
-        generate_next_prompt_response = await generate_next_prompt(agent_response, {"agent_name":agent_name , "agent_type": agent_type, "description": description})
-        print(f"Next prompt generation response: {generate_next_prompt_response}")
+        if agent_type != 'source_code':
+            generate_next_prompt_response = await generate_next_prompt(agent_response, {"agent_name":agent_name , "agent_type": agent_type, "description": description})
+            print(f"Next prompt generation response: {generate_next_prompt_response}")
 
         #update the chat history with the user prompt and agent response
         update_chat_history_response = await update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response)
         print(f"Chat history after AI response update: {update_chat_history_response}")
-
-
     
         return InvokeAgentRuntimeOutputSchema(
             status_code=200,
