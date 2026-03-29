@@ -1,5 +1,5 @@
 from graphene import Mutation, NonNull, JSONString, String, Int
-from source.schemas.graphql.addManifestToObjectStoreOutputSchema import AddManifestToObjectStoreOutputSchema
+from schemas.graphql.addManifestToObjectStoreOutputSchema import AddManifestToObjectStoreOutputSchema
 from services.contributeService import upload_to_object_store
 
 class AddManifestToObjectStore(Mutation):
