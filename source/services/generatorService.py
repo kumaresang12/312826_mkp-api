@@ -113,6 +113,7 @@ class KubernetesManifestGenerator:
             raise ValueError("repourl is required to construct image")
 
         repo = re.sub(r"^https?://", "", repourl).rstrip("/")
+        repo = repo.replace("/gitlab", "")
     
         return f"{repo}/{name}:latest"
 
