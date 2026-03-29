@@ -29,12 +29,17 @@ async def create_agent(pool: Pool, data: dict):
                 est_roi,
                 est_time_per_month,
                 est_net_val_per_month,
-                created_by
+                created_by,
+                runtime,
+                deployed,
+                has_ui,
+                agentasmcp                  
             )
             VALUES (
                 $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
                 $11,$12,$13,$14,$15,$16,$17,$18,
-                $19,$20,$21,$22,$23,$24,$25
+                $19,$20,$21,$22,$23,$24,$25,$26,
+                $27,$28,$29
             )
             RETURNING agent_id
         """,
@@ -62,5 +67,9 @@ async def create_agent(pool: Pool, data: dict):
             data.get("est_roi", 0),
             data.get("est_time_per_month", 0),
             data.get("est_net_val_per_month", 0),
-            data.get("created_by")
+            data.get("created_by"),
+            data.get("runtime"),
+            data.get("deployed", False),
+            data.get("has_ui", False),
+            data.get("agentasmcp", False)
         )
