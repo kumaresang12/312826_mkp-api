@@ -29,6 +29,12 @@ async def invoke_hosted_agent(agent_endpoint, extra_variables):
 
             print("Response data: ", response_data)
 
+            if response.status_code == 400:
+                # Discovery response — agent tells the UI what fields it needs
+                expected_format = response_data.get("required_fields") or response_data.get("expected_format") or {}
+                if expected_format:
+                    return {"_discovery": True, "expected_format": expected_format}
+
             if response.status_code >= 400:
                 raise Exception(f"Hosted agent returned {response.status_code}: {json.dumps(response_data)}")
 
