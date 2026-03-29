@@ -169,6 +169,7 @@ from resolvers.mutation.updateDepartmentCatalogMutation import UpdateDepartmentC
 from resolvers.mutation.updateApproveStatusMutation import UpdateApproveStatusMutation
 from resolvers.mutation.packageUpdateApproveStatusMutation import PackageUpdateApproveStatusMutation
 from resolvers.mutation.packageDeploymentMutation import PackageDeployment
+from resolvers.mutation.uploadCatalogPolicies import UploadCatalogPoliciesMutation
 from resolvers.mutation.saveMcpContribution import SaveMcpContribution
 from resolvers.mutation.updateMcpStatusContribution import UpdateMcpStatusContribution
 from resolvers.mutation.activateMcpContribution import ActivateMcpContribution
@@ -255,6 +256,7 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     updateApproveStatus = UpdateApproveStatusMutation.Field()
     packageUpdateApproveStatus = PackageUpdateApproveStatusMutation.Field()
     packageDeployment = PackageDeployment.Field()
+    uploadCatalogPolicies = UploadCatalogPoliciesMutation.Field()
 
     imageGenContribution = ImageGenContributionMutation.Field()
     deploySourceCodeContribution = DeploySourceCodeContributionMutation.Field()

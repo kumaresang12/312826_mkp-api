@@ -28,6 +28,42 @@ def compliance_check_status_update(manifest: dict, updates: dict) -> dict:
     return manifest
 
 
+def catalog_policies_manifest_update(manifest: dict, updates: dict) -> dict:
+    uploaded_file_path = updates.get("file_path")
+    policy_type = (updates.get("policy_type") or "").strip()
+    file_name = (updates.get("file_name") or "").strip()
+
+    if not uploaded_file_path or not policy_type or not file_name:
+        return manifest
+
+    section = policy_type
+    key = file_name.rsplit(".", 1)[0]
+
+    if not section or not key:
+        return manifest
+
+    catalog_policies = manifest.get("catalogPolicies")
+    if not isinstance(catalog_policies, dict):
+        return manifest
+
+    section_data = catalog_policies.get(section)
+    if not isinstance(section_data, dict):
+        return manifest
+
+    existing_value = section_data.get(key)
+    if isinstance(existing_value, list):
+        for idx, value in enumerate(existing_value):
+            if value in (None, "", "NA"):
+                existing_value[idx] = uploaded_file_path
+                break
+        else:
+            existing_value.append(uploaded_file_path)
+    else:
+        section_data[key] = uploaded_file_path
+
+    return manifest
+
+
 def extract_activation_manifest_details(manifest_raw) -> dict:
     manifest = _normalize_manifest_payload(manifest_raw)
 

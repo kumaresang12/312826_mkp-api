@@ -71,6 +71,11 @@ global:
     LANG_AZURE_OPENAI_DEPLOYMENT: ""
     LANG_AZURE_OPENAI_ENDPOINT: ""
     REDIS_URL: ""
+    IMAGE_GEN_URL: ""
+    IMAGE_REGISTRY_HOST: ""
+    IMAGE_REGISTRY_USERNAME: ""
+    IMAGE_REGISTRY_PASSWORD: ""
+    HELMCHART_GEN_URL: ""
 
 deployment:
   # Annotations to add to deployment
@@ -230,6 +235,11 @@ configmap:
     LANG_AZURE_OPENAI_DEPLOYMENT: "{{- .Values.global.config.LANG_AZURE_OPENAI_DEPLOYMENT }}"
     LANG_AZURE_OPENAI_ENDPOINT: "{{- .Values.global.config.LANG_AZURE_OPENAI_ENDPOINT }}"
     REDIS_URL: "{{- .Values.global.config.REDIS_URL }}"
+    IMAGE_GEN_URL: "{{- .Values.global.config.IMAGE_GEN_URL }}"
+    IMAGE_REGISTRY_HOST: "{{- .Values.global.config.IMAGE_REGISTRY_HOST }}"
+    IMAGE_REGISTRY_USERNAME: "{{- .Values.global.config.IMAGE_REGISTRY_USERNAME }}"
+    IMAGE_REGISTRY_PASSWORD: "{{- .Values.global.config.IMAGE_REGISTRY_PASSWORD }}"
+    HELMCHART_GEN_URL: "{{- .Values.global.config.HELMCHART_GEN_URL }}"
 
 
 #############RBAC Values###################

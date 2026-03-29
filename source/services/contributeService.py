@@ -697,10 +697,10 @@ async def get_active_object_storage_context():
     }
 
 
-async def upload_to_object_store(content, file_name, file_path):
+async def upload_to_object_store(content, file_name, file_path, content_type: str = "application/json"):
     try:
         normalized_content = content
-        if isinstance(content, str):
+        if content_type == "application/json" and isinstance(content, str):
             try:
                 normalized_content = json.loads(content)
             except Exception:
@@ -737,7 +737,7 @@ async def upload_to_object_store(content, file_name, file_path):
                 "file_path": file_path,
                 "file_name": file_name,
                 "content": normalized_content,
-                "content_type": "application/json",
+                "content_type": content_type,
             }
         )
 
