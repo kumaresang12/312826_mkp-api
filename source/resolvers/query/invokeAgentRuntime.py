@@ -258,7 +258,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         async with db_pool.acquire() as conn:
             agent_details = await conn.fetchrow(
                 """
-                SELECT name, capabilities, description,agent_endpoint,runtime
+                SELECT agent_id, name, capabilities, description,agent_endpoint,runtime
                 FROM neump.agent
                 WHERE asset_id = $1
                 """,
@@ -286,6 +286,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         agent_type = agent_details.get("capabilities")
         description = agent_details.get("description")
         agent_endpoint = agent_details.get("agent_endpoint")
+        agent_id = agent_details.get("agent_id")
         service = result.get("runtime_service")
 
         input_data = json.dumps({"prompt": user_prompt})
@@ -321,7 +322,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         #this function is called when agent is deployed in same cluster so we have Below details for thsi type 
         if service == 'hosted':
             print("inside hosted agent invocation logic")
-            auth_details = await fetch_agent_authentication_details(agent_id=asset_id, db_pool=db_pool)
+            auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
             print("Fetched authentication details from DB: ", auth_details)
             if auth_details['auth_type'] == 'oauth' or auth_details['auth_type'] == 'jwt':
                 auth_details = {
@@ -335,7 +336,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 "Accept": "application/json",
                 }
 
-            if auth_details['auth_type'] == 'api_key' or auth_details['auth_type'] == 'bearer' or auth_details['auth_type'] == 'basic':
+            if auth_details['auth_type'] == 'api_key' or auth_details['auth_type'] == 'bearer':
                 auth_details = {
                     "auth_type": auth_details['auth_type'],
                     "token": auth_details['token']
