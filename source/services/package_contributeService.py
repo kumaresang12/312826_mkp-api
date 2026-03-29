@@ -14,7 +14,7 @@ async def package_update_approve_status( db_pool, agent_id: int, branch: str ) -
             """
             UPDATE neump.agent
             SET validation_status = 'approved',
-                is_publish = TRUE,
+                is_publish = FALSE,
                 branch = $1,
                 merge_ref = '',
                 updated_at = now()
