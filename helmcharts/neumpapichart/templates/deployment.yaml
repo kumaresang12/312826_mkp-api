@@ -131,6 +131,8 @@ spec:
           {{- /* 
              Custom volume mounts can be mentioned here from values.yaml 
           */}}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
           {{- if .Values.customVolumeMounts.enabled }}
               {{- toYaml .Values.customVolumeMounts.volumeMountFields | nindent 10 }}
           {{- end }}

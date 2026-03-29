@@ -71,6 +71,7 @@ global:
     LANG_AZURE_OPENAI_DEPLOYMENT: ""
     LANG_AZURE_OPENAI_ENDPOINT: ""
     REDIS_URL: ""
+    REDIS_PASSWORD: ""
 
 deployment:
   # Annotations to add to deployment
@@ -171,11 +172,11 @@ resources:
   # resources, such as Minikube. If you do want to specify resources, uncomment the following
   # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
   limits:
-    cpu: 100m
-    memory: 500Mi
+    cpu: 2
+    memory: 2Gi
   requests:
-    cpu: 50m
-    memory: 100Mi
+    cpu: 1
+    memory: 1024Mi
 
 ###########Configmap File Values###############
 
@@ -230,6 +231,7 @@ configmap:
     LANG_AZURE_OPENAI_DEPLOYMENT: "{{- .Values.global.config.LANG_AZURE_OPENAI_DEPLOYMENT }}"
     LANG_AZURE_OPENAI_ENDPOINT: "{{- .Values.global.config.LANG_AZURE_OPENAI_ENDPOINT }}"
     REDIS_URL: "{{- .Values.global.config.REDIS_URL }}"
+    REDIS_PASSWORD: "{{- .Values.global.config.REDIS_PASSWORD }}"
 
 
 #############RBAC Values###################
