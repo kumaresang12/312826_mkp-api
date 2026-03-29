@@ -157,7 +157,7 @@ async def uninstall_helm(agent_name: str, namespace: str):
     helmchart_gen_url = os.getenv("HELMCHART_GEN_URL")
     endpoint = f"{helmchart_gen_url.rstrip('/')}/uninstall"
 
-    release_name = (agent_name or "").replace(" ", "")
+    release_name = (agent_name or "").replace(" ", "").lower()
     data = {
         "release_name": release_name,
         "namespace": namespace,
@@ -193,7 +193,7 @@ async def uninstall_helm(agent_name: str, namespace: str):
 async def run_deploy_source_code_contribution(*, payload):
     await asyncio.sleep(0)
 
-    app_name = (payload.get("app_name") or "").replace(" ", "")
+    app_name = (payload.get("app_name") or "").replace(" ", "").lower()
 
     configmap_values = payload.get("configmap_values") or {}
     if isinstance(configmap_values, str):
