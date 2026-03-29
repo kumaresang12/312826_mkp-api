@@ -319,7 +319,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             
         if service == 'Google_Vertex_AI':
             agent_runtime_resource = agent_endpoint
-            runtime_details = result.get("details") or {}
+            runtime_details = result.get("runtime_output_registration_details") or {}
             if isinstance(runtime_details, str):
                 runtime_details = json.loads(runtime_details)
             gcp_project_id = runtime_details.get("project_id", "")
