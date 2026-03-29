@@ -162,8 +162,6 @@ from resolvers.mutation.addCatalogMutation import AddCatalog
 from resolvers.mutation.addCatalogDataMutation import AddCatalogData
 from resolvers.mutation.saveCatalogDataMutation import SaveCatalogData
 from resolvers.mutation.navigationPaneMutation import NavigationPaneMutation
-
-from resolvers.mutation.navigationPaneMutation import NavigationPaneMutation
 from resolvers.mutation.checkSessionIdMutation import CheckSessionIdMutation
 from resolvers.mutation.runtimeMutation import RuntimeMutation
 from resolvers.mutation.updateDisplayCardMutation import UpdateDisplayCardItems
@@ -260,12 +258,10 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     packageUpdateApproveStatus = PackageUpdateApproveStatusMutation.Field()
     packageDeployment = PackageDeployment.Field()
     uploadCatalogPolicies = UploadCatalogPoliciesMutation.Field()
-
     imageGenContribution = ImageGenContributionMutation.Field()
     deploySourceCodeContribution = DeploySourceCodeContributionMutation.Field()
     saveCustomRuntimeContribution = SaveCustomRuntimeContributionMutation.Field()
     activateAgentContribution = ActivateAgentContributionMutation.Field()
-
     saveMcpContribution = SaveMcpContribution.Field()
     updateMcpStatusContribution = UpdateMcpStatusContribution.Field()
     activateMcpContribution = ActivateMcpContribution.Field()
