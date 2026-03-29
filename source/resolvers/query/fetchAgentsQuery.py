@@ -28,7 +28,7 @@ async def fetch_agents_query(root, info, **kwargs):
         WHERE a.asset_id = $1
         AND a.is_active = TRUE
         AND a.is_publish = TRUE
-        ORDER BY a.asset_id ASC
+        ORDER BY a.agent_id ASC
         """
         if asset_id
         else
@@ -46,7 +46,7 @@ async def fetch_agents_query(root, info, **kwargs):
         FROM neump.agent a
         WHERE a.is_active = TRUE
         AND a.is_publish = TRUE
-        ORDER BY a.asset_id ASC
+        ORDER BY a.agent_id ASC
         """
     )
 
