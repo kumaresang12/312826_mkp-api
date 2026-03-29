@@ -73,7 +73,10 @@ class GenerateManifestService:
                     warnings.append(f"LLM analysis failed: {str(e)}")
             YAMLWriterService.write_manifests({})
             generator = KubernetesManifestGenerator(k8s_version, LLMAnalyzer)
-            k8s_manifests = generator.generate_manifests(manifest)
+            k8s_manifests = generator.generate_manifests(
+                manifest,
+                repourl=request.get("repourl")
+            )
             
             k8s_validation = None
 
