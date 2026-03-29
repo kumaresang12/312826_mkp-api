@@ -293,7 +293,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             # Call the Azure ChatGPT invocation function here
             pass
 
-        if service == 'hosted' and agent_as_mcp == False:
+        if service == 'External' and agent_as_mcp == False:
             # Call the hosted agent invocation function here
             response = await invoke_hosted_agent(agent_endpoint, extra_variables)
             agent_response = response if isinstance(response, str) else json.dumps(response)
