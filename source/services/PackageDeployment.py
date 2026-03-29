@@ -8,6 +8,7 @@ import tarfile
 import asyncio
 import traceback
 import urllib.parse
+import base64
 
 from asyncpg import Pool
 from kubernetes import config, client
@@ -49,6 +50,8 @@ def build_llm_secret_body(
     llm_cfg,
     auth_value: str,
 ) -> client.V1Secret:
+
+    encoded_auth = base64.b64encode(auth_value.encode()).decode()
     return client.V1Secret(
         metadata=client.V1ObjectMeta(name=f"{agent_name}-secret"),
         type="Opaque",
@@ -57,7 +60,7 @@ def build_llm_secret_body(
             "AZURE_OPENAI_ENDPOINT": llm_cfg.endpoint,
             "AZURE_OPENAI_DEPLOYMENT_NAME": llm_cfg.model,
             "AZURE_OPENAI_API_VERSION": AZURE_OPENAI_API_VERSION,
-            "API_KEY": auth_value,
+            "API_KEY": encoded_auth,
         },
     )
 
