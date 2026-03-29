@@ -379,10 +379,13 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 )
 
             # Try JSON first; if response is not JSON, return raw text.
+            # Raw response text: {'session_id': '019d37c9-26b4-75b1-950c-446523534bc8', 'response': "Hello! I can help you generate architecture diagrams for your code repository. Please provide the following details:\n\n1. **Repository URL (repo_url)**: The URL of your code repository.\n2. **Branch**: The branch you want to analyze.\n3. **Personal Access Token (PAT)**: Your access token for authentication.\n\nLet me know when you're ready!"}
+            # ERROR while invoking agent runtime: Response.json() takes 1 positional argument but 2 were given
+
             try:
                 print("Raw response text:", response.json())
 
-                agent_response = response.json('response')
+                agent_response = response.json().get('response')
                 print("agent response for the custom service:", agent_response)
             except ValueError:
                 return InvokeAgentRuntimeOutputSchema(
