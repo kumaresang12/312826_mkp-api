@@ -299,7 +299,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             agent_response = response if isinstance(response, str) else json.dumps(response)
             
         #this function is called when agent is deployed in same cluster so we have Below details for thsi type 
-        if service == 'packaged_agent':
+        if service == 'Internal':
             print("inside hosted agent invocation logic")
             auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
             print("Fetched authentication details from DB: ", auth_details)
