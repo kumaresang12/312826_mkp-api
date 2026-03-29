@@ -31,6 +31,7 @@ global:
     AZURE_CLIENT_SECRET: ""
     # GCP Credentials (The entire JSON content goes here)
     GCP_CREDENTIALS_JSON: ""
+    FOUNDRY_API_KEY: ""
   config:
     enable: true
     SERVER_MODE: ""
