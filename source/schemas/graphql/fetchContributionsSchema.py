@@ -19,6 +19,8 @@ class ContributionItemModel(graphene.ObjectType):
     duration = graphene.String()
     created_by = graphene. String()
     department_name = graphene.String()
+    deployed = graphene.Boolean()
+    runtime = graphene.String()
     enabled_for_user = graphene.Boolean()
     data = graphene.List(ValidationItemModel)
 

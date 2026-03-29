@@ -1,0 +1,286 @@
+import json
+
+import graphene
+from graphene import JSONString
+from graphene.types.generic import GenericScalar
+
+from connector.database.postgresConnector import DBConnectionError, get_db_pool
+from services.contributeService import upload_to_object_store
+from schemas.graphql.saveMcpContributionSchema import (
+    MCPContributionItem,
+    SaveMcpContributionData,
+    SaveMcpContributionOutput,
+)
+
+
+class SaveMcpContribution(graphene.Mutation):
+    class Arguments:
+        name = graphene.String(required=True)
+        mcp_type = graphene.String(required=True)
+        version = graphene.String(required=True)
+        publisher = graphene.String(required=False)
+        department = graphene.Int(required=True)
+        description = graphene.String(required=False)
+        license = graphene.String(required=False)
+        domain = graphene.List(graphene.Int, required=False)
+        capabilities = graphene.List(graphene.String, required=False)
+        integrations = graphene.List(graphene.String, required=False)
+        catalog = graphene.List(graphene.Int, required=False)
+        catalog_data = graphene.List(graphene.Int, required=False)
+        runtime = graphene.String(required=False)
+        updated_by = graphene.String(required=False)
+        usage = GenericScalar(required=False)
+        manifest = JSONString(required=True)
+
+    Output = SaveMcpContributionOutput
+
+    async def mutate(self, info, **kwargs):
+        try:
+            user = info.context.get("user")
+
+            payload = kwargs
+            manifest_input = payload.get("manifest")
+            if not manifest_input:
+                return SaveMcpContributionOutput(
+                    status="failed",
+                    status_message="manifest is required",
+                    data=SaveMcpContributionData(mcp_details=[]),
+                )
+
+            if isinstance(manifest_input, str):
+                try:
+                    manifest_content = json.loads(manifest_input)
+                except json.JSONDecodeError:
+                    return SaveMcpContributionOutput(
+                        status="failed",
+                        status_message="manifest must be a valid JSON string",
+                        data=SaveMcpContributionData(mcp_details=[]),
+                    )
+            elif isinstance(manifest_input, dict):
+                manifest_content = manifest_input
+            else:
+                return SaveMcpContributionOutput(
+                    status="failed",
+                    status_message="manifest must be a JSON object or JSON string",
+                    data=SaveMcpContributionData(mcp_details=[]),
+                )
+
+            db_pool = await get_db_pool()
+            if isinstance(db_pool, DBConnectionError):
+                raise Exception(str(db_pool.error))
+
+            required_fields = {
+                "name": payload.get("name"),
+                "mcp_type": payload.get("mcp_type"),
+                "version": payload.get("version"),
+                "department": payload.get("department"),
+            }
+            missing = [key for key, value in required_fields.items() if value in (None, "")]
+            if missing:
+                return SaveMcpContributionOutput(
+                    status="failed",
+                    status_message=f"Missing required input fields: {', '.join(missing)}",
+                    data=SaveMcpContributionData(mcp_details=[]),
+                )
+
+            try:
+                department = int(payload.get("department"))
+            except (TypeError, ValueError):
+                return SaveMcpContributionOutput(
+                    status="failed",
+                    status_message="department must be an integer",
+                    data=SaveMcpContributionData(mcp_details=[]),
+                )
+
+            user_email = user.get("email") if isinstance(user, dict) else None
+            enterprise_mail_name = user_email.split("@")[0] if user_email and "@" in user_email else None
+            publisher = payload.get("publisher") or enterprise_mail_name
+            updated_by = payload.get("updated_by") or enterprise_mail_name
+
+            if not publisher:
+                return SaveMcpContributionOutput(
+                    status="failed",
+                    status_message="publisher is required when user context email is not available",
+                    data=SaveMcpContributionData(mcp_details=[]),
+                )
+
+            def _list_or_none(value):
+                return value if isinstance(value, list) else None
+
+            usage_value = payload.get("usage")
+            usage_json = json.dumps(usage_value) if usage_value is not None else None
+
+            async with db_pool.acquire() as connection:
+                async with connection.transaction():
+                    try:
+                        created = await connection.fetchrow(
+                            """
+                            SELECT id, asset_id, created_at
+                            FROM neump.create_mcp(
+                                p_name => $1,
+                                p_type => $2,
+                                p_version => $3,
+                                p_publisher => $4,
+                                p_department => $5,
+                                p_description => $6,
+                                p_license => $7,
+                                p_domain => $8,
+                                p_capabilities => $9,
+                                p_integrations => $10,
+                                p_catalog => $11,
+                                p_catalog_data => $12,
+                                p_runtime => $13,
+                                p_published => $14,
+                                p_active => $15,
+                                p_status => $16,
+                                p_deployed => $17,
+                                p_usage => $18::jsonb,
+                                p_merge_ref => $19,
+                                p_updated_by => $20
+                            )
+                            """,
+                            payload.get("name"),
+                            payload.get("mcp_type"),
+                            payload.get("version"),
+                            publisher,
+                            department,
+                            payload.get("description"),
+                            payload.get("license"),
+                            _list_or_none(payload.get("domain")),
+                            _list_or_none(payload.get("capabilities")),
+                            _list_or_none(payload.get("integrations")),
+                            _list_or_none(payload.get("catalog")),
+                            _list_or_none(payload.get("catalog_data")),
+                            payload.get("runtime"),
+                            False,
+                            True,
+                            "in_review",
+                            False,
+                            usage_json,
+                            "",
+                            updated_by,
+                        )
+                    except Exception as create_err:
+                        if "p_usage" not in str(create_err) and "does not exist" not in str(create_err) and "expected str" not in str(create_err):
+                            raise
+
+                        created = await connection.fetchrow(
+                            """
+                            SELECT id, asset_id, created_at
+                            FROM neump.create_mcp(
+                                p_name => $1,
+                                p_type => $2,
+                                p_version => $3,
+                                p_publisher => $4,
+                                p_department => $5,
+                                p_description => $6,
+                                p_license => $7,
+                                p_domain => $8,
+                                p_capabilities => $9,
+                                p_integrations => $10,
+                                p_catalog => $11,
+                                p_catalog_data => $12,
+                                p_runtime => $13,
+                                p_published => $14,
+                                p_active => $15,
+                                p_status => $16,
+                                p_deployed => $17,
+                                p_merge_ref => $18,
+                                p_updated_by => $19
+                            )
+                            """,
+                            payload.get("name"),
+                            payload.get("mcp_type"),
+                            payload.get("version"),
+                            publisher,
+                            department,
+                            payload.get("description"),
+                            payload.get("license"),
+                            _list_or_none(payload.get("domain")),
+                            _list_or_none(payload.get("capabilities")),
+                            _list_or_none(payload.get("integrations")),
+                            _list_or_none(payload.get("catalog")),
+                            _list_or_none(payload.get("catalog_data")),
+                            payload.get("runtime"),
+                            False,
+                            True,
+                            "in_review",
+                            False,
+                            "",
+                            updated_by,
+                        )
+
+                    if not created:
+                        raise Exception("Failed to insert MCP contribution")
+
+                    tool_response = await upload_to_object_store(
+                        content=manifest_content,
+                        file_name="manifest.json",
+                        file_path=f"contribution/mcp/{created['asset_id']}/manifest/manifest.json",
+                    )
+
+                    if not tool_response:
+                        raise Exception("Manifest upload failed")
+
+            mcp_details = [
+                MCPContributionItem(
+                    id=created["id"],
+                    asset_id=created["asset_id"],
+                    name=payload.get("name"),
+                    mcp_type=payload.get("mcp_type"),
+                    version=payload.get("version"),
+                    publisher=publisher,
+                    usage=payload.get("usage"),
+                    created_at=created["created_at"].isoformat() if created["created_at"] else None,
+                )
+            ]
+
+            return SaveMcpContributionOutput(
+                status="success",
+                status_message="MCP contribution saved successfully",
+                data=SaveMcpContributionData(mcp_details=mcp_details),
+            )
+
+        except Exception as e:
+            return SaveMcpContributionOutput(
+                status="failed",
+                status_message=f"Unable to save MCP contribution: {str(e)}",
+                data=SaveMcpContributionData(mcp_details=[]),
+            )
+ 
+
+'''
+mutation SaveMcpContribution {
+    saveMcpContribution(
+        name: "<name>",
+        mcpType: "deployed",
+        version: "1.0.0",
+        department: 1,
+        description: "<description>",
+        license: "MIT",
+        domain: [1, 2],
+        capabilities: ["cap1", "cap2"],
+        integrations: ["int1", "int2"],
+        catalog: [1],
+        catalogData: [10],
+        runtime: "python3.11",
+        usage: {rating: "4.8", total_runs: "10"},
+        manifest: "<manifest_json_string>"
+    ) {
+        status
+        statusMessage
+        data {
+            mcpDetails {
+                id
+                assetId
+                name
+                mcpType
+                version
+                publisher
+                usage
+                createdAt
+            }
+        }
+    }
+}
+'''
