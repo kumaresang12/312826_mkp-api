@@ -22,6 +22,7 @@ class ContributionItemModel(graphene.ObjectType):
     deployed = graphene.Boolean()
     runtime = graphene.String()
     enabled_for_user = graphene.Boolean()
+    repo_url = graphene.String()
     data = graphene.List(ValidationItemModel)
 
 class FetchContributionsOutputSchema(graphene.ObjectType):

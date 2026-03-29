@@ -175,6 +175,7 @@ from resolvers.mutation.saveMcpContribution import SaveMcpContribution
 from resolvers.mutation.updateMcpStatusContribution import UpdateMcpStatusContribution
 from resolvers.mutation.activateMcpContribution import ActivateMcpContribution
 from resolvers.mutation.packageUpdateDeployStatusMutation import PackageUpdateDeployStatusMutation
+from resolver.mutation.addManifestToObjectStoreMutation import AddManifestToObjectStore
 
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
@@ -268,5 +269,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     updateMcpStatusContribution = UpdateMcpStatusContribution.Field()
     activateMcpContribution = ActivateMcpContribution.Field()
     packageUpdateDeployStatus = PackageUpdateDeployStatusMutation.Field()
+    addManifestToObjectStore = AddManifestToObjectStore.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 

@@ -1,0 +1,54 @@
+from graphene import Mutation, NonNull, JSONString, String, Int
+from source.schemas.graphql.addManifestToObjectStoreOutputSchema import AddManifestToObjectStoreOutputSchema
+from services.contributeService import upload_to_object_store
+
+class AddManifestToObjectStore(Mutation):
+
+    class Arguments:
+        manifest = NonNull(JSONString)
+        contribution_id = String()
+        agent_id = Int()
+    
+    output = AddManifestToObjectStoreOutputSchema
+
+    async def mutate(self, info, **kwargs):
+
+        try:
+            manifest = kwargs.get("manifest", {})
+            contribution_id = kwargs.get("contribution_id", "")
+            agent_id = kwargs.get(agent_id, 0)
+            tool_response =  await upload_to_object_store(
+                    content=manifest, 
+                    file_name="manifest.json", 
+                    file_path= f"contribution/agent/{contribution_id}/manifest/manifest.json"
+                )
+
+            if not tool_response:
+                return AddManifestToObjectStoreOutputSchema(
+                    status_code=500,
+                    status_message="Failed",
+                    status_details="Manifest upload failed",
+                    contribution_id=None,
+                    agent_id=None,
+                    final_manifest=None
+                )
+
+            return AddManifestToObjectStoreOutputSchema(
+                status_code=200,
+                status_message="Success",
+                status_details=f"Contribution submitted successfully",
+                contribution_id=str(contribution_id),
+                agent_id=agent_id,
+                final_manifest=manifest
+            )
+
+        except Exception as e:
+            print(f"Error creating contribution: {str(e)}")
+            return AddManifestToObjectStoreOutputSchema(
+                status_code=500,
+                status_message="Failed",
+                status_details=str(e),
+                contribution_id=None,
+                agent_id=None,                
+                final_manifest=None
+            )

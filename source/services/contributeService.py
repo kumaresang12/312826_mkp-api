@@ -466,6 +466,7 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
             a.created_by,
             a.deployed,
             a.runtime,
+            a.repo_url,
             d.department_name,
             CONCAT(
                 FLOOR(EXTRACT(EPOCH FROM (a.updated_at - a.created_at)) / 86400),

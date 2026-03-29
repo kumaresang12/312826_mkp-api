@@ -57,6 +57,7 @@ async def fetch_contributions(root, info, **kwargs):
                     "deployed": row["deployed"],
                     "runtime": row["runtime"],
                     "enabled_for_user": row["enabled_for_user"],
+                    "repo_url":row["repo_url"]
                 }
 
             if row["validator_id"] is not None:
@@ -85,6 +86,7 @@ async def fetch_contributions(root, info, **kwargs):
                 deployed=meta[cid]["deployed"],
                 runtime=meta[cid]["runtime"],
                 enabled_for_user= meta[cid]["enabled_for_user"],
+                repo_url=meta[cid]["repo_url"],
                 data=grouped.get(cid, [])
             )
             for cid in meta
@@ -129,6 +131,7 @@ query FetchContributions {
             deployed
             runtime
             enabledForUser
+            repo_url
             data {
                 id
                 validatorAgentId
