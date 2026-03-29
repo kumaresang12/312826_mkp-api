@@ -230,6 +230,7 @@ CREATE TABLE neump.agent_authentication (
 async def fetch_agent_authentication_details(agent_id,db_pool):
     # This function can be used to fetch the authentication details for a given agent from the database
     # based on the agent name or any other identifier available in the agent details
+    print("Fetching authentication details for agent_id: ", agent_id)
     if isinstance(db_pool, DBConnectionError):
         raise Exception(str(db_pool.error))
     async with db_pool.acquire() as conn:
@@ -270,8 +271,8 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             #fetch runtime details from runtime registry based on runtine name
             result = await conn.fetchrow(
                 """
-                SELECT runtime_name, registration_type, cloud, service, region, details
-                FROM neump.runtime_registry
+                SELECT runtime_name, runtime_type, cloud_provider, runtime_service, common_runtime_type, runtime_input_registration_details, runtime_output_registration_details
+                FROM neump.runtime_configuration
                 WHERE runtime_name = $1
                 """,
                 agent_details.get("runtime")
@@ -285,7 +286,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         agent_type = agent_details.get("capabilities")
         description = agent_details.get("description")
         agent_endpoint = agent_details.get("agent_endpoint")
-        service = result.get("service")
+        service = result.get("runtime_service")
 
         input_data = json.dumps({"prompt": user_prompt})
         runtime_session_id = session_id
@@ -319,7 +320,9 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
 
         #this function is called when agent is deployed in same cluster so we have Below details for thsi type 
         if service == 'hosted':
+            print("inside hosted agent invocation logic")
             auth_details = await fetch_agent_authentication_details(agent_id=asset_id, db_pool=db_pool)
+            print("Fetched authentication details from DB: ", auth_details)
             if auth_details['auth_type'] == 'oauth' or auth_details['auth_type'] == 'jwt':
                 auth_details = {
                     "auth_type": auth_details['auth_type'],
@@ -369,10 +372,11 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 print("response details : ",response)
                 response.raise_for_status()
             except requests.RequestException as exc:
-                return {
-                    "session_id": session_id,
-                    "error": f"HTTP request failed: {str(exc)}",
-                }
+                return InvokeAgentRuntimeOutputSchema(
+                    status_code=500,
+                    status_message="Invocation failed",
+                    data=AgentRuntimeOutputDetails(agent_response="Failed to get the response from server", next_prompt=[])
+                )
 
             # Try JSON first; if response is not JSON, return raw text.
             try:
@@ -381,10 +385,11 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 agent_response = response.json('response')
                 print("agent response for the custom service:", agent_response)
             except ValueError:
-                return {
-                    "session_id": session_id,
-                    "response": response.text,
-                }
+                return InvokeAgentRuntimeOutputSchema(
+                    status_code=500,
+                    status_message="Invocation failed",
+                    data=AgentRuntimeOutputDetails(agent_response="unable to parse response", next_prompt=[])
+                )
 
             # Call the hosted agent invocation function here
             # pass
