@@ -156,14 +156,14 @@ Return ONLY JSON. No markdown.
         
         metadata = original_manifest.get("metadata", {})
         runtime = original_manifest.get("runtime", {})
-        entrypoints = original_manifest.get("entrypoints", {})
+        entrypoint = original_manifest.get("packaging", {}).get("entrypoint", {})
         
         expected_values = {
             "agent_name": metadata.get("name", "unknown"),
             "port": runtime.get("port", 8080),
             "image": runtime.get("image", {}).get("ref", ""),
-            "health_route": entrypoints.get("healthRoute", "/healthz"),
-            "main_route": entrypoints.get("route", "/")
+            "health_route": entrypoint.get("health_route", "/healthz"),
+            "main_route": entrypoint.get("route", "/")
         }
         
         expected_str = json.dumps(expected_values, indent=2)
