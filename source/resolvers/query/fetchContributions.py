@@ -54,6 +54,8 @@ async def fetch_contributions(root, info, **kwargs):
                     "duration": row["duration"],
                     "created_by": row["created_by"],
                     "department_name": row["department_name"],
+                    "deployed": row["deployed"],
+                    "runtime": row["runtime"],
                     "enabled_for_user": row["enabled_for_user"],
                 }
 
@@ -80,6 +82,8 @@ async def fetch_contributions(root, info, **kwargs):
                 duration=meta[cid]["duration"],
                 created_by=meta[cid]["created_by"],
                 department_name= meta[cid]["department_name"],
+                deployed=meta[cid]["deployed"],
+                runtime=meta[cid]["runtime"],
                 enabled_for_user= meta[cid]["enabled_for_user"],
                 data=grouped.get(cid, [])
             )
@@ -122,6 +126,8 @@ query FetchContributions {
             duration
             createdBy
             departmentName
+            deployed
+            runtime
             enabledForUser
             data {
                 id

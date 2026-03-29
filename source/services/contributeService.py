@@ -6,9 +6,10 @@ from langchain_mcp_adapters.client import MultiServerMCPClient
 from fastmcp import Client
 import json
 import os
+from typing import Callable
 from dotenv import load_dotenv
 
-if(os.path.exists(".env")):
+if os.path.exists(".env"):
     load_dotenv()
 
 async def create_agent(db_pool, **data):
@@ -23,18 +24,19 @@ async def create_agent(db_pool, **data):
                 INSERT INTO neump.agent (
                     agent_type, contribution_id, name, description, audience, version, capabilities, domain_ids, department_id,
                     repo_url, branch, a2a_compliant, mcp_compliant,
-                    time_saved_per_exec, cost_per_exec, est_roi, est_time_per_month, est_net_val_per_month, created_by, catalog_id, catalog_data_id
+                    time_saved_per_exec, cost_per_exec, est_roi, est_time_per_month, est_net_val_per_month, created_by, catalog_id, catalog_data_id,
+                    usage, integration
                 )
                 VALUES (
                     $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-                    $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21
+                    $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23
                 )
                 RETURNING agent_id
                 """,
                 data.get("agent_type"), data.get("contribution_id"), data.get("name"), data.get("description"), data.get("audience"), data.get("version"), data.get("capabilities"), data.get("domain_ids"), data.get("department_id"),
                 data.get("repo_url"), data.get("branch"), data.get("a2a_compliant", True), data.get("mcp_compliant", False),
                 data.get("time_saved_per_exec", 0), data.get("cost_per_exec", 0), data.get("est_roi", 0), data.get("est_time_per_month", 0), data.get("est_net_val_per_month", 0), data.get("created_by"),
-                data.get("catalog_id", 1), data.get("catalog_data_id", 1)
+                data.get("catalog_id", []), data.get("catalog_data_id", []), data.get("usage"), data.get("integration")
             )
         return True, agent_id, None
 
@@ -192,7 +194,6 @@ async def update_approve_status( db_pool, agent_id: int, branch: str ) -> tuple[
             """
             UPDATE neump.agent
             SET validation_status = 'approved',
-                is_publish = TRUE,
                 branch = $1,
                 merge_ref = '',
                 updated_at = now()
@@ -273,110 +274,127 @@ async def fetch_validator_status_by_contribution(db_pool, contribution_id):
     return rows
 
 
-async def fetch_agent_status_counts(db_pool, user: dict):
-    """
-    Fetch count of agents grouped by contribution_status along with total count.
-    
-    Admin -> all agents
-    Contributor -> only their own agents
-    """
-
-    roles = user.get("roles", [])
-    email = user.get("email")
+async def fetch_combined_status_counts(db_pool, user: dict, statuses: list[str] | None = None):
+    roles = user.get("roles", []) if isinstance(user, dict) else []
+    email = user.get("email") if isinstance(user, dict) else None
 
     is_admin = "admin" in roles
     is_contributor = "contributor" in roles
+    enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
 
-    # Extract username from email safely
-    enterprise_mail_name = None
-    if email and isinstance(email, str):
-        enterprise_mail_name = email.split("@")[0]
+    if not is_admin and not (is_contributor and enterprise_mail_name):
+        return [], 0
 
-    query = """
-        SELECT 
-            validation_status as contribution_status,
-            COUNT(*) AS count,
-            SUM(COUNT(*)) OVER() AS total_count
-        FROM neump.agent
-        WHERE is_active = TRUE
-    """
-
-    conditions = []
+    filters = []
     values = []
     idx = 1
 
-    # Role-based data scoping
     if not is_admin:
-        if is_contributor and enterprise_mail_name:
-            conditions.append(f"created_by = ${idx}")
-            values.append(enterprise_mail_name)
-            idx += 1
-        else:
-            return [], 0  # safety fallback
+        filters.append(
+            f"((src.source_type = 'agent' AND src.owner = ${idx}) OR (src.source_type = 'mcp' AND src.owner = ${idx}))"
+        )
+        values.append(enterprise_mail_name)
+        idx += 1
 
-    if conditions:
-        query += " AND " + " AND ".join(conditions)
+    if statuses:
+        filters.append(f"src.contribution_status = ANY(${idx})")
+        values.append(statuses)
+        idx += 1
 
-    query += " GROUP BY validation_status"
+    where_clause = " AND ".join(filters)
+    if where_clause:
+        where_clause = " AND " + where_clause
+
+    query = f"""
+        WITH src AS (
+            SELECT
+                a.validation_status AS contribution_status,
+                a.created_by AS owner,
+                'agent' AS source_type
+            FROM neump.agent a
+            WHERE a.is_active = TRUE
+
+            UNION ALL
+
+            SELECT
+                m.status AS contribution_status,
+                m.publisher AS owner,
+                'mcp' AS source_type
+            FROM neump.mcp m
+            WHERE m.active = TRUE
+        )
+        SELECT
+            src.contribution_status,
+            COUNT(*) AS count,
+            SUM(COUNT(*)) OVER() AS total_count
+        FROM src
+        WHERE 1 = 1
+        {where_clause}
+        GROUP BY src.contribution_status
+    """
 
     async with db_pool.acquire() as conn:
         rows = await conn.fetch(query, *values)
 
     total_count = rows[0]["total_count"] if rows else 0
-
     return rows, total_count
+ 
 
-
-async def fetch_department_status_counts(db_pool, user: dict):
-    """
-    Fetch contribution_status counts segregated by department.
-    Admin -> all data
-    Contributor -> only their own contributions
-    """
-
-    roles = user.get("roles", [])
-    email = user.get("email")
+async def fetch_combined_department_status_counts(db_pool, user: dict):
+    roles = user.get("roles", []) if isinstance(user, dict) else []
+    email = user.get("email") if isinstance(user, dict) else None
 
     is_admin = "admin" in roles
     is_contributor = "contributor" in roles
+    enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
 
-    # Extract username from email safely
-    enterprise_mail_name = None
-    if email and isinstance(email, str):
-        enterprise_mail_name = email.split("@")[0]
+    if not is_admin and not (is_contributor and enterprise_mail_name):
+        return []
 
-    query = """
-        SELECT
-            a.department_id,
-            d.department_name,
-            a.validation_status as contribution_status,
-            COUNT(*) AS count
-        FROM neump.agent a
-        LEFT JOIN neump.department d
-            ON a.department_id = d.department_id
-        WHERE a.is_active = TRUE
-    """
-
-    conditions = []
+    contributor_filter = ""
     values = []
-    idx = 1
 
-    # Role-based data scoping
     if not is_admin:
-        if is_contributor and enterprise_mail_name:
-            conditions.append(f"a.created_by = ${idx}")
-            values.append(enterprise_mail_name)
-            idx += 1
-        else:
-            # Safety fallback (should not happen if decorator is correct)
-            return []
+        contributor_filter = """
+            AND (
+                (src.source_type = 'agent' AND src.owner = $1)
+                OR (src.source_type = 'mcp' AND src.owner = $1)
+            )
+        """
+        values.append(enterprise_mail_name)
 
-    if conditions:
-        query += " AND " + " AND ".join(conditions)
+    query = f"""
+        WITH src AS (
+            SELECT
+                a.department_id AS department_id,
+                a.validation_status AS contribution_status,
+                a.created_by AS owner,
+                'agent' AS source_type
+            FROM neump.agent a
+            WHERE a.is_active = TRUE
 
-    query += """
-        GROUP BY a.department_id, d.department_name, a.validation_status
-        ORDER BY a.department_id
+            UNION ALL
+
+            SELECT
+                m.department AS department_id,
+                m.status AS contribution_status,
+                m.publisher AS owner,
+                'mcp' AS source_type
+            FROM neump.mcp m
+            WHERE m.active = TRUE
+        )
+        SELECT
+            src.department_id,
+            d.department_name,
+            src.contribution_status,
+            COUNT(*) AS count
+        FROM src
+        LEFT JOIN neump.department d
+            ON src.department_id = d.department_id
+        WHERE 1 = 1
+        {contributor_filter}
+        GROUP BY src.department_id, d.department_name, src.contribution_status
+        ORDER BY src.department_id
     """
 
     async with db_pool.acquire() as conn:
@@ -446,6 +464,8 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
             a.branch,
             a.merge_ref,
             a.created_by,
+            a.deployed,
+            a.runtime,
             d.department_name,
             CONCAT(
                 FLOOR(EXTRACT(EPOCH FROM (a.updated_at - a.created_at)) / 86400),
@@ -518,6 +538,102 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
 
     return result
 
+async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None = None, departments: list[str] | None = None, statuses: list[str] | None = None):
+    roles = user.get("roles", []) if isinstance(user, dict) else []
+    email = user.get("email") if isinstance(user, dict) else None
+    groups = [
+        g.lstrip("/")
+        for g in (user.get("groups", []) if isinstance(user, dict) else [])
+        if g.lstrip("/") not in {"DefaultProject", "cloveui-group"}
+    ]
+
+    all_departments = await fetchDepartmentService(db_pool)
+    user_department_ids = [
+        d["department_id"]
+        for d in all_departments
+        if d["department_name"] in set(groups)
+    ]
+
+    is_admin = "admin" in roles
+    enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
+
+    department_name_to_id = {
+        d["department_name"]: d["department_id"]
+        for d in all_departments
+    }
+    department_id_to_name = {
+        d["department_id"]: d["department_name"]
+        for d in all_departments
+    }
+
+    selected_department_ids = None
+    if departments:
+        selected_department_ids = [
+            department_name_to_id[d]
+            for d in departments
+            if d in department_name_to_id
+        ]
+        if not selected_department_ids:
+            return []
+
+    async with db_pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT *
+            FROM neump.list_mcps(
+                p_type => $1,
+                p_publisher => $2,
+                p_department => $3,
+                p_published => $4,
+                p_status => $5
+            )
+            """,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+
+    result = []
+    for row in rows:
+        row_dict = dict(row)
+
+        if not is_admin and row_dict.get("department") not in user_department_ids:
+            continue
+
+        if selected_department_ids and row_dict.get("department") not in selected_department_ids:
+            continue
+
+        if mcp_name and mcp_name.lower() not in (row_dict.get("name") or "").lower():
+            continue
+
+        if statuses and row_dict.get("status") not in statuses:
+            continue
+
+        created_at = row_dict.get("created_at")
+        last_updated = row_dict.get("last_updated")
+        duration = None
+        if created_at and last_updated:
+            diff_seconds = int((last_updated - created_at).total_seconds())
+            days = diff_seconds // 86400
+            hours = (diff_seconds % 86400) // 3600
+            duration = f"{days} days {hours} hours"
+
+        row_dict["mcp_type"] = row_dict.get("type")
+        row_dict["contribution_status"] = row_dict.get("status")
+        row_dict["department_name"] = department_id_to_name.get(row_dict.get("department"))
+        row_dict["duration"] = duration
+
+        if is_admin:
+            row_dict["enabled_for_user"] = True
+        else:
+            row_dict["enabled_for_user"] = (row_dict["publisher"] == enterprise_mail_name)
+
+        result.append(row_dict)
+
+    return result
+
 
 async def fetch_object_storage_config():
     db_pool = await get_db_pool()
@@ -556,28 +672,43 @@ async def fetch_object_storage_config():
     ]
 
 
-async def upload_to_object_store(content, file_name, file_path):
+async def get_active_object_storage_context():
+    storage_configs = await fetch_object_storage_config()
+
+    if not storage_configs:
+        raise RuntimeError("No active object storage config found")
+
+    storage = storage_configs[0]
+
+    creds = {
+        "access_key": storage.access_key,
+        "secret_key": storage.secret_key,
+        "bucket_name": storage.bucket_name,
+        "region": storage.region,
+    }
+
+    encoded_creds = base64.b64encode(
+        json.dumps(creds).encode()
+    ).decode()
+
+    return {
+        "storage": storage,
+        "encoded_creds": encoded_creds,
+    }
+
+
+async def upload_to_object_store(content, file_name, file_path, content_type: str = "application/json"):
     try:
-        # Fetch active storage config
-        storage_configs = await fetch_object_storage_config()
+        normalized_content = content
+        if content_type == "application/json" and isinstance(content, str):
+            try:
+                normalized_content = json.loads(content)
+            except Exception:
+                normalized_content = content
 
-        if not storage_configs:
-            raise RuntimeError("No active object storage config found")
-
-        storage = storage_configs[0]  # assuming single active config
-
-        # Prepare credentials dict (already decoded in service)
-        creds = {
-            "access_key": storage.access_key,
-            "secret_key": storage.secret_key,
-            "bucket_name": storage.bucket_name,
-            "region": storage.region,
-        }
-
-        # Encode credentials for MCP
-        encoded_creds = base64.b64encode(
-            json.dumps(creds).encode()
-        ).decode()
+        storage_context = await get_active_object_storage_context()
+        storage = storage_context["storage"]
+        encoded_creds = storage_context["encoded_creds"]
 
         storage_type = storage.storage_type
 
@@ -605,8 +736,8 @@ async def upload_to_object_store(content, file_name, file_path):
                 "credentials": encoded_creds,
                 "file_path": file_path,
                 "file_name": file_name,
-                "content": content,
-                "content_type": "application/json",
+                "content": normalized_content,
+                "content_type": content_type,
             }
         )
 
@@ -617,26 +748,9 @@ async def upload_to_object_store(content, file_name, file_path):
 
 async def fetch_from_object_store(file_path, file_name):
     try:
-        # Fetch active object storage config
-        storage_configs = await fetch_object_storage_config()
-
-        if not storage_configs:
-            raise RuntimeError("No active object storage config found")
-
-        storage = storage_configs[0]  # assuming single active config
-
-        # Prepare credentials dict (already decoded in service layer)
-        creds = {
-            "access_key": storage.access_key,
-            "secret_key": storage.secret_key,
-            "bucket_name": storage.bucket_name,
-            "region": storage.region,
-        }
-
-        # Encode credentials for MCP
-        encoded_creds = base64.b64encode(
-            json.dumps(creds).encode()
-        ).decode()
+        storage_context = await get_active_object_storage_context()
+        storage = storage_context["storage"]
+        encoded_creds = storage_context["encoded_creds"]
 
         # Call read_file tool
         async with Client(f"{os.getenv('STORAGE_MCP_URL')}") as client:
@@ -655,3 +769,120 @@ async def fetch_from_object_store(file_path, file_name):
     except Exception as e:
         print("Fetch document error:", str(e))
         raise
+
+
+def _merge_json(existing: dict, updates: dict) -> dict:
+    for key, value in updates.items():
+        if (
+            key in existing
+            and isinstance(existing[key], dict)
+            and isinstance(value, dict)
+        ):
+            existing[key] = _merge_json(existing[key], value)
+        else:
+            existing[key] = value
+    return existing
+
+
+def _normalize_manifest_payload(payload):
+    if isinstance(payload, dict):
+        if "content" in payload:
+            payload = payload["content"]
+        elif "result" in payload and isinstance(payload["result"], (dict, str, list)):
+            payload = payload["result"]
+
+    if isinstance(payload, list) and payload:
+        first_item = payload[0]
+        if isinstance(first_item, dict) and "text" in first_item:
+            payload = first_item["text"]
+
+    if isinstance(payload, str):
+        return json.loads(payload)
+
+    if isinstance(payload, dict):
+        return payload
+
+    raise ValueError("Unsupported manifest format from object store")
+
+
+async def update_data_object_store(file_path, file_name, updates: dict, update_handler: Callable | None = None):
+    try:
+        existing_manifest_raw = await fetch_from_object_store(file_path, file_name)
+        existing_manifest = _normalize_manifest_payload(existing_manifest_raw)
+
+        if not isinstance(existing_manifest, dict):
+            raise ValueError("Manifest content must be a JSON object")
+
+        if update_handler:
+            updated_manifest = update_handler(existing_manifest, updates)
+        else:
+            updated_manifest = _merge_json(existing_manifest, updates)
+
+        upload_response = await upload_to_object_store(
+            content=updated_manifest,
+            file_name=file_name,
+            file_path=file_path,
+        )
+
+        return {
+            "status": "success",
+            "message": "Manifest updated successfully",
+            "file_path": file_path,
+            "file_name": file_name,
+            "upload_response": upload_response,
+        }
+
+    except Exception as e:
+        print("Update object store error:", str(e))
+        raise
+
+
+async def fetch_agent_details(db_pool, agent_id: int):
+    query = """
+        SELECT
+            agent_id,
+            contribution_id,
+            name,
+            repo_url,
+            branch,
+            version,
+            created_by
+        FROM neump.agent
+        WHERE agent_id = $1
+        LIMIT 1
+    """
+
+    async with db_pool.acquire() as connection:
+        row = await connection.fetchrow(query, agent_id)
+
+    return dict(row) if row else None
+
+
+async def update_agent_runtime_and_status_by_contribution_id(db_pool, contribution_id: str, runtime_name: str) -> bool:
+    query = """
+        UPDATE neump.agent
+        SET runtime = $1,
+            validation_status = 'packaged',
+            updated_at = now()
+        WHERE contribution_id = $2::uuid
+    """
+
+    async with db_pool.acquire() as connection:
+        result = await connection.execute(query, runtime_name, contribution_id)
+
+    return result == "UPDATE 1"
+
+
+async def activate_agent_contribution(db_pool, agent_id: int) -> bool:
+    query = """
+        UPDATE neump.agent
+        SET deployed = TRUE,
+            is_publish = TRUE,
+            updated_at = now()
+        WHERE agent_id = $1
+    """
+
+    async with db_pool.acquire() as connection:
+        result = await connection.execute(query, agent_id)
+
+    return result == "UPDATE 1"

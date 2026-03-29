@@ -1,6 +1,6 @@
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchContributionCountSchema import FetchContributioCountOutputSchema, StatusCountModel
-from services.contributeService import fetch_agent_status_counts
+from services.contributeService import fetch_combined_status_counts
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
@@ -9,12 +9,13 @@ async def fetch_contribution_counts(root, info, **kwargs):
     try:
         # Access user details from context
         user = info.context.get("user")
+        statuses = kwargs.get("statuses")
 
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
             raise Exception(str(db_pool.error))
 
-        rows, total_count = await fetch_agent_status_counts(db_pool,user)
+        rows, total_count = await fetch_combined_status_counts(db_pool, user, statuses)
 
         result = [
             StatusCountModel(
