@@ -6,14 +6,14 @@ import traceback
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
+from services.agentAuthenticationServicegraphql import get_agent_authentication_by_id
+
+
 async def check_endpoint_accessibility(
     url: str,
     headers: Dict[str, str],
     timeout: int = 5
 ):
-    print("\n[STEP 0] Checking endpoint accessibility...\n")
-    print(f"[DEBUG] URL: {url}")
-    print(f"[DEBUG] Headers: {headers}")
 
     try:
         async with httpx.AsyncClient(timeout=timeout, verify=False) as client:
@@ -41,7 +41,8 @@ async def check_endpoint_accessibility(
 
 async def validate_mcp_async(
     mcp_config: Dict[str, Any],
-    runtime_context: Dict[str, Any]
+    runtime_context: Dict[str, Any],
+    db_pool 
 ):
 
     errors = []
@@ -63,10 +64,9 @@ async def validate_mcp_async(
 
     auth_enabled = auth_config.get("enabled", False)
     auth_type = auth_config.get("type")
-    headers = {}
+    auth_ref_id = auth_config.get("auth_ref_id")
 
-    if auth_enabled:
-        headers = auth_config.get("headers", {})
+    headers = {}
 
     if auth_enabled:
         if not auth_type:
@@ -75,8 +75,23 @@ async def validate_mcp_async(
         if auth_type not in ["jwt", "apiKey", "oauth", "basic"]:
             raise Exception(f"Unsupported authentication type: {auth_type}")
 
-        if not headers or not isinstance(headers, dict):
-            raise Exception("headers are required when authentication is enabled")
+        if not auth_ref_id:
+            raise Exception("auth_ref_id is required when authentication is enabled")
+
+        auth_record = await get_agent_authentication_by_id(db_pool, auth_ref_id)
+
+        if not auth_record:
+            raise Exception(f"Authentication config not found for id {auth_ref_id}")
+
+        token = auth_record.get("token")
+
+        if not token:
+            raise Exception("Authentication record missing token")
+
+        headers = {
+            "Authorization": f"Bearer {token}"
+        }
+
 
     timeout_config = server.get("timeout", {})
     connect_timeout = timeout_config.get("connect_seconds", 5)
@@ -95,7 +110,6 @@ async def validate_mcp_async(
         warnings.append(str(e))
 
     try:
-        print("\n[STEP 1] Connecting using FastMCP client...\n")
 
         def client_factory(**kwargs):
             return httpx.AsyncClient(
