@@ -170,7 +170,7 @@ async def run_deploy_source_code_contribution(*, payload):
         f"Create and deploy helmchart for {payload['app_name']} which will be using {payload['image']} "
         f"as image with {payload['regcred_name']} as registry credential having configmap values {configmap_text} "
         f"my cluster dns is {payload['dns']} with containerport {payload['port']} and my application "
-        f"should be accessible at path {payload['ingress_path']} having 2 ingress annotation "
+        f"should be accessible at path /{payload['ingress_path']}(/|$)(.*) having 2 ingress annotation "
         f"nginx.ingress.kubernetes.io/rewrite-target: /$2 and kubernetes.io/ingress.class: nginx and tls secret as ingress-ssl-cert "
         f"for namespace {payload['namespace']}"
     )
