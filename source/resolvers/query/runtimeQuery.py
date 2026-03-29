@@ -19,13 +19,11 @@ class RuntimeQuery(graphene.ObjectType):
 
         data = await service.get_all_runtimes(pool)
 
-        #required fields
         translating_fields = [
             "runtime_name",
             "description",
             "runtime_service",
             "cloud_provider",
-            "common_runtime_type",
             "namespace",
             "status"
         ]

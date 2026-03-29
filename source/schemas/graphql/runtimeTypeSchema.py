@@ -9,7 +9,6 @@ class RuntimeType(graphene.ObjectType):
     runtime_service = graphene.String()
     runtime_type = graphene.String()
     cloud_provider = graphene.String()
-    common_runtime_type = graphene.String()
     namespace = graphene.String()
     runtime_input_registration_details = graphene.JSONString()
     runtime_output_registration_details = graphene.JSONString()
