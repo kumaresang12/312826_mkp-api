@@ -2,6 +2,7 @@
 
 import requests
 from services.mcpValidatorService import validate_mcp_async
+from connector.database.postgresConnector import get_db_pool
 
 async def validate_agent_service(manifest, mcp_config=None):
 
@@ -74,7 +75,8 @@ async def validate_agent_service(manifest, mcp_config=None):
             "full_url": full_url
         }
 
-        mcp_result = await validate_mcp_async(mcp_config, runtime_context)
+        pool = await get_db_pool()
+        mcp_result = await validate_mcp_async(mcp_config, runtime_context, pool)
 
         return {
             "valid_manifest": True,
