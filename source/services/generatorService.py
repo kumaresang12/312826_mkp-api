@@ -536,12 +536,12 @@ Return ONLY valid JSON in format:
                                 "requests": {"cpu": "250m", "memory": "512Mi"},
                                 "limits": {"cpu": "1000m", "memory": "1Gi"}
                             },
-                            "securityContext": {
-                                "allowPrivilegeEscalation": False,
-                                "readOnlyRootFilesystem": False,
-                                "runAsNonRoot": True,
-                                "capabilities": {"drop": ["ALL"]}
-                            },
+                            #"securityContext": {
+                            #    "allowPrivilegeEscalation": False,
+                            #    "readOnlyRootFilesystem": False,
+                            #    "runAsNonRoot": True,
+                            #    "capabilities": {"drop": ["ALL"]}
+                            #},
                             "volumeMounts": [{"name": "tmp", "mountPath": "/tmp"}]
                         }],
                         "volumes": [{"name": "tmp", "emptyDir": {}}]
