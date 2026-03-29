@@ -23,7 +23,7 @@ class UploadCatalogPoliciesMutation(Mutation):
             file_path = f"contribution/agent/{contribution_id}/policies/{policy_type}/{file_name}"
 
             upload_response = await upload_to_object_store(
-                content={"text": str(content)},
+                content=content,
                 file_name=file_name,
                 file_path=file_path,
                 content_type="text/plain"
