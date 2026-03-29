@@ -20,6 +20,20 @@ async def create_runtime(pool: Pool, data: dict):
     if runtime_type not in ["managed", "common"]:
         raise ValueError("runtime_type must be either 'managed' or 'common'")
 
+    # Conditional validation
+    if runtime_type == "managed":
+        if not data.get("cloud_provider") or not data.get("runtime_service"):
+            raise ValueError(
+                "cloud_provider and runtime_service are required for managed runtime"
+            )
+
+    elif runtime_type == "common":
+        if not data.get("namespace") or not data.get("runtime_service"):
+            raise ValueError(
+                "namespace and runtime_service are required for common runtime"
+            )
+
+    # JSON validation
     input_json = validate_json_field(
         data.get("runtime_input_registration_details")
     )
@@ -36,13 +50,12 @@ async def create_runtime(pool: Pool, data: dict):
                 runtime_service,
                 runtime_type,
                 cloud_provider,
-                common_runtime_type,
                 runtime_input_registration_details,
                 namespace,
                 status,
                 is_active
             )
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
             RETURNING runtime_id
         """,
         data["runtime_name"],
@@ -50,7 +63,6 @@ async def create_runtime(pool: Pool, data: dict):
         data.get("runtime_service"),
         runtime_type,
         data.get("cloud_provider"),
-        data.get("common_runtime_type"),
         input_json,
         data.get("namespace"),
         data.get("status"),
@@ -60,14 +72,35 @@ async def create_runtime(pool: Pool, data: dict):
 
 async def update_runtime(pool: Pool, runtime_id: int, data: dict):
 
+    # Fix JSON handling bug
     if "runtime_input_registration_details" in data:
-        data["runtime_input_registration_details"] = validate_json_field(
+        json_val = validate_json_field(
             data["runtime_input_registration_details"]
         )
 
         data["runtime_input_registration_details"] = (
             json.dumps(json_val) if json_val is not None else None
         )
+
+    runtime_type = data.get("runtime_type")
+
+    if runtime_type:
+        if runtime_type not in ["managed", "common"]:
+            raise ValueError("runtime_type must be either 'managed' or 'common'")
+
+        if runtime_type == "managed":
+            if "cloud_provider" in data and not data.get("cloud_provider"):
+                raise ValueError("cloud_provider is required for managed runtime")
+
+            if "runtime_service" in data and not data.get("runtime_service"):
+                raise ValueError("runtime_service is required for managed runtime")
+
+        elif runtime_type == "common":
+            if "namespace" in data and not data.get("namespace"):
+                raise ValueError("namespace is required for common runtime")
+
+            if "runtime_service" in data and not data.get("runtime_service"):
+                raise ValueError("runtime_service is required for common runtime")
 
     async with pool.acquire() as conn:
 
@@ -81,7 +114,6 @@ async def update_runtime(pool: Pool, runtime_id: int, data: dict):
                 values.append(value)
                 index += 1
 
-        # Always update timestamp
         fields.append("updated_at = CURRENT_TIMESTAMP")
 
         if not fields:
@@ -124,7 +156,6 @@ async def get_all_runtimes(pool: Pool):
                 runtime_service,
                 runtime_type,
                 cloud_provider,
-                common_runtime_type,
                 runtime_input_registration_details,
                 runtime_output_registration_details,
                 namespace,
