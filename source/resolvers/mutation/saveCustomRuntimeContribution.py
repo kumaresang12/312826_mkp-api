@@ -33,6 +33,14 @@ class SaveCustomRuntimeContributionMutation(Mutation):
                 else None
             )
 
+            agent_endpoint = (
+                manifest.get("deployment", {})
+                .get("service_endpoint", {})
+                .get("base_url")
+                if isinstance(manifest, dict)
+                else None
+            )
+
             if not runtime_name:
                 return SaveCustomRuntimeContributionResponseSchema(
                     status_code=404,
@@ -44,6 +52,7 @@ class SaveCustomRuntimeContributionMutation(Mutation):
                 db_pool=db_pool,
                 contribution_id=contribution_id,
                 runtime_name=runtime_name,
+                agent_endpoint=agent_endpoint,
             )
 
             if not updated:
