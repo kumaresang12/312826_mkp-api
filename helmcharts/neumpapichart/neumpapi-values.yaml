@@ -26,6 +26,7 @@ global:
     AZURE_CLIENT_ID: "###AZURE_CLIENT_ID###"
     AZURE_CLIENT_SECRET: "###AZURE_CLIENT_SECRET###"
     GCP_CREDENTIALS_JSON: "###GCP_CREDENTIALS_JSON###"
+    FOUNDRY_API_KEY: "###FOUNDRY_API_KEY###"
 
   config:
     enable: true
