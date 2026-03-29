@@ -24,4 +24,9 @@ rules:
     - deployments
     - deployments/status
   verbs: ["get", "list", "watch", "create", "update", "patch"]
+
+- apiGroups: ["networking.k8s.io"]
+  resources:
+    - ingresses
+  verbs: ["get", "list", "watch", "create", "update", "patch","delete"]
 {{- end }}
