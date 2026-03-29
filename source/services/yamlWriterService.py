@@ -46,7 +46,8 @@ class YAMLWriterService:
                 "secret", 
                 "configmap",
                 "deployment",
-                "service"
+                "service",
+                "ingress"
             ]
             
             # Write each resource to a separate file
