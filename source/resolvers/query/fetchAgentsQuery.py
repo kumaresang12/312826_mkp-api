@@ -28,7 +28,6 @@ async def fetch_agents_query(root, info, **kwargs):
         WHERE a.asset_id = $1
         AND a.is_active = TRUE
         AND a.is_publish = TRUE
-        ORDER BY a.agent_id ASC
         """
         if asset_id
         else
