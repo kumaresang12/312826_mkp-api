@@ -1,4 +1,4 @@
-from graphene import Mutation, Int
+from graphene import Mutation, Int, String
 
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.activateAgentContributionSchema import ActivateAgentContributionResponseSchema
@@ -14,6 +14,8 @@ from services.customRunDeployContribution import run_deploy_source_code_contribu
 class ActivateAgentContributionMutation(Mutation):
     class Arguments:
         agent_id = Int(required=True)
+        namespace = String(required=True)
+        regcred_name = String(required=True)
 
     Output = ActivateAgentContributionResponseSchema
 
@@ -43,13 +45,13 @@ class ActivateAgentContributionMutation(Mutation):
                     "runtime_name": manifest_details.get("runtime_name"),
                     "app_name": agent.get("name"),
                     "image": manifest_details.get("image"),
-                    "regcred_name": "gitlab_regcred",
+                    "regcred_name": kwargs["regcred_name"],
                     "configmap_values": manifest_details.get("configmap_values") or {},
                     "dns": manifest_details.get("dns"),
                     "port": manifest_details.get("port"),
                     "ingress_path": manifest_details.get("ingress_path"),
                     "invoke_path": manifest_details.get("invoke_path"),
-                    "namespace": "ethan",
+                    "namespace": kwargs["namespace"],
                     "has_ui": bool(manifest_details.get("has_ui", False)),
                     "update_manifest": False,
                 }
@@ -81,7 +83,11 @@ class ActivateAgentContributionMutation(Mutation):
 
 '''
 mutation ActivateAgentContribution {
-    activateAgentContribution(agentId: <agent_id>) {
+    activateAgentContribution(
+        agentId: <agent_id>
+        namespace: "<namespace>"
+        regcredName: "<regcred_name>"
+    ) {
         statusCode
         statusMessage
         route

@@ -5,19 +5,23 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.saveCustomRuntimeContributionSchema import SaveCustomRuntimeContributionResponseSchema
 from services.contributeService import (
     fetch_from_object_store,
+    fetch_validator_status_by_contribution,
     update_agent_runtime_and_status_by_contribution_id,
     _normalize_manifest_payload,
 )
+from services.customRunDeployContribution import uninstall_helm
 
 class SaveCustomRuntimeContributionMutation(Mutation):
     class Arguments:
         contribution_id = String(required=True)
+        namespace = String(required=True)
 
     Output = SaveCustomRuntimeContributionResponseSchema
 
     async def mutate(self, info, **kwargs):
         try:
             contribution_id = kwargs["contribution_id"]
+            namespace = kwargs["namespace"]
 
             db_pool = await get_db_pool()
             if isinstance(db_pool, DBConnectionError):
@@ -33,11 +37,26 @@ class SaveCustomRuntimeContributionMutation(Mutation):
                 else None
             )
 
+            validator_rows = await fetch_validator_status_by_contribution(db_pool, contribution_id)
+            agent_name = (validator_rows[0]["name"] if validator_rows else None) or runtime_name
+
             if not runtime_name:
                 return SaveCustomRuntimeContributionResponseSchema(
                     status_code=404,
                     status_message="runtime_name not found in manifest runtime block",
-                    runtime_name=None,
+                    save_runtime_status="failed",
+                )
+
+            uninstall_result = await uninstall_helm(
+                agent_name=agent_name,
+                namespace=namespace,
+            )
+
+            if (uninstall_result or {}).get("status_code", 500) >= 400:
+                return SaveCustomRuntimeContributionResponseSchema(
+                    status_code=(uninstall_result or {}).get("status_code", 500),
+                    status_message=(uninstall_result or {}).get("status_message", "Helm uninstall failed"),
+                    save_runtime_status="failed",
                 )
 
             updated = await update_agent_runtime_and_status_by_contribution_id(
@@ -50,13 +69,13 @@ class SaveCustomRuntimeContributionMutation(Mutation):
                 return SaveCustomRuntimeContributionResponseSchema(
                     status_code=404,
                     status_message="No matching contribution found in agent table",
-                    runtime_name=runtime_name,
+                    save_runtime_status="failed",
                 )
 
             return SaveCustomRuntimeContributionResponseSchema(
                 status_code=200,
-                status_message="Runtime and status updated successfully",
-                runtime_name=runtime_name,
+                status_message="Runtime configuration saved successfully",
+                save_runtime_status="success",
             )
 
         except Exception as e:
@@ -64,16 +83,19 @@ class SaveCustomRuntimeContributionMutation(Mutation):
             return SaveCustomRuntimeContributionResponseSchema(
                 status_code=500,
                 status_message="Failed to save custom runtime contribution",
-                runtime_name=None,
+                save_runtime_status="failed",
             )
 
 
 '''
 mutation SaveCustomRuntimeContribution {
-    saveCustomRuntimeContribution(contributionId: <contribution_id>) {
+    saveCustomRuntimeContribution(
+        contributionId: <contribution_id>
+        namespace: "<namespace>"
+    ) {
         statusCode
         statusMessage
-        runtimeName
+        saveRuntimeStatus
     }
 }
 '''
