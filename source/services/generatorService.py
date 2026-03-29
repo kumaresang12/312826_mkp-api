@@ -28,7 +28,7 @@ class KubernetesManifestGenerator:
         self.features = KubernetesVersionDetector.get_version_features(k8s_version)
         self.llm_analyzer = llm_analyzer
 
-    def generate_manifests(self, manifest: Dict[str, Any]) -> Dict[str, Any]:
+    def generate_manifests(self, manifest: Dict[str, Any], repourl: Optional[str] = None) -> Dict[str, Any]:
         """
         Generate complete set of Kubernetes manifests
 
@@ -49,10 +49,10 @@ class KubernetesManifestGenerator:
 
         if not self.llm_analyzer:
             print("LLM Analyzer not available, using template generation")
-            return self._fallback_generation(manifest)
+            return self._fallback_generation(manifest, repourl)
 
         try:
-            k8s_resources = self._generate_with_llm(manifest)
+            k8s_resources = self._generate_with_llm(manifest, repourl)
 
             result = {
                 "metadata": {
@@ -73,7 +73,7 @@ class KubernetesManifestGenerator:
                 for error in errors:
                     print(f"   - {error}")
                 print("Using template generation due to validation errors")
-                return self._fallback_generation(manifest)
+                return self._fallback_generation(manifest, repourl)
 
             if warnings:
                 for warning in warnings:
@@ -84,7 +84,7 @@ class KubernetesManifestGenerator:
 
         except Exception as e:
             print(f"LLM generation failed: {str(e)}, using templates")
-            return self._fallback_generation(manifest)
+            return self._fallback_generation(manifest, repourl)
 
     def _get_ingress_host(self) -> str:
         """
@@ -106,7 +106,17 @@ class KubernetesManifestGenerator:
 
         return "APP_URL not set"
 
-    def _generate_with_llm(self, manifest: Dict[str, Any]) -> Dict[str, Any]:
+    def _build_image_ref(self, manifest: Dict[str, Any], repourl: Optional[str]) -> str:
+        name = manifest.get("stepName", "unknown-agent").lower().strip()
+    
+        if not repourl:
+            raise ValueError("repourl is required to construct image")
+
+        repo = re.sub(r"^https?://", "", repourl).rstrip("/")
+    
+        return f"{repo}/{name}:latest"
+
+    def _generate_with_llm(self, manifest: Dict[str, Any], repourl: Optional[str]) -> Dict[str, Any]:
         """
         Generate Kubernetes resources using LLM intelligence
 
@@ -207,8 +217,8 @@ Container-level securityContext must have: allowPrivilegeEscalation, capabilitie
 - Reference {name}-config ConfigMap and {name}-secrets Secret
 
 **SERVICE:**
-- Port MUST be {service_port}
-- targetPort MUST be {port}
+- Port MUST be 80
+- targetPort MUST be {service_port}
  
 **CONFIGMAP:**
 - Name: {name}-config
@@ -271,7 +281,7 @@ Return ONLY valid JSON in format:
 
             print(f"LLM generated {len(k8s_resources)} Kubernetes resources")
 
-            k8s_resources = self._post_process_resources(k8s_resources, manifest, config_params, secret_keys)
+            k8s_resources = self._post_process_resources(k8s_resources, manifest, config_params, secret_keys, repourl)
 
             return k8s_resources
 
@@ -282,12 +292,12 @@ Return ONLY valid JSON in format:
             print(f"LLM generation error: {str(e)}")
             raise
 
-    def _post_process_resources(self, resources: Dict[str, Any], manifest: Dict[str, Any], config_params: Dict[str, str], secret_keys: List[str]) -> Dict[str, Any]:
+    def _post_process_resources(self, resources: Dict[str, Any], manifest: Dict[str, Any], config_params: Dict[str, str], secret_keys: List[str], repourl: Optional[str]) -> Dict[str, Any]:
         metadata = manifest.get("metaData", {})
         runtime = manifest.get("runtime", {})
         port = runtime.get("port", 8080)
         name = manifest.get("stepName", "unknown-agent")
-        image_ref = runtime.get("image", {}).get("ref", f"your-registry/{name}:latest")
+        image_ref = self._build_image_ref(manifest, repourl)
         entrypoints = manifest.get("packaging", {}).get("entrypoint", {})
         health_route = entrypoints.get("healthRoute", "/healthz")
 
@@ -325,63 +335,67 @@ Return ONLY valid JSON in format:
         # Deployment fixes
         if "deployment" in resources:
             deployment = resources["deployment"]
-
+        
             if "spec" in deployment and "template" in deployment["spec"]:
                 template_spec = deployment["spec"]["template"]["spec"]
 
-                if "securityContext" not in template_spec:
-                    template_spec["securityContext"] = {}
-
-                pod_security = template_spec["securityContext"]
-
-                for field in ["allowPrivilegeEscalation", "readOnlyRootFilesystem", "capabilities", "privileged"]:
-                    if field in pod_security:
-                        del pod_security[field]
-
-                pod_security["runAsNonRoot"] = True
-                pod_security["runAsUser"] = 1000
-                pod_security["fsGroup"] = 1000
-
+                # if "securityContext" not in template_spec:
+                #     template_spec["securityContext"] = {}
+                #
+                # pod_security = template_spec["securityContext"]
+                #
+                # for field in ["allowPrivilegeEscalation", "readOnlyRootFilesystem", "capabilities", "privileged"]:
+                #     if field in pod_security:
+                #         del pod_security[field]
+                #
+                # pod_security["runAsNonRoot"] = True
+                # pod_security["runAsUser"] = 1000
+                # pod_security["fsGroup"] = 1000
+        
                 containers = template_spec.get("containers", [])
                 if containers:
                     container = containers[0]
-
+        
                     if container.get("image") != image_ref:
                         container["image"] = image_ref
-
+        
                     ports = container.get("ports", [])
                     if not ports or ports[0].get("containerPort") != port:
-                        container["ports"] = [{"containerPort": port, "name": "http", "protocol": "TCP"}]
+                        container["ports"] = [{
+                            "containerPort": port,
+                            "name": "http",
+                            "protocol": "TCP"
+                        }]
 
-                    if "securityContext" not in container:
-                        container["securityContext"] = {}
-
-                    container_security = container["securityContext"]
-                    container_security["allowPrivilegeEscalation"] = False
-                    container_security["readOnlyRootFilesystem"] = False
-                    container_security["runAsNonRoot"] = True
-
-                    if "capabilities" not in container_security:
-                        container_security["capabilities"] = {"drop": ["ALL"]}
-
+                    # if "securityContext" not in container:
+                    #     container["securityContext"] = {}
+                    #
+                    # container_security = container["securityContext"]
+                    # container_security["allowPrivilegeEscalation"] = False
+                    # container_security["readOnlyRootFilesystem"] = False
+                    # container_security["runAsNonRoot"] = True
+                    #
+                    # if "capabilities" not in container_security:
+                    #     container_security["capabilities"] = {"drop": ["ALL"]}
+        
                     if "readinessProbe" in container:
                         probe = container["readinessProbe"]
                         if "httpGet" in probe:
                             probe["httpGet"]["path"] = health_route
                             probe["httpGet"]["port"] = port
-
+        
                     if "livenessProbe" in container:
                         probe = container["livenessProbe"]
                         if "httpGet" in probe:
                             probe["httpGet"]["path"] = health_route
                             probe["httpGet"]["port"] = port
-
+        
                 if "envFrom" not in container:
                     container["envFrom"] = []
-
+        
                 has_configmap_ref = False
                 has_secret_ref = False
-
+        
                 for env_from in container["envFrom"]:
                     if "configMapRef" in env_from:
                         has_configmap_ref = True
@@ -389,12 +403,16 @@ Return ONLY valid JSON in format:
                     if "secretRef" in env_from:
                         has_secret_ref = True
                         env_from["secretRef"]["name"] = f"{name}-secrets"
-
+        
                 if not has_configmap_ref:
-                    container["envFrom"].append({"configMapRef": {"name": f"{name}-config"}})
-
+                    container["envFrom"].append({
+                        "configMapRef": {"name": f"{name}-config"}
+                    })
+        
                 if not has_secret_ref:
-                    container["envFrom"].append({"secretRef": {"name": f"{name}-secrets"}})
+                    container["envFrom"].append({
+                        "secretRef": {"name": f"{name}-secrets"}
+                    })
 
         # Service fix
         if "service" in resources:
@@ -474,13 +492,13 @@ Return ONLY valid JSON in format:
 
         return resources
 
-    def _fallback_generation(self, manifest: Dict[str, Any]) -> Dict[str, Any]:
+    def _fallback_generation(self, manifest: Dict[str, Any], repourl: Optional[str]) -> Dict[str, Any]:
         metadata = manifest.get("metaData", {})
         version = manifest.get("version", "1.0.0")
         runtime = manifest.get("runtime", {})
         port = runtime.get("port", 8080)
         name = manifest.get("stepName", "unknown-agent")
-        image_ref = runtime.get("image", {}).get("ref", f"your-registry/{name}:latest")
+        image_ref = self._build_image_ref(manifest, repourl)
         entrypoints = manifest.get("packaging", {}).get("entrypoint", {})
         health_route = entrypoints.get("healthRoute", "/healthz")
 
@@ -544,7 +562,7 @@ Return ONLY valid JSON in format:
             "spec": {
                 "type": "ClusterIP",
                 "sessionAffinity": "ClientIP",
-                "ports": [{"port": service_port, "targetPort": port, "protocol": "TCP", "name": "http"}],
+                "ports": [{"port": 80, "targetPort": service_port, "protocol": "TCP", "name": "http"}],
                 "selector": {"app": name}
             }
         }
