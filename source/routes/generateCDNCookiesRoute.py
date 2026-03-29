@@ -12,18 +12,20 @@ def get_cookies(identity=Depends(get_current_identity)):
     try:
         cookies = generate_cnd_cookies()
         domain = CLOUDFRONT_DNS_ROOT_DOMAIN 
-        response = JSONResponse({"ok": True})
-        for name, value in cookies.items():
-            for path in CLOUDFRONT_COOKIE_PATHS_LIST:
-                response.set_cookie(
-                    key=name,
-                    value=value,
-                    domain=domain,
-                    path=path,
-                    httponly=True,
-                    secure=True,
-                    samesite='Lax'
-                )
+        # response = JSONResponse({"ok": True})
+        response = {"signed_cookies": cookies}
+
+        # for name, value in cookies.items():
+        #     for path in CLOUDFRONT_COOKIE_PATHS_LIST:
+        #         response.set_cookie(
+        #             key=name,
+        #             value=value,
+        #             domain=domain,
+        #             path=path,
+        #             httponly=True,
+        #             secure=True,
+        #             samesite='Lax'
+        #         )
         return response
     except Exception as e:
         return ResponseModel(status_code=500, status_message="Failed", data=str(e))
