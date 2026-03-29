@@ -45,6 +45,7 @@ async def fetch_agents_query(root, info, **kwargs):
         FROM neump.agent a
         WHERE a.is_active = TRUE
         AND a.is_publish = TRUE
+        ORDER BY a.agent_id ASC
         """
     )
 
