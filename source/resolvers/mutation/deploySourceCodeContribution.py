@@ -63,7 +63,7 @@ class DeploySourceCodeContributionMutation(Mutation):
             return DeploySourceCodeContributionResponseSchema(
                 status_code=200,
                 status_message="Deployment completed",
-                route=route,
+                route=f"https://{route}",
             )
 
         except Exception as e:
