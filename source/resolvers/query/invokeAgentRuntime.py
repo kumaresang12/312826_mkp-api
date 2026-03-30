@@ -103,7 +103,7 @@ async def fetch_llm_config():
             """
             SELECT model,endpoint,token
             FROM neump.llm_config
-            WHERE provider = 'Azure OpenAI'
+            WHERE model = 'gpt-5.2'
             """
         )
 
@@ -206,8 +206,88 @@ async def update_chat_history(runtime_session_id,username,asset_id,user_prompt,a
     except Exception as e:
         print(f"ERROR while updating chat history: {str(e)}")
         raise Exception("Failed to update chat history.")
-    
-async def generate_next_prompt(agent_response, agent_details):
+
+def format_conversation(history: list[dict]) -> str:
+    """Format message history into a readable string."""
+    if not history:
+        return "(No prior conversation)"
+
+    lines = []
+    for msg in history:
+        role = "User" if msg.get("role") == "user" else "Assistant"
+        content = msg.get("content", "").strip()
+        # Truncate very long messages to keep the prompt manageable
+        if len(content) > 500:
+            content = content[:500] + "..."
+        lines.append(f"{role}: {content}")
+    return "\n".join(lines)
+
+
+async def fetch_chat_history(session_id):
+    try:
+        db_pool = await get_db_pool()
+        if isinstance(db_pool, DBConnectionError):
+            raise Exception(str(db_pool.error))
+        query = """
+            SELECT
+                session_id,
+                user_name,
+                asset_id,
+                conversation,
+                updated_at
+            FROM neump.chat_history
+            WHERE session_id = $1
+        """
+        async with db_pool.acquire() as connection:
+            record = await connection.fetchrow(query,session_id)
+        conversation = record["conversation"]
+        if conversation is None:
+            conversation = []
+        elif isinstance(conversation, str):
+            conversation = json.loads(conversation)
+        return conversation
+    except Exception as e:
+        raise Exception(f"failed to fetch chat history: {str(e)}")
+
+
+def parse_json_response(response: str) -> list:
+    """Parse JSON from LLM response, handling common quirks."""
+    cleaned = response.strip()
+
+    # Strip markdown code fences if present
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\n", 1)[-1]  # remove first line
+        if cleaned.endswith("```"):
+            cleaned = cleaned[:-3]
+        cleaned = cleaned.strip()
+
+    return json.loads(cleaned)
+
+def fallback_questions(turn_count: int) -> list[str]:
+    """Stage-appropriate fallback questions when generation fails."""
+    if turn_count <= 1:
+        return [
+            "What can you help me with?",
+            "What are your key capabilities?",
+            "Can you walk me through how you work?",
+            "What should I know before we start?",
+        ]
+    elif turn_count <= 4:
+        return [
+            "Can you go deeper on that last point?",
+            "Can you give me a concrete example?",
+            "What are the common pitfalls here?",
+            "How does this compare to alternatives?",
+        ]
+    else:
+        return [
+            "Can you build me a template for this?",
+            "What would you recommend as next steps?",
+            "Are there edge cases I should watch for?",
+            "Can you summarize what we've covered so far?",
+        ]
+
+async def generate_next_prompt(conversation_history, agent_details, turn_count):
     try:
         #Fetch Azure OpenAI credentials from Vault
         print("Fetching Azure OpenAI credentials from Vault...")
@@ -218,44 +298,80 @@ async def generate_next_prompt(agent_response, agent_details):
         agent_type = agent_details.get("agent_type", "general assistant")
         description = agent_details.get("description", "No description available.")
 
-        prompt = f"""
-        You are {agent_name}, a {agent_type}.
 
-        Based on the following response, generate 3 to 4 natural follow-up user questions 
-        that help continue the conversation.
-        details about agent :
-        {description}
-        Last user Response: 
-        {agent_response}
+        # --- Stage-aware style hint ---
+        if turn_count <= 1:
+            style_hint = (
+                "The conversation just started. Generate broad, introductory questions "
+                "that help the user explore what this agent can do."
+            )
+        elif turn_count <= 4:
+            style_hint = (
+                "The conversation is underway. Generate deeper follow-up questions "
+                "that build on specifics already discussed. Avoid repeating earlier topics."
+            )
+        else:
+            style_hint = (
+                "This is a mature conversation. Generate advanced, actionable questions — "
+                "e.g. asking for deliverables, comparing options, applying concepts discussed, "
+                "or exploring edge cases. Do not revisit basics."
+            )
 
-        Rules:
-        - Return only questions
-        - Keep them short and natural
-        - No explanations
-        - Output as JSON list
+        # --- Format conversation history ---
+        formatted_history = format_conversation(conversation_history)
 
-        Example:
-        ["Question 1", "Question 2", "Question 3"]
-        """
+        prompt = f"""You are {agent_name}, a {agent_type}.
+                {description}
+
+                Below is the recent conversation (most recent at the bottom):
+                ---
+                {formatted_history}
+                ---
+
+                Current conversation turn: {turn_count}
+
+                {style_hint}
+
+                Generate exactly 4 follow-up questions that the USER would naturally ask next.
+
+                Rules:
+                - Questions must advance the conversation, not rehash what's already covered
+                - Include a MIX of question types:
+                * One that digs deeper into a specific detail from the last response
+                * One that asks for something practical (a template, checklist, example, or comparison)
+                * One that pivots to a related but unexplored subtopic
+                * One wildcard — surprising, creative, or challenging
+                - Keep each question under 15 words
+                - Do NOT repeat or rephrase anything the user has already asked in the conversation above
+                - Return ONLY a JSON array of strings, no explanation or markdown
+
+                Example output:
+                ["Question 1", "Question 2", "Question 3", "Question 4"]"""
 
         print("prompt details : ", prompt)
-        system_prompt = "You are a helpful assistant that generates follow-up questions based on the agent's response and context."
-        #Azure OpenAI API call
+        system_prompt = (
+                    "You are a question generator. You analyze conversations and produce "
+                    "natural, context-aware follow-up questions. Respond with ONLY a JSON array."
+                )        #Azure OpenAI API call
         response = invoke_custom_llm(llm, system_prompt, prompt)
-        response = json.loads(response)
-        print("Parsed response:", response)
-        return response 
+        parsed = parse_json_response(response)
+        print("Parsed response:", parsed)
+        if (
+            isinstance(parsed, list)
+            and 3 <= len(parsed) <= 4
+            and all(isinstance(q, str) for q in parsed)
+        ):
+            print("Generated suggestions:", parsed)
+            return parsed
+
+        print(f"Unexpected response shape, falling back. Got: {parsed}")
+        return fallback_questions(turn_count)
 
     except Exception as e:
         print(f"Error generating next prompts: {str(e)}")
 
         # fallback prompts
-        return [
-            "Can you tell me more?",
-            "What are the next steps?",
-            "Can you explain this in detail?",
-            "Is there anything else I should know?"
-        ]
+        return fallback_questions(turn_count)
 
 async def fetch_agent_authentication_details(agent_id,db_pool):
     # This function can be used to fetch the authentication details for a given agent from the database
@@ -545,7 +661,8 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             raise Exception(f"No response received. Service type '{service}' may be unsupported or the agent returned an empty response.")
 
         if agent_type != 'source_code'  or agent_runtime == "Demo Runtime":
-            generate_next_prompt_response = await generate_next_prompt(agent_response, {"agent_name":agent_name , "agent_type": agent_type, "description": description})
+            chat_history = await fetch_chat_history(runtime_session_id)
+            generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=len(chat_history))
             print(f"Next prompt generation response: {generate_next_prompt_response}")
 
         #update the chat history with the user prompt and agent response
