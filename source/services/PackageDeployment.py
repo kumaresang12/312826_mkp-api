@@ -221,7 +221,7 @@ async def deploy_package(info, input) -> PackageDeploymentOutput:
         asyncio.create_task(run_deployment(info, input))
 
         return PackageDeploymentOutput(
-            status_code=202,
+            status_code=200,
             status_message="Deployment triggered",
             data="Deployment is running in background",
         )
