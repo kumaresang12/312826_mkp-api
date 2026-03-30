@@ -12,6 +12,7 @@ class UploadManifestMutation(Mutation):
         analyze = String(required=False)
         output_manifest_analysis = String(required=False)
         replace_placeholders = String(required=False)
+        repo_url = String(required=True)  
 
     Output = UploadManifestOutput
 
@@ -25,6 +26,7 @@ class UploadManifestMutation(Mutation):
                 analyze=kwargs.get("analyze", "true"),
                 output_manifest_analysis=kwargs.get("output_manifest_analysis", "true"),
                 replace_placeholders=kwargs.get("replace_placeholders", "true"),
+                repo_url=kwargs.get("repo_url")  
             )
 
             return UploadManifestOutput(
