@@ -40,4 +40,4 @@ class RecommendAgent(ObjectType):
 class RecommendAgentsOutputSchema(ObjectType):
     status_code = Int()
     status_message = String()
-    data = List(RecommendAgent)
+    data = List(GenericScalar)
