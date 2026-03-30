@@ -4,8 +4,6 @@ from schemas.graphql.approveContributionSchema import ApproveContributionOutputS
 from services.contributeService import update_approve_status
 from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import merge_repo_pr
-from services.createAgentEmbeddingsService import create_agent_embeddings
-from services.contributeService import fetch_from_object_store
 
 import os
 from dotenv import load_dotenv
@@ -75,17 +73,6 @@ class ApproveContributionMutation(Mutation):
                     status_details="Merge Request status update failed"
                 )
             
-            manifest = await fetch_from_object_store(
-                file_name="manifest.json", 
-                file_path= f"contribution/agent/{contribution_id}/manifest/manifest.json"
-            )
-            
-            if os.getenv('SERVER_MODE') == "production" and updated:
-                await create_agent_embeddings({
-                    "asset_id": f"agent_{kwargs["agent_id"]}",
-                    "manifest": manifest,
-                })
-
             return ApproveContributionOutputSchema(
                 status_code=200,
                 status_message="Success",
