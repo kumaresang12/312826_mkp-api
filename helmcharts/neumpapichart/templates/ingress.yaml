@@ -24,12 +24,7 @@ spec:
   ingressClassName: {{ .Values.ingress.ingressClassName }}
   {{- end }}
   rules:
-    {{- if .Values.global.dns.enabled }}
-    - host: {{ .Values.global.ingress.host | quote }}
-      http:
-    {{- else }}
     - http:
-    {{- end }}
         paths:
 {{- if $extraPaths }}
 {{ toYaml $extraPaths | indent 10 }}
@@ -41,11 +36,5 @@ spec:
                 name: {{ $serviceName }}
                 port:
                   number: {{ $servicePort }}
-  {{- if and (.Values.ingress.enabled) (.Values.global.dns.enabled) }}
-  tls:
-    - secretName: "{{- .Values.global.tls.secret }}"
-      hosts:
-        - "{{- .Values.global.ingress.host }}"
-  {{- end -}}
 {{- end -}}
 {{- end -}}
