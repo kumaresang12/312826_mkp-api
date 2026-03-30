@@ -103,7 +103,7 @@ async def fetch_llm_config():
             """
             SELECT model,endpoint,token
             FROM neump.llm_config
-            WHERE llm_id = 'Azure OpenAI'
+            WHERE model = 'gpt-5.2'
             """
         )
 
