@@ -34,8 +34,11 @@ async def validate_agent_service(manifest, mcp_config=None):
 
     has_ui_raw = deployment.get("hasUI", {}).get("enabled", False)
     has_ui_enabled = str(has_ui_raw).lower() == "true"
-
+    
     if has_ui_enabled:
+    
+        if not full_url:
+            raise Exception("invocation_endpoint.route is required when hasUI is true")
 
         try:
             response = requests.get(full_url, timeout=10)
@@ -59,10 +62,10 @@ async def validate_agent_service(manifest, mcp_config=None):
                 }
 
             else:
-                warnings.append(f"UI returned non-success status: {status}")
+                raise Exception(f"UI returned non-success status: {status}")
 
-        except Exception as e:
-            raise Exception(f"UI not reachable: {str(e)}")
+        except requests.exceptions.RequestException as e:
+            raise Exception(f"UI not reachable: {str(e)}") 
 
     else:
 
