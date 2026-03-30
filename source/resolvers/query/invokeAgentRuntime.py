@@ -268,29 +268,29 @@ def parse_json_response(response: str) -> list:
 
     return json.loads(cleaned)
 
-def fallback_questions(turn_count: int) -> list[str]:
-    """Stage-appropriate fallback questions when generation fails."""
-    if turn_count <= 1:
-        return [
-            "What can you help me with?",
-            "What are your key capabilities?",
-            "Can you walk me through how you work?",
-            "What should I know before we start?",
-        ]
-    elif turn_count <= 4:
-        return [
-            "Can you go deeper on that last point?",
-            "Can you give me a concrete example?",
-            "What are the common pitfalls here?",
-            "How does this compare to alternatives?",
-        ]
-    else:
-        return [
-            "Can you build me a template for this?",
-            "What would you recommend as next steps?",
-            "Are there edge cases I should watch for?",
-            "Can you summarize what we've covered so far?",
-        ]
+# def fallback_questions(turn_count: int) -> list[str]:
+#     """Stage-appropriate fallback questions when generation fails."""
+#     if turn_count <= 1:
+#         return [
+#             "What can you help me with?",
+#             "What are your key capabilities?",
+#             "Can you walk me through how you work?",
+#             "What should I know before we start?",
+#         ]
+#     elif turn_count <= 4:
+#         return [
+#             "Can you go deeper on that last point?",
+#             "Can you give me a concrete example?",
+#             "What are the common pitfalls here?",
+#             "How does this compare to alternatives?",
+#         ]
+#     else:
+#         return [
+#             "Can you build me a template for this?",
+#             "What would you recommend as next steps?",
+#             "Are there edge cases I should watch for?",
+#             "Can you summarize what we've covered so far?",
+#         ]
 
 async def generate_next_prompt(conversation_history, agent_details, turn_count):
     try:
@@ -370,13 +370,13 @@ async def generate_next_prompt(conversation_history, agent_details, turn_count):
             return parsed
 
         print(f"Unexpected response shape, falling back. Got: {parsed}")
-        return fallback_questions(turn_count)
+        return []
 
     except Exception as e:
         print(f"Error generating next prompts: {str(e)}")
 
         # fallback prompts
-        return fallback_questions(turn_count)
+        return []
 
 async def fetch_agent_authentication_details(agent_id,db_pool):
     # This function can be used to fetch the authentication details for a given agent from the database
@@ -670,7 +670,6 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         if agent_type != 'source_code':
             chat_history = await fetch_chat_history(runtime_session_id)
             turn_count = len(chat_history)
-            generate_next_prompt_response = fallback_questions(turn_count)
             try:
                 generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=turn_count)
             except Exception as prompt_err:
