@@ -8,7 +8,7 @@ import tarfile
 import asyncio
 import traceback
 import urllib.parse
-import base64
+import logging
 
 from asyncpg import Pool
 from kubernetes import config, client
@@ -24,6 +24,8 @@ from schemas.graphql.packageDeploymentSchema import (
     PackageDeploymentOutput,
 )
 
+logger = logging.getLogger(__name__)
+
 AZURE_OPENAI_API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-01")
 
 
@@ -36,21 +38,11 @@ async def get_auth_value(pool: Pool, agent_name: str, auth_type: str):
               AND auth_type = $2
             LIMIT 1;
         """
-
         row = await connection.fetchrow(query, agent_name, auth_type)
-
-        if not row or not row["auth_value"]:
-            return None
-
-        return row["auth_value"]
+        return row["auth_value"] if row and row["auth_value"] else None
 
 
-def build_llm_secret_body(
-    agent_name: str,
-    llm_cfg,
-    auth_value: str,
-) -> client.V1Secret:
-
+def build_llm_secret_body(agent_name: str, llm_cfg, auth_value: str):
     return client.V1Secret(
         metadata=client.V1ObjectMeta(name=f"{agent_name}-secret"),
         type="Opaque",
@@ -64,379 +56,179 @@ def build_llm_secret_body(
     )
 
 
-def build_docker_registry_secret_body(
-    agent_name: str,
-    registry_url: str,
-    username: str,
-    password: str,
-) -> client.V1Secret:
+def build_docker_registry_secret_body(agent_name, registry_url, username, password):
     clean_registry_url = registry_url.replace(".git", "").rstrip("/")
     parsed = urllib.parse.urlparse(clean_registry_url)
 
-    auth = base64.b64encode(
-        f"{username}:{password}".encode("utf-8")
-    ).decode("utf-8")
+    auth = base64.b64encode(f"{username}:{password}".encode()).decode()
 
     docker_config = {
         "auths": {
-            parsed.netloc: {
-                "username": username,
-                "password": password,
-                "auth": auth,
-            },
-            clean_registry_url: {
-                "username": username,
-                "password": password,
-                "auth": auth,
-            },
+            parsed.netloc: {"username": username, "password": password, "auth": auth},
+            clean_registry_url: {"username": username, "password": password, "auth": auth},
         }
     }
 
     return client.V1Secret(
         metadata=client.V1ObjectMeta(name=f"{agent_name}-gcr"),
         type="kubernetes.io/dockerconfigjson",
-        string_data={
-            ".dockerconfigjson": json.dumps(docker_config)
-        },
+        string_data={".dockerconfigjson": json.dumps(docker_config)},
     )
 
 
-def create_or_update_secret(
-    core_v1: client.CoreV1Api,
-    namespace: str,
-    secret_body: client.V1Secret,
-) -> str:
-    secret_name = secret_body.metadata.name
-
+def create_or_update_secret(core_v1, namespace, secret_body):
+    name = secret_body.metadata.name
     try:
-        core_v1.read_namespaced_secret(name=secret_name, namespace=namespace)
-        core_v1.patch_namespaced_secret(
-            name=secret_name,
-            namespace=namespace,
-            body=secret_body,
-        )
-        return f"Secret {secret_name} updated"
-
+        core_v1.read_namespaced_secret(name=name, namespace=namespace)
+        core_v1.patch_namespaced_secret(name=name, namespace=namespace, body=secret_body)
+        return f"Secret {name} updated"
     except ApiException as e:
         if e.status == 404:
-            core_v1.create_namespaced_secret(
-                namespace=namespace,
-                body=secret_body,
-            )
-            return f"Secret {secret_name} created"
+            core_v1.create_namespaced_secret(namespace=namespace, body=secret_body)
+            return f"Secret {name} created"
         raise
 
 
-def inject_deployment_runtime_values(
-    manifest: dict,
-    agent_name: str,
-) -> dict:
+def inject_deployment_runtime_values(manifest, agent_name):
     if manifest.get("kind") != "Deployment":
         return manifest
 
-    spec = manifest.setdefault("spec", {})
-    template = spec.setdefault("template", {})
-    pod_spec = template.setdefault("spec", {})
+    pod_spec = manifest.setdefault("spec", {}).setdefault("template", {}).setdefault("spec", {})
 
-    existing_pull_secrets = pod_spec.setdefault("imagePullSecrets", [])
-    existing_pull_secret_names = {
-        item.get("name")
-        for item in existing_pull_secrets
-        if isinstance(item, dict) and item.get("name")
-    }
+    pull_secrets = pod_spec.setdefault("imagePullSecrets", [])
+    if not any(s.get("name") == f"{agent_name}-gcr" for s in pull_secrets):
+        pull_secrets.append({"name": f"{agent_name}-gcr"})
 
-    if f"{agent_name}-gcr" not in existing_pull_secret_names:
-        existing_pull_secrets.append({"name": f"{agent_name}-gcr"})
+    def add_env(container):
+        env_from = container.setdefault("envFrom", [])
+        if not any(e.get("secretRef", {}).get("name") == f"{agent_name}-secret" for e in env_from):
+            env_from.append({"secretRef": {"name": f"{agent_name}-secret"}})
 
-    def add_env_from(container_obj: dict):
-        env_from = container_obj.setdefault("envFrom", [])
+    for c in pod_spec.get("containers", []) or []:
+        add_env(c)
 
-        already_present = any(
-            isinstance(item, dict)
-            and item.get("secretRef", {}).get("name") == f"{agent_name}-secret"
-            for item in env_from
-        )
-
-        if not already_present:
-            env_from.append(
-                {
-                    "secretRef": {
-                        "name": f"{agent_name}-secret"
-                    }
-                }
-            )
-
-    for container_obj in pod_spec.get("containers", []) or []:
-        add_env_from(container_obj)
-
-    for container_obj in pod_spec.get("initContainers", []) or []:
-        add_env_from(container_obj)
+    for c in pod_spec.get("initContainers", []) or []:
+        add_env(c)
 
     return manifest
 
-
-async def deploy_package(info, input) -> PackageDeploymentOutput:
-    core_v1 = None
-    apps_v1 = None
+async def run_deployment(info, input):
     deployment_logs = []
 
     try:
         scm_response = await fetch_scmConfig(None, info)
 
         if scm_response.status_code != 200 or not scm_response.data:
-            return PackageDeploymentOutput(
-                status_code=500,
-                status_message="Failed to fetch SCM configuration",
-                data=None,
-            )
+            logger.error("SCM config fetch failed")
+            return
 
         scm_config = scm_response.data[0]
-        personal_access_token = scm_config.token_name.strip()
-
-        if not personal_access_token:
-            return PackageDeploymentOutput(
-                status_code=500,
-                status_message="SCM token not found",
-                data=None,
-            )
+        token = scm_config.token_name.strip()
 
         clean_url = input.repo_url.replace(".git", "").rstrip("/")
         parsed = urllib.parse.urlparse(clean_url)
-
         path_parts = parsed.path.strip("/").split("/")
-        if len(path_parts) < 2:
-            return PackageDeploymentOutput(
-                status_code=400,
-                status_message="Invalid repository URL",
-                data=input.repo_url,
-            )
 
         gitlab_root = path_parts[0]
         gitlab_base = f"{parsed.scheme}://{parsed.netloc}/{gitlab_root}"
         project_path = "/".join(path_parts[1:])
         encoded_project = urllib.parse.quote(project_path, safe="")
 
-        headers = {"PRIVATE-TOKEN": personal_access_token}
+        archive_url = f"{gitlab_base}/api/v4/projects/{encoded_project}/repository/archive.tar.gz?sha={input.branch}"
 
-        archive_url = (
-            f"{gitlab_base}/api/v4/projects/"
-            f"{encoded_project}/repository/archive.tar.gz"
-            f"?sha={input.branch}"
-        )
-
-        async with httpx.AsyncClient(timeout=60.0) as http_client:
-            response = await http_client.get(archive_url, headers=headers)
+        async with httpx.AsyncClient(timeout=60.0) as client_http:
+            response = await client_http.get(archive_url, headers={"PRIVATE-TOKEN": token})
 
         if response.status_code != 200:
-            return PackageDeploymentOutput(
-                status_code=response.status_code,
-                status_message="Failed to download repository",
-                data=response.text,
-            )
+            logger.error("Repo download failed")
+            return
 
         tar = tarfile.open(fileobj=io.BytesIO(response.content), mode="r:gz")
 
         config.load_incluster_config()
 
-        api_client_instance = api_client.ApiClient()
-        dynamic_client = DynamicClient(api_client_instance)
-
+        dyn_client = DynamicClient(api_client.ApiClient())
         core_v1 = client.CoreV1Api()
         apps_v1 = client.AppsV1Api()
 
         try:
             core_v1.read_namespace(input.namespace)
-            deployment_logs.append(f"Namespace {input.namespace} already exists")
         except ApiException as e:
             if e.status == 404:
-                ns_body = client.V1Namespace(
-                    metadata=client.V1ObjectMeta(name=input.namespace)
-                )
-                core_v1.create_namespace(ns_body)
-                deployment_logs.append(f"Namespace {input.namespace} created")
-            else:
-                raise
+                core_v1.create_namespace(client.V1Namespace(metadata=client.V1ObjectMeta(name=input.namespace)))
 
         pool = await get_db_pool()
-
         if isinstance(pool, DBConnectionError):
             raise RuntimeError(pool.error)
 
         llm_configs = await get_llm_config(pool)
+        azure_cfg = next(cfg for cfg in llm_configs if cfg.provider.lower().startswith("azure"))
 
-        if not llm_configs:
-            raise RuntimeError("No LLM configs found")
+        auth_value = await get_auth_value(pool, input.agent_name, input.auth_type)
 
-        azure_cfg = next(
-            (
-                cfg
-                for cfg in llm_configs
-                if cfg.provider and cfg.provider.lower().startswith("azure")
-            ),
-            None,
-        )
+        create_or_update_secret(core_v1, input.namespace,
+            build_llm_secret_body(input.agent_name, azure_cfg, auth_value))
 
-        if not azure_cfg:
-            raise RuntimeError("Azure LLM config not found")
+        create_or_update_secret(core_v1, input.namespace,
+            build_docker_registry_secret_body(input.agent_name, clean_url, "oauth2", token))
 
-        auth_value = await get_auth_value(
-            pool=pool,
-            agent_name=input.agent_name,
-            auth_type=input.auth_type,
-        )
-
-        if not auth_value:
-            raise RuntimeError(
-                f"Auth token not found for agent_name={input.agent_name} "
-                f"and auth_type={input.auth_type}"
-            )
-
-        llm_secret_body = build_llm_secret_body(
-            agent_name=input.agent_name,
-            llm_cfg=azure_cfg,
-            auth_value=auth_value,
-        )
-        deployment_logs.append(
-            create_or_update_secret(
-                core_v1=core_v1,
-                namespace=input.namespace,
-                secret_body=llm_secret_body,
-            )
-        )
-
-        docker_secret_body = build_docker_registry_secret_body(
-            agent_name=input.agent_name,
-            registry_url=clean_url,
-            username="oauth2",
-            password=personal_access_token,
-        )
-        deployment_logs.append(
-            create_or_update_secret(
-                core_v1=core_v1,
-                namespace=input.namespace,
-                secret_body=docker_secret_body,
-            )
-        )
-
-        applied_deployments = []
+        deployments = []
 
         for member in tar.getmembers():
             if not member.name.endswith((".yaml", ".yml")):
                 continue
 
-            file_obj = tar.extractfile(member)
-            if not file_obj:
-                continue
-
-            file_content = file_obj.read().decode("utf-8")
-            documents = list(yaml.safe_load_all(file_content))
-
-            for manifest in documents:
+            content = tar.extractfile(member).read().decode()
+            for manifest in yaml.safe_load_all(content):
                 if not manifest:
                     continue
 
-                kind = manifest.get("kind")
-                api_version = manifest.get("apiVersion")
-                metadata = manifest.get("metadata", {})
-                name = metadata.get("name")
-
-                if not kind or not api_version or not name:
-                    continue
-
-                manifest.setdefault("metadata", {})
                 manifest["metadata"]["namespace"] = input.namespace
+                manifest = inject_deployment_runtime_values(manifest, input.agent_name)
 
-                manifest = inject_deployment_runtime_values(
-                    manifest=manifest,
-                    agent_name=input.agent_name,
-                )
-
-                resource = dynamic_client.resources.get(
-                    api_version=api_version,
-                    kind=kind,
+                resource = dyn_client.resources.get(
+                    api_version=manifest["apiVersion"],
+                    kind=manifest["kind"],
                 )
 
                 try:
-                    resource.patch(
-                        name=name,
-                        namespace=input.namespace,
-                        body=manifest,
-                    )
-                    deployment_logs.append(f"{kind}/{name} updated")
-
+                    resource.patch(name=manifest["metadata"]["name"],
+                                   namespace=input.namespace, body=manifest)
                 except ApiException as e:
                     if e.status == 404:
-                        resource.create(
-                            body=manifest,
-                            namespace=input.namespace,
-                        )
-                        deployment_logs.append(f"{kind}/{name} created")
+                        resource.create(body=manifest, namespace=input.namespace)
                     else:
                         raise
 
-                if kind == "Deployment":
-                    applied_deployments.append(name)
+                if manifest["kind"] == "Deployment":
+                    deployments.append(manifest["metadata"]["name"])
 
-        timeout_seconds = 120
-        interval = 5
-
-        for deployment_name in applied_deployments:
-            elapsed = 0
-
-            while elapsed < timeout_seconds:
-                dep_status = apps_v1.read_namespaced_deployment_status(
-                    name=deployment_name,
-                    namespace=input.namespace,
-                )
-
-                replicas = dep_status.status.replicas or 0
-                ready_replicas = dep_status.status.ready_replicas or 0
-
-                if replicas > 0 and ready_replicas == replicas:
-                    deployment_logs.append(f"Deployment {deployment_name} ready")
+        for name in deployments:
+            for _ in range(24):
+                status = apps_v1.read_namespaced_deployment_status(name, input.namespace)
+                if (status.status.ready_replicas or 0) == (status.status.replicas or 0):
                     break
+                await asyncio.sleep(5)
 
-                pods = core_v1.list_namespaced_pod(namespace=input.namespace)
+        logger.info("Deployment completed")
 
-                for pod in pods.items:
-                    try:
-                        log = core_v1.read_namespaced_pod_log(
-                            name=pod.metadata.name,
-                            namespace=input.namespace,
-                            tail_lines=50,
-                        )
-                        deployment_logs.append(
-                            f"Logs from {pod.metadata.name}:\n{log}"
-                        )
-                    except Exception:
-                        pass
+    except Exception:
+        logger.error("Deployment failed", exc_info=True)
 
-                await asyncio.sleep(interval)
-                elapsed += interval
 
-            if elapsed >= timeout_seconds:
-                deployment_logs.append(
-                    f"Deployment {deployment_name} failed to become ready"
-                )
-
-                return PackageDeploymentOutput(
-                    status_code=500,
-                    status_message="Deployment timeout",
-                    data="\n".join(deployment_logs),
-                )
+async def deploy_package(info, input) -> PackageDeploymentOutput:
+    try:
+        asyncio.create_task(run_deployment(info, input))
 
         return PackageDeploymentOutput(
-            status_code=200,
-            status_message="Deployment completed successfully",
-            data="\n".join(deployment_logs),
+            status_code=202,
+            status_message="Deployment triggered",
+            data="Deployment is running in background",
         )
 
     except Exception as e:
-        deployment_logs.append(str(e))
-        deployment_logs.append(traceback.format_exc())
-
         return PackageDeploymentOutput(
             status_code=500,
-            status_message="Deployment failed",
-            data="\n".join(deployment_logs),
+            status_message="Failed to trigger deployment",
+            data=str(e),
         )
