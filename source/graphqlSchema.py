@@ -177,7 +177,8 @@ from resolvers.mutation.saveMcpContribution import SaveMcpContribution
 from resolvers.mutation.updateMcpStatusContribution import UpdateMcpStatusContribution
 from resolvers.mutation.activateMcpContribution import ActivateMcpContribution
 from resolvers.mutation.packageUpdateDeployStatusMutation import PackageUpdateDeployStatusMutation
-
+from resolvers.mutation.addManifestToObjectStoreMutation import AddManifestToObjectStore
+from resolvers.mutation.approveDeployedAgentMutation import ApproveDeployedAgentMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -270,5 +271,7 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     updateMcpStatusContribution = UpdateMcpStatusContribution.Field()
     activateMcpContribution = ActivateMcpContribution.Field()
     packageUpdateDeployStatus = PackageUpdateDeployStatusMutation.Field()
+    addManifestToObjectStore = AddManifestToObjectStore.Field()
+    approveDeployedAgent = ApproveDeployedAgentMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 

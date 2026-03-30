@@ -88,7 +88,6 @@ async def catalog_semantic_search(root, info, query: str):
                     SELECT asset_id, name, description
                     FROM neump.{table_name}
                     WHERE asset_id = ANY($1)
-                    AND is_active = TRUE
                     """,
                     ids
                 )

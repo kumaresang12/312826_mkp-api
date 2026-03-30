@@ -196,6 +196,8 @@ async def update_approve_status( db_pool, agent_id: int, branch: str ) -> tuple[
             SET validation_status = 'approved',
                 branch = $1,
                 merge_ref = '',
+                is_publish = TRUE,
+                deployed = TRUE,
                 updated_at = now()
             WHERE agent_id = $2
             RETURNING contribution_id
@@ -466,6 +468,7 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
             a.created_by,
             a.deployed,
             a.runtime,
+            a.repo_url,
             d.department_name,
             CONCAT(
                 FLOOR(EXTRACT(EPOCH FROM (a.updated_at - a.created_at)) / 86400),
@@ -770,7 +773,6 @@ async def fetch_from_object_store(file_path, file_name):
         print("Fetch document error:", str(e))
         raise
 
-
 def _merge_json(existing: dict, updates: dict) -> dict:
     for key, value in updates.items():
         if (
@@ -886,3 +888,19 @@ async def activate_agent_contribution(db_pool, agent_id: int) -> bool:
         result = await connection.execute(query, agent_id)
 
     return result == "UPDATE 1"
+
+async def get_contribution_id_by_agent_id(db_pool, agent_id: int):
+    async with db_pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT contribution_id
+            FROM neump.agent
+            WHERE agent_id = $1
+            """,
+            agent_id
+        )
+
+        if not row:
+            return None
+
+        return str(row["contribution_id"])
