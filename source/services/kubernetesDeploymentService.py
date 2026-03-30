@@ -255,5 +255,5 @@ async def deploy_to_kubernetes(info, input_data: dict):
     finally:
         if namespace:
             print(f"[Cleanup] Waiting before deleting namespace: {namespace}")
-            await delete_namespace_async(namespace)
+            asyncio.create_task(delete_namespace_async(namespace))
           
