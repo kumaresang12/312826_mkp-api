@@ -3,7 +3,7 @@ import json
 from langchain_openai import AzureChatOpenAI
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchChatHistorySchema import ChatHistoryOutputSchema, ChatHistoryModel,ConversationMessage
-from resolvers.query.invokeAgentRuntime import fetch_chat_history
+from resolvers.query.invokeAgentRuntime import fetch_chat_history as fetch_chat_history_helper
 from resolvers.query.invokeAgentRuntime import generate_next_prompt
 
 async def fetch_chat_history(root,info,session_id,asset_id,username):
@@ -85,7 +85,7 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
                 )
                 for msg in conversation
             ]
-            chat_history = await fetch_chat_history(session_id)
+            chat_history = await fetch_chat_history_helper(session_id)
             generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=len(chat_history))
             print(f"Next prompt generation response: {generate_next_prompt_response}")
             chat_history_data = [ChatHistoryModel(
