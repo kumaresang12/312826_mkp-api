@@ -196,6 +196,8 @@ async def update_approve_status( db_pool, agent_id: int, branch: str ) -> tuple[
             SET validation_status = 'approved',
                 branch = $1,
                 merge_ref = '',
+                is_publish = TRUE,
+                deployed = TRUE,
                 updated_at = now()
             WHERE agent_id = $2
             RETURNING contribution_id
@@ -771,7 +773,6 @@ async def fetch_from_object_store(file_path, file_name):
         print("Fetch document error:", str(e))
         raise
 
-
 def _merge_json(existing: dict, updates: dict) -> dict:
     for key, value in updates.items():
         if (
@@ -859,18 +860,17 @@ async def fetch_agent_details(db_pool, agent_id: int):
     return dict(row) if row else None
 
 
-async def update_agent_runtime_and_status_by_contribution_id(db_pool, contribution_id: str, runtime_name: str, agent_endpoint: str | None = None) -> bool:
+async def update_agent_runtime_and_status_by_contribution_id(db_pool, contribution_id: str, runtime_name: str) -> bool:
     query = """
         UPDATE neump.agent
         SET runtime = $1,
-            agent_endpoint = $2,
             validation_status = 'packaged',
             updated_at = now()
-        WHERE contribution_id = $3::uuid
+        WHERE contribution_id = $2::uuid
     """
 
     async with db_pool.acquire() as connection:
-        result = await connection.execute(query, runtime_name, agent_endpoint, contribution_id)
+        result = await connection.execute(query, runtime_name, contribution_id)
 
     return result == "UPDATE 1"
 
@@ -888,3 +888,19 @@ async def activate_agent_contribution(db_pool, agent_id: int) -> bool:
         result = await connection.execute(query, agent_id)
 
     return result == "UPDATE 1"
+
+async def get_contribution_id_by_agent_id(db_pool, agent_id: int):
+    async with db_pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT contribution_id
+            FROM neump.agent
+            WHERE agent_id = $1
+            """,
+            agent_id
+        )
+
+        if not row:
+            return None
+
+        return str(row["contribution_id"])

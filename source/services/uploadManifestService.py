@@ -14,21 +14,28 @@ class ManifestService:
         k8s_version,
         analyze,
         output_manifest_analysis,
-        replace_placeholders
+        replace_placeholders,
+        repo_url=None
     ):
         analyze_bool = analyze.strip().lower() == "true"
         output_manifest_analysis_bool = output_manifest_analysis.strip().lower() == "true"
         replace_placeholders_bool = replace_placeholders.strip().lower() == "true"
         
-        content = await file.read()
-        content_str = content.decode('utf-8')
-        
-        if file.filename.endswith('.yaml') or file.filename.endswith('.yml'):
-            manifest = yaml.safe_load(content_str)
-            format_type = "yaml"
-        else:
-            manifest = json.loads(content_str)
+        if isinstance(file, dict):
+            manifest = file
             format_type = "json"
+            filename = "input.json"
+        else:
+            content = await file.read()
+            content_str = content.decode('utf-8')
+            filename = file.filename
+
+            if file.filename.endswith('.yaml') or file.filename.endswith('.yml'):
+                manifest = yaml.safe_load(content_str)
+                format_type = "yaml"
+            else:
+                manifest = json.loads(content_str)
+                format_type = "json"
         
         unresolved = []
         if replace_placeholders_bool:
@@ -44,14 +51,14 @@ class ManifestService:
                 "is_valid": False,
                 "validation_errors": errors,
                 "warnings": warnings,
-                "filename": file.filename
+                "filename": filename
             }
         
         result = {
             "is_valid": True,
             "validation_errors": None,
             "warnings": warnings if warnings else None,
-            "filename": file.filename,
+            "filename": filename,
             "format": format_type,
             "kubernetes_version": k8s_version
         }

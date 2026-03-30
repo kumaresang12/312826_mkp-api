@@ -178,7 +178,7 @@ from resolvers.mutation.updateMcpStatusContribution import UpdateMcpStatusContri
 from resolvers.mutation.activateMcpContribution import ActivateMcpContribution
 from resolvers.mutation.packageUpdateDeployStatusMutation import PackageUpdateDeployStatusMutation
 from resolvers.mutation.addManifestToObjectStoreMutation import AddManifestToObjectStore
-
+from resolvers.mutation.approveDeployedAgentMutation import ApproveDeployedAgentMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -186,7 +186,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchEcosystemPartner = graphene.Field(EcosystemOutputSchema, resolver=fetch_ecosystem_partner)
     fetchIndustry = graphene.Field(IndustryOutputSchema, resolver=fetch_industry)
     fetchValidatorStatus = graphene.Field(FetchValidatorStatusOutputSchema, contribution_id=graphene.UUID(required=True), resolver=fetch_validator_status)
-    fetchContributionCount = graphene.Field(FetchContributioCountOutputSchema, statuses=graphene.List(graphene.String), resolver=fetch_contribution_counts)
+    fetchContributionCount = graphene.Field(FetchContributioCountOutputSchema, resolver=fetch_contribution_counts)
     fetchContributionByDepartment = graphene.Field(FetchContributionByDepartmentOutputSchema, resolver=fetch_department_contribution_counts)
     fetchContributions = graphene.Field(FetchContributionsOutputSchema, agentName=graphene.String(), departments=graphene.List(graphene.String), statuses=graphene.List(graphene.String), failureTypes=graphene.List(graphene.String), resolver=fetch_contributions)
     fetchMcpContributions = graphene.Field(FetchMcpContributionsOutputSchema, mcpName=graphene.String(), departments=graphene.List(graphene.String), statuses=graphene.List(graphene.String), resolver=fetch_mcp_contributions)
@@ -272,5 +272,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     activateMcpContribution = ActivateMcpContribution.Field()
     packageUpdateDeployStatus = PackageUpdateDeployStatusMutation.Field()
     addManifestToObjectStore = AddManifestToObjectStore.Field()
+    approveDeployedAgent = ApproveDeployedAgentMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
