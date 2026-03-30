@@ -201,8 +201,6 @@ async def update_approve_status( db_pool, agent_id: int, branch: str ) -> tuple[
             SET validation_status = 'approved',
                 branch = $1,
                 merge_ref = '',
-                is_publish = TRUE,
-                deployed = TRUE,
                 updated_at = now()
             WHERE agent_id = $2
             RETURNING contribution_id
