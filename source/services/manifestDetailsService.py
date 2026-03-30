@@ -1,4 +1,5 @@
 from datetime import datetime
+import base64
 from urllib.parse import urlsplit
 from services.contributeService import _normalize_manifest_payload
 
@@ -112,3 +113,21 @@ def extract_activation_manifest_details(manifest_raw) -> dict:
         "configmap_values": configmap_values,
         "has_ui": has_ui,
     }
+
+
+def decode_configmap_values(encoded_values: dict | None) -> dict:
+    if not isinstance(encoded_values, dict):
+        return {}
+
+    decoded = {}
+    for key, value in encoded_values.items():
+        if not isinstance(value, str):
+            decoded[key] = value
+            continue
+
+        try:
+            decoded[key] = base64.b64decode(value).decode("utf-8")
+        except Exception:
+            decoded[key] = value
+
+    return decoded

@@ -37,6 +37,20 @@ class SaveCustomRuntimeContributionMutation(Mutation):
                 else None
             )
 
+            service_endpoint = (
+                manifest.get("deployment", {}).get("service_endpoint", {})
+                if isinstance(manifest, dict)
+                else {}
+            )
+            base_url = service_endpoint.get("base_url") if isinstance(service_endpoint, dict) else None
+            protocol = service_endpoint.get("protocol") if isinstance(service_endpoint, dict) else None
+
+            agent_endpoint = None
+            if isinstance(base_url, str) and base_url.strip():
+                agent_endpoint = base_url.strip()
+                if isinstance(protocol, str) and protocol.strip() and "://" not in agent_endpoint:
+                    agent_endpoint = f"{protocol.strip()}://{agent_endpoint}"
+
             validator_rows = await fetch_validator_status_by_contribution(db_pool, contribution_id)
             agent_name = (validator_rows[0]["name"] if validator_rows else None) or runtime_name
 
@@ -63,6 +77,7 @@ class SaveCustomRuntimeContributionMutation(Mutation):
                 db_pool=db_pool,
                 contribution_id=contribution_id,
                 runtime_name=runtime_name,
+                agent_endpoint=agent_endpoint,
             )
 
             if not updated:

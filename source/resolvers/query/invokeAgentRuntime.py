@@ -14,13 +14,13 @@ from config.config import FOUNDRY_API_KEY
 # COMMON HELPERS
 # =========================================
 
-def invoke_foundry_agent(agent_runtime_arn: str, agent_name: str, user_input: str, session_id: str = None, api_key: str = None) -> dict:
+def invoke_foundry_agent(agent_runtime_arn: str, agent_display_name: str, user_input: str, session_id: str = None, api_key: str = None) -> dict:
     """
     Invoke Microsoft Foundry hosted agent using Responses API.
 
     Args:
         agent_runtime_arn: The runtime ARN of the Foundry agent
-        agent_name: Name of the Foundry agent
+        agent_display_name: Display name of the Foundry agent
         user_input: The user's input message
         session_id: Optional session ID for conversation continuity
         api_key: Foundry API key (optional, uses module-level FOUNDRY_API_KEY if not provided)
@@ -34,6 +34,11 @@ def invoke_foundry_agent(agent_runtime_arn: str, agent_name: str, user_input: st
     if not api_key:
         api_key = FOUNDRY_API_KEY
 
+    foundry_agent_name = "".join(agent_display_name.lower().split()) if agent_display_name else agent_display_name
+
+
+    print(f"Invoking Foundry agent '{foundry_agent_name}' at {foundry_agent_url} with session_id: {session_id}","#####################################body input#########################")
+
     headers = {
         "api-key": api_key,
         "Content-Type": "application/json"
@@ -43,7 +48,7 @@ def invoke_foundry_agent(agent_runtime_arn: str, agent_name: str, user_input: st
     body = {
         "agent_reference": {
             "type": "agent_reference",
-            "name": agent_name
+            "name": foundry_agent_name
         },
         "store": False,
         "input": [
@@ -494,7 +499,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             # Invoke Foundry agent (API key loaded from module-level FOUNDRY_API_KEY)
             foundry_response = invoke_foundry_agent(
                 agent_runtime_arn=agent_runtime_arn,
-                agent_name=agent_name,
+                agent_display_name=agent_name,
                 user_input=user_prompt,
                 session_id=runtime_session_id,
                 api_key=None  # Uses module-level FOUNDRY_API_KEY
@@ -660,9 +665,16 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         if not agent_response:
             raise Exception(f"No response received. Service type '{service}' may be unsupported or the agent returned an empty response.")
 
+        generate_next_prompt_response = []
+
         if agent_type != 'source_code':
             chat_history = await fetch_chat_history(runtime_session_id)
-            generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=len(chat_history))
+            turn_count = len(chat_history)
+            generate_next_prompt_response = fallback_questions(turn_count)
+            try:
+                generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=turn_count)
+            except Exception as prompt_err:
+                print(f"Warning: next-prompt generation failed, using fallback. Error: {prompt_err}")
             print(f"Next prompt generation response: {generate_next_prompt_response}")
 
         #update the chat history with the user prompt and agent response

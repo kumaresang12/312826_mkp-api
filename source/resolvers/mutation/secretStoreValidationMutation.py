@@ -105,7 +105,7 @@ class SecretStoreValidation(graphene.Mutation):
                             "fetch_secrets",
                             {
                                 "credentials": encoded_creds,
-                                "name_prefix": secret_name,
+                                "name": secret_name,
                             },
                         )
 
