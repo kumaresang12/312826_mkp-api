@@ -6,11 +6,16 @@ from langchain_mcp_adapters.client import MultiServerMCPClient
 from fastmcp import Client
 import json
 import os
+import re
 from typing import Callable
 from dotenv import load_dotenv
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
 
 if os.path.exists(".env"):
     load_dotenv()
+
+def _has_role_pattern(roles: list[str], pattern: str) -> bool:
+    return any(isinstance(role, str) and re.search(re.escape(pattern), role) for role in roles)
 
 async def create_agent(db_pool, **data):
     try:
@@ -280,18 +285,21 @@ async def fetch_combined_status_counts(db_pool, user: dict, statuses: list[str] 
     roles = user.get("roles", []) if isinstance(user, dict) else []
     email = user.get("email") if isinstance(user, dict) else None
 
-    is_admin = "admin" in roles
-    is_contributor = "contributor" in roles
+    is_admin = _has_role_pattern(roles, ADMIN)
+    is_contributor = _has_role_pattern(roles, CONTRIBUTOR)
+    is_reviewer = _has_role_pattern(roles, REVIEWER)
+
+    print(is_admin, is_contributor, is_reviewer)
     enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
 
-    if not is_admin and not (is_contributor and enterprise_mail_name):
+    if not (is_admin or is_reviewer or (is_contributor and enterprise_mail_name)):
         return [], 0
 
     filters = []
     values = []
     idx = 1
 
-    if not is_admin:
+    if not (is_admin or is_reviewer):
         filters.append(
             f"((src.source_type = 'agent' AND src.owner = ${idx}) OR (src.source_type = 'mcp' AND src.owner = ${idx}))"
         )
@@ -346,17 +354,18 @@ async def fetch_combined_department_status_counts(db_pool, user: dict):
     roles = user.get("roles", []) if isinstance(user, dict) else []
     email = user.get("email") if isinstance(user, dict) else None
 
-    is_admin = "admin" in roles
-    is_contributor = "contributor" in roles
+    is_admin = _has_role_pattern(roles, ADMIN)
+    is_contributor = _has_role_pattern(roles, CONTRIBUTOR)
+    is_reviewer = _has_role_pattern(roles, REVIEWER)
     enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
 
-    if not is_admin and not (is_contributor and enterprise_mail_name):
+    if not (is_admin or is_reviewer or (is_contributor and enterprise_mail_name)):
         return []
 
     contributor_filter = ""
     values = []
 
-    if not is_admin:
+    if not (is_admin or is_reviewer):
         contributor_filter = """
             AND (
                 (src.source_type = 'agent' AND src.owner = $1)
@@ -448,7 +457,8 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
         if d["department_name"] in set(groups)
     ]
 
-    is_admin = "admin" in roles
+    is_admin = _has_role_pattern(roles, ADMIN)
+    is_reviewer = _has_role_pattern(roles, REVIEWER)
 
     # Extract username
     enterprise_mail_name = None
@@ -493,7 +503,7 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
     idx = 1
 
     # Non-admin → restrict by department IDs
-    if not is_admin:
+    if not (is_admin or is_reviewer):
         if not user_department_ids:
             return []
 
@@ -530,7 +540,7 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
     for row in rows:
         row_dict = dict(row)
 
-        if is_admin:
+        if is_admin or is_reviewer:
             row_dict["enabled_for_user"] = True
         else:
             row_dict["enabled_for_user"] = (
@@ -557,7 +567,8 @@ async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None
         if d["department_name"] in set(groups)
     ]
 
-    is_admin = "admin" in roles
+    is_admin = _has_role_pattern(roles, ADMIN)
+    is_reviewer = _has_role_pattern(roles, REVIEWER)
     enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
 
     department_name_to_id = {
@@ -602,7 +613,7 @@ async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None
     for row in rows:
         row_dict = dict(row)
 
-        if not is_admin and row_dict.get("department") not in user_department_ids:
+        if not (is_admin or is_reviewer) and row_dict.get("department") not in user_department_ids:
             continue
 
         if selected_department_ids and row_dict.get("department") not in selected_department_ids:
@@ -628,7 +639,7 @@ async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None
         row_dict["department_name"] = department_id_to_name.get(row_dict.get("department"))
         row_dict["duration"] = duration
 
-        if is_admin:
+        if is_admin or is_reviewer:
             row_dict["enabled_for_user"] = True
         else:
             row_dict["enabled_for_user"] = (row_dict["publisher"] == enterprise_mail_name)

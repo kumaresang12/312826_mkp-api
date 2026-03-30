@@ -1,4 +1,5 @@
 import json
+from uuid import uuid4
 
 import graphene
 from graphene import JSONString
@@ -11,7 +12,8 @@ from schemas.graphql.saveMcpContributionSchema import (
     SaveMcpContributionData,
     SaveMcpContributionOutput,
 )
-
+from services.auth.contribution_authorization import require_save_mcp_contribution_roles
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
 
 class SaveMcpContribution(graphene.Mutation):
     class Arguments:
@@ -34,6 +36,7 @@ class SaveMcpContribution(graphene.Mutation):
 
     Output = SaveMcpContributionOutput
 
+    @require_save_mcp_contribution_roles(ADMIN, CONTRIBUTOR, REVIEWER)
     async def mutate(self, info, **kwargs):
         try:
             user = info.context.get("user")
@@ -109,13 +112,14 @@ class SaveMcpContribution(graphene.Mutation):
 
             usage_value = payload.get("usage")
             usage_json = json.dumps(usage_value) if usage_value is not None else None
+            mcp_contribution_id = uuid4()
 
             async with db_pool.acquire() as connection:
                 async with connection.transaction():
                     try:
                         created = await connection.fetchrow(
                             """
-                            SELECT id, asset_id, created_at
+                            SELECT id, contribution_id, asset_id, created_at
                             FROM neump.create_mcp(
                                 p_name => $1,
                                 p_type => $2,
@@ -135,8 +139,9 @@ class SaveMcpContribution(graphene.Mutation):
                                 p_status => $16,
                                 p_deployed => $17,
                                 p_usage => $18::jsonb,
-                                p_merge_ref => $19,
-                                p_updated_by => $20
+                                p_contribution_id => $19::uuid,
+                                p_merge_ref => $20,
+                                p_updated_by => $21
                             )
                             """,
                             payload.get("name"),
@@ -157,6 +162,7 @@ class SaveMcpContribution(graphene.Mutation):
                             "in_review",
                             False,
                             usage_json,
+                            mcp_contribution_id,
                             "",
                             updated_by,
                         )
@@ -166,7 +172,7 @@ class SaveMcpContribution(graphene.Mutation):
 
                         created = await connection.fetchrow(
                             """
-                            SELECT id, asset_id, created_at
+                            SELECT id, contribution_id, asset_id, created_at
                             FROM neump.create_mcp(
                                 p_name => $1,
                                 p_type => $2,
@@ -213,10 +219,12 @@ class SaveMcpContribution(graphene.Mutation):
                     if not created:
                         raise Exception("Failed to insert MCP contribution")
 
+                    manifest_path_id = created.get("contribution_id") or created["asset_id"]
+
                     tool_response = await upload_to_object_store(
                         content=manifest_content,
                         file_name="manifest.json",
-                        file_path=f"contribution/mcp/{created['asset_id']}/manifest/manifest.json",
+                        file_path=f"contribution/mcp/{manifest_path_id}/manifest/manifest.json",
                     )
 
                     if not tool_response:
@@ -225,6 +233,7 @@ class SaveMcpContribution(graphene.Mutation):
             mcp_details = [
                 MCPContributionItem(
                     id=created["id"],
+                    contribution_id=created.get("contribution_id") or mcp_contribution_id,
                     asset_id=created["asset_id"],
                     name=payload.get("name"),
                     mcp_type=payload.get("mcp_type"),
@@ -247,7 +256,7 @@ class SaveMcpContribution(graphene.Mutation):
                 status_message=f"Unable to save MCP contribution: {str(e)}",
                 data=SaveMcpContributionData(mcp_details=[]),
             )
- 
+
 
 '''
 mutation SaveMcpContribution {
@@ -284,3 +293,4 @@ mutation SaveMcpContribution {
     }
 }
 '''
+ 
