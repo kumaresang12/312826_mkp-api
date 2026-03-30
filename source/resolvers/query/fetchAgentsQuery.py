@@ -58,7 +58,7 @@ async def fetch_agents_query(root, info, **kwargs):
         # ✅ Convert UUID values to string
         agents = jsonable_encoder([{**dict(r), "catalog_data_names": json.loads(dict(r)["catalog_data_names"]) if isinstance(dict(r).get("catalog_data_names"), str) else dict(r).get("catalog_data_names")} for r in records])
 
-        translating_fields = ["name", "description", "capabilities", "catalog_data_name"]
+        translating_fields = ["name", "description", "capabilities", "catalog_data_names"]
         translated_data = await get_agents(agents, kwargs.get("lang", "en-English"), translating_fields)
 
         return FetchAgentsOutput(
