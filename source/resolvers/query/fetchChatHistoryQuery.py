@@ -3,6 +3,8 @@ import json
 from langchain_openai import AzureChatOpenAI
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchChatHistorySchema import ChatHistoryOutputSchema, ChatHistoryModel,ConversationMessage
+from source.resolvers.query.invokeAgentRuntime import fetch_chat_history
+from source.resolvers.query.invokeAgentRuntime import generate_next_prompt
 
 async def fetch_chat_history(root,info,session_id,asset_id,username):
     try:
@@ -83,14 +85,16 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
                 )
                 for msg in conversation
             ]
-
+            chat_history = await fetch_chat_history(session_id)
+            generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=len(chat_history))
+            print(f"Next prompt generation response: {generate_next_prompt_response}")
             chat_history_data = [ChatHistoryModel(
                 session_id=record["session_id"],
                 user_name=record["user_name"],
                 asset_id=record["asset_id"],
                 conversation=conversation_messages,
                 updated_at=record["updated_at"],
-                next_prompt=[] # using agent_type as next_prompt for demonstration, can be enhanced to fetch specific next prompts based on conversation context
+                next_prompt=generate_next_prompt_response  # using agent_type as next_prompt for demonstration, can be enhanced to fetch specific next prompts based on conversation context
             )]
 
         return ChatHistoryOutputSchema(
@@ -172,6 +176,7 @@ async def initial_chat_history(agent_name,agent_type,description):
             - Questions should be short and relevant
             - No explanations
             - you can use emojis to make the intro more friendly and engaging
+            - suggested questions should be in natural language, as if a user is asking them after reading the intro it should not be any random questions it should be relevant to the intro message
 
             Output format (STRICT JSON):
             {{
