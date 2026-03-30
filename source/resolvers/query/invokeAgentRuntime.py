@@ -322,6 +322,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         agent_id = agent_details.get("agent_id")
         service = result.get("runtime_service")
         agent_type = agent_details.get("agent_type")
+        agent_runtime = agent_details.get("runtime")
 
         input_data = json.dumps({"prompt": user_prompt})
         runtime_session_id = session_id
@@ -543,7 +544,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         if not agent_response:
             raise Exception(f"No response received. Service type '{service}' may be unsupported or the agent returned an empty response.")
 
-        if agent_type != 'source_code'  or agent_runtime_arn == "Demo Runtime":
+        if agent_type != 'source_code'  or agent_runtime == "Demo Runtime":
             generate_next_prompt_response = await generate_next_prompt(agent_response, {"agent_name":agent_name , "agent_type": agent_type, "description": description})
             print(f"Next prompt generation response: {generate_next_prompt_response}")
 
