@@ -660,6 +660,8 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         if not agent_response:
             raise Exception(f"No response received. Service type '{service}' may be unsupported or the agent returned an empty response.")
 
+        generate_next_prompt_response = []
+
         if agent_type != 'source_code':
             chat_history = await fetch_chat_history(runtime_session_id)
             turn_count = len(chat_history)
