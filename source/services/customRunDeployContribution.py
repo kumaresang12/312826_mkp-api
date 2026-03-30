@@ -1,6 +1,7 @@
 import asyncio
 import os
 import json
+import base64
 import httpx
 from dotenv import load_dotenv
 from services.websocketManagerService import ws_manager
@@ -230,6 +231,10 @@ async def run_deploy_source_code_contribution(*, payload):
             raise Exception(f"Helm chart generate/deploy failed: {response.text}")
 
         if response.status_code == 200 and payload.get("update_manifest"):
+            encoded_configmap_values = {}
+            for key, value in (payload.get("configmap_values") or {}).items():
+                encoded_configmap_values[key] = base64.b64encode(str(value).encode("utf-8")).decode("utf-8")
+
             await update_data_object_store(
                 file_path=f"contribution/agent/{payload['contribution_id']}/manifest/manifest.json",
                 file_name="manifest.json",
@@ -319,7 +324,7 @@ async def run_deploy_source_code_contribution(*, payload):
                             "temperature": "0.2",
                             "max_tokens": 4000
                         },
-                        "configmap_values": payload.get("configmap_values") or {},
+                        "configmap_values": encoded_configmap_values,
                     },
                 },
             )
