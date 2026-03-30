@@ -22,7 +22,7 @@ async def fetch_catalog_data(pool: Pool):
                 FROM neump.catalog c
                 LEFT JOIN neump.catalog_data cd
                 ON c.catalog_id = cd.catalog_id
-                ORDER BY c.catalog_id
+                ORDER BY c.catalog_id, cd.display_order
             """)
 
             catalogs = {}
