@@ -117,6 +117,12 @@ spec:
                 secretKeyRef:
                   name: neumpapi-secrets
                   key: GCP_CREDENTIALS_JSON
+            - name: FOUNDRY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: neumpapi-secrets
+                  key: FOUNDRY_API_KEY
+
           envFrom:
             {{- if .Values.configmapEnvFrom.enabled }}
               {{- range $value := .Values.configmapEnvFromField }}

@@ -7,11 +7,91 @@ from services.AgentCoreService import invoke_agentCore_runtime
 from services.invoke_hosted_agents import invoke_hosted_agent
 from services.VertexAIService import invoke_vertex_ai_runtime
 from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSchema,AgentRuntimeOutputDetails
+from config.config import FOUNDRY_API_KEY
 
 
 # =========================================
 # COMMON HELPERS
 # =========================================
+
+def invoke_foundry_agent(agent_runtime_arn: str, agent_name: str, user_input: str, session_id: str = None, api_key: str = None) -> dict:
+    """
+    Invoke Microsoft Foundry hosted agent using Responses API.
+
+    Args:
+        agent_runtime_arn: The runtime ARN of the Foundry agent
+        agent_name: Name of the Foundry agent
+        user_input: The user's input message
+        session_id: Optional session ID for conversation continuity
+        api_key: Foundry API key (optional, uses module-level FOUNDRY_API_KEY if not provided)
+
+    Returns:
+        Dict containing the agent response
+    """
+    foundry_agent_url = agent_runtime_arn
+
+    # Use provided api_key or fall back to module-level FOUNDRY_API_KEY
+    if not api_key:
+        api_key = FOUNDRY_API_KEY
+
+    headers = {
+        "api-key": api_key,
+        "Content-Type": "application/json"
+    }
+
+    # Build request body matching Foundry Responses API format (same as foundryttest.py)
+    body = {
+        "agent_reference": {
+            "type": "agent_reference",
+            "name": agent_name
+        },
+        "store": False,
+        "input": [
+            {
+                "type": "message",
+                "role": "user",
+                "content": [
+                    {
+                        "type": "input_text",
+                        "text": user_input
+                    }
+                ]
+            }
+        ]
+    }
+
+    # Add session_id if provided
+    if session_id:
+        body["session_id"] = session_id
+
+    # Make API request
+    response = requests.post(
+        foundry_agent_url,
+        headers=headers,
+        json=body,
+        timeout=30
+    )
+
+
+    if response.status_code != 200:
+        raise Exception(f"Foundry agent invocation failed: {response.text}")
+
+    response_data = response.json()
+
+
+    # Extract the agent response text (same as foundryttest.py)
+    try:
+        agent_response_text = response_data["output"][0]["content"][0]["text"]
+    except (KeyError, IndexError) as e:
+        agent_response_text = "Agent did not return a valid response"
+
+    return {
+        "response": agent_response_text,
+        "response_id": response_data.get("id", ""),
+        "status": response_data.get("status", ""),
+        "full_response": response_data
+    }
+
 
 async def fetch_llm_config():
     db_pool = await get_db_pool()
@@ -290,9 +370,21 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             if not agent_response and isinstance(response, dict):
                 agent_response = json.dumps(response)
         
-        elif service == 'Microsoft foundry':
-            # Call the Azure ChatGPT invocation function here
-            pass
+        if service == 'Microsoft_Foundry':
+            # Call the Microsoft Foundry agent invocation function
+            agent_runtime_arn = agent_endpoint  # Assuming the ARN is stored in the agent_endpoint field    
+
+            # Invoke Foundry agent (API key loaded from module-level FOUNDRY_API_KEY)
+            foundry_response = invoke_foundry_agent(
+                agent_runtime_arn=agent_runtime_arn,
+                agent_name=agent_name,
+                user_input=user_prompt,
+                session_id=runtime_session_id,
+                api_key=None  # Uses module-level FOUNDRY_API_KEY
+            )
+
+            agent_response = foundry_response["response"]
+
 
         elif service == 'External' and agent_as_mcp == False:
             # Call the hosted agent invocation function here
@@ -451,7 +543,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         if not agent_response:
             raise Exception(f"No response received. Service type '{service}' may be unsupported or the agent returned an empty response.")
 
-        if agent_type != 'source_code':
+        if agent_type != 'source_code'  and agent_runtime_arn == "Demo Runtime":
             generate_next_prompt_response = await generate_next_prompt(agent_response, {"agent_name":agent_name , "agent_type": agent_type, "description": description})
             print(f"Next prompt generation response: {generate_next_prompt_response}")
 
