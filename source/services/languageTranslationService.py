@@ -2,7 +2,6 @@ import hashlib
 import json
 import os
 import re
-import time
 import asyncio
 from typing import List, Dict, Any
 import redis.asyncio as redis
@@ -132,7 +131,6 @@ class TranslationService:
                 return {}
 
     async def process_data(self, data: List[Dict], fields: List[str], target_lang: str):
-        start = time.time()
         lang_norm = self._normalize_lang(target_lang)
         if self._is_english_lang(lang_norm):
             return data
@@ -180,16 +178,12 @@ class TranslationService:
 
             needed_translations.append(text)
 
-        print(f"Redis check (MGET) took: {time.time() - start:.4f}s")
-        mid = time.time()
 
         # 3. Call Azure with Parallel Chunking
         if needed_translations:
             # Chunking strategy: 20 strings per worker (prevents timeouts/bloat)
             chunk_size = 20 
             chunks = [needed_translations[i:i + chunk_size] for i in range(0, len(needed_translations), chunk_size)]
-            
-            print(f"Firing {len(chunks)} parallel Azure requests...")
             
             # Fire all chunks simultaneously
             tasks = [self.translate_batch(chunk, target_lang) for chunk in chunks]
@@ -217,8 +211,6 @@ class TranslationService:
                 except Exception as e:
                     print(f"Redis cache save failed (ignored): {e}")
 
-        print(f"Total Azure (Parallel) took: {time.time() - mid:.4f}s")
-        final = time.time()
 
         # 4. Rebuild the final object
         for item in data:
@@ -230,7 +222,6 @@ class TranslationService:
                 else:
                     item[field] = cache_map.get(self.get_cache_key(val, target_lang), val)
 
-        print(f"Final response build took: {time.time() - final:.4f}s")
         return data
 
 # 4. Initialize Service Globally
