@@ -237,7 +237,7 @@ Container-level securityContext must have: allowPrivilegeEscalation, capabilitie
 *INGRESS:**
 - apiVersion MUST be "networking.k8s.io/v1"
 - ingressClassName MUST be "nginx"
-- Path MUST be "{BASE_PATH}/marketplace-{route}"
+- Path MUST be "/{BASE_PATH}/marketplace-{route}"
 - Backend service name: {name}
 - Backend service port: {service_port}
 - pathType: ImplementationSpecific
@@ -469,7 +469,7 @@ Return ONLY valid JSON in format:
                             "http": {
                                 "paths": [
                                     {
-                                        "path": f"{BASE_PATH}/marketplace-{route}" if route else f"{BASE_PATH}/marketplace",
+                                        "path": f"/{BASE_PATH}/marketplace-{route}" if route else f"/{BASE_PATH}/marketplace",
 
                                         "pathType": "ImplementationSpecific",
                                         "backend": {
@@ -613,7 +613,7 @@ Return ONLY valid JSON in format:
                         "http": {
                             "paths": [
                                 {
-                                    "path": f"{BASE_PATH}/marketplace-{route}" if route else f"{BASE_PATH}/marketplace",
+                                    "path": f"/{BASE_PATH}/marketplace-{route}" if route else f"/{BASE_PATH}/marketplace",
                                     "pathType": "ImplementationSpecific",
                                     "backend": {
                                         "service": {
