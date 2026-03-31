@@ -1,3 +1,4 @@
+import os
 import json
 import re
 from datetime import datetime
@@ -7,6 +8,7 @@ from services.k8sVersionService import KubernetesVersionDetector
 from services.resourceValidatorService import KubernetesResourceValidator
 
 
+BASE_PATH = os.getenv("BASE_PATH", "riai")
 class KubernetesManifestGenerator:
     """
     Generates production-ready Kubernetes manifests from agent definitions
@@ -138,7 +140,6 @@ class KubernetesManifestGenerator:
         entrypoints = manifest.get("packaging", {}).get("entrypoint", {})
         health_route = entrypoints.get("healthRoute", "/healthz")
 
-        host = self._get_ingress_host()
         route = manifest.get("deployment", {}).get("invocation_endpoint", {}).get("route", "")
         service_port = manifest.get("deployment", {}).get("service_endpoint", {}).get("port", "")
 
@@ -233,11 +234,10 @@ Container-level securityContext must have: allowPrivilegeEscalation, capabilitie
 - Name: {name}
 - automountServiceAccountToken: false
 
-**INGRESS:**
+*INGRESS:**
 - apiVersion MUST be "networking.k8s.io/v1"
 - ingressClassName MUST be "nginx"
-- Host MUST be "{host}"
-- Path MUST be "/{route}"
+- Path MUST be "{BASE_PATH}/marketplace-{route}"
 - Backend service name: {name}
 - Backend service port: {service_port}
 - pathType: ImplementationSpecific
@@ -448,7 +448,6 @@ Return ONLY valid JSON in format:
         if "ingress" not in resources:
             print("Ingress missing → creating fallback ingress")
 
-            host = self._get_ingress_host()
             route = manifest.get("deployment", {}).get("invocation_endpoint", {}).get("route", "")
             service_port = manifest.get("deployment", {}).get("service_endpoint", {}).get("port", 80)
 
@@ -467,11 +466,11 @@ Return ONLY valid JSON in format:
                     "ingressClassName": "nginx",
                     "rules": [
                         {
-                            "host": host,
                             "http": {
                                 "paths": [
                                     {
-                                        "path": f"/{route}" if route else "/",
+                                        "path": f"{BASE_PATH}/marketplace-{route}" if route else f"{BASE_PATH}/marketplace",
+
                                         "pathType": "ImplementationSpecific",
                                         "backend": {
                                             "service": {
@@ -551,7 +550,6 @@ Return ONLY valid JSON in format:
             }
         }
         
-        host = self._get_ingress_host()
         route = manifest.get("deployment", {}).get("invocation_endpoint", {}).get("route", "")
         service_port = manifest.get("deployment", {}).get("service_endpoint", {}).get("port", "")
 
@@ -612,11 +610,10 @@ Return ONLY valid JSON in format:
                 "ingressClassName": "nginx",
                 "rules": [
                     {
-                        "host": host,
                         "http": {
                             "paths": [
                                 {
-                                    "path": f"/{route}" if route else "/",
+                                    "path": f"{BASE_PATH}/marketplace-{route}" if route else f"{BASE_PATH}/marketplace",
                                     "pathType": "ImplementationSpecific",
                                     "backend": {
                                         "service": {
