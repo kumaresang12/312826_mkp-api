@@ -1,6 +1,7 @@
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchValidatorStatusSchema import FetchValidatorStatusOutputSchema, ValidatorContributionModel, ValidatorStatusModel
 from services.contributeService import fetch_validator_status_by_contribution
+from services.languageTranslationService import get_agents
 
 async def fetch_validator_status(root, info, **kwargs):
     try:
@@ -48,16 +49,60 @@ async def fetch_validator_status(root, info, **kwargs):
                     )
                 )
 
+        response_obj = ValidatorContributionModel(
+            agent_id=agent_id,
+            name=name,
+            branch=branch,
+            validators=validators
+        )
+
+        response_dict = response_obj.dict()
+        flat_payload = []
+
+        flat_payload.append({"name": response_dict.get("name")})
+
+        print("flat_payload",flat_payload)
+
+         # Fields to translate
+        translating_fields = ["name", "validator_name", "validator_status"]
+
+        # Call translation
+        translated = await get_agents(
+            flat_payload,
+            kwargs.get("lang", "en-English"),
+            translating_fields
+        )
+        print("translated",translated)
+
+        idx = 0
+
+        # Update name
+        response_dict["name"] = translated[idx].get("name", response_dict["name"])
+        idx += 1
+
+        # Update validators
+        for v in response_dict.get("validators", []):
+            v["validator_name"] = translated[idx].get("validator_name", v["validator_name"])
+            v["validator_status"] = translated[idx].get("validator_status", v["validator_status"])
+            idx += 1
+        
+        print("response_dict",response_dict)
+
         return FetchValidatorStatusOutputSchema(
             status_code=200,
             status_message="Success",
-            data=ValidatorContributionModel(
-                agent_id=agent_id,
-                name=name,
-                branch=branch,
-                validators=validators
-            )
+            data=response_dict
         )
+        # return FetchValidatorStatusOutputSchema(
+        #     status_code=200,
+        #     status_message="Success",
+        #     data=ValidatorContributionModel(
+        #         agent_id=agent_id,
+        #         name=name,
+        #         branch=branch,
+        #         validators=validators
+        #     )
+        # )
 
     except Exception as e:
         print(f"ERROR while Fetching Validator Status: {str(e)}")

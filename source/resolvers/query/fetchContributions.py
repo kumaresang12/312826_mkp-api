@@ -4,6 +4,7 @@ from schemas.graphql.fetchContributionsSchema import FetchContributionsOutputSch
 from services.contributeService import fetch_agents_with_validations
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
+from services.languageTranslationService import get_agents
 
 @require_roles_with_response(FetchContributionsOutputSchema, ADMIN, CONTRIBUTOR)
 async def fetch_contributions(root, info, **kwargs):
@@ -92,10 +93,18 @@ async def fetch_contributions(root, info, **kwargs):
             for cid in meta
         ]
 
+        contributions_dict = [c.dict() for c in contributions]
+        print("contributions_dict",contributions_dict)
+        
+        translating_fields = ["name", "department_name","contribution_status"]
+
+        translated_data = await get_agents(contributions_dict, kwargs.get("lang", "en-English"), translating_fields)
+
+        print("translated_data",translated_data)
         return FetchContributionsOutputSchema(
             status_code=200,
             status_message="Success",
-            data=contributions
+            data=translated_data
         )
 
     except Exception as e:
