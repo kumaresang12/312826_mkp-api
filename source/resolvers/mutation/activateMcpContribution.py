@@ -34,7 +34,7 @@ class ActivateMcpContribution(graphene.Mutation):
             async with db_pool.acquire() as connection:
                 current = await connection.fetchrow(
                     """
-                    SELECT id, status, active
+                    SELECT id, contribution_id, status, active
                     FROM neump.get_mcp_by_id($1)
                     LIMIT 1
                     """,
@@ -60,7 +60,7 @@ class ActivateMcpContribution(graphene.Mutation):
 
                 row = await connection.fetchrow(
                     """
-                    SELECT id, asset_id, name, type, version, publisher, status, published, deployed, updated_by
+                    SELECT id, contribution_id, asset_id, name, type, version, publisher, status, published, deployed, updated_by
                     FROM neump.update_mcp(
                         p_id => $1,
                         p_published => $2,
@@ -76,9 +76,10 @@ class ActivateMcpContribution(graphene.Mutation):
                 )
 
                 if row and os.getenv('SERVER_MODE') == "production":
+                    manifest_path_id = current.get("contribution_id") or row["asset_id"]
                     manifest = await fetch_from_object_store(
                         file_name="manifest.json",
-                        file_path=f"contribution/mcp/{row['asset_id']}/manifest/manifest.json"
+                        file_path=f"contribution/mcp/{manifest_path_id}/manifest/manifest.json"
                     )
 
                     await create_agent_embeddings({
@@ -100,6 +101,7 @@ class ActivateMcpContribution(graphene.Mutation):
                     mcp_details=[
                         MCPContributionStatusItem(
                             id=row["id"],
+                            contribution_id=row["contribution_id"],
                             asset_id=row["asset_id"],
                             name=row["name"],
                             mcp_type=row["type"],
@@ -120,7 +122,7 @@ class ActivateMcpContribution(graphene.Mutation):
                 status_message=f"Unable to activate MCP contribution: {str(e)}",
                 data=UpdateMcpContributionData(mcp_details=[]),
             )
- 
+
 
 '''
 mutation ActivateMcpContribution {
@@ -130,6 +132,7 @@ mutation ActivateMcpContribution {
         data {
             mcpDetails {
                 id
+                contributionId
                 assetId
                 name
                 mcpType

@@ -17,7 +17,7 @@ class ValidationQuery(graphene.ObjectType):
         pool = await get_db_pool()
         data = await service.get_validations_by_department(pool, department_id)
         translating_fields = ["validation_name", "description", "audience", "assetType", "severity"]
-        translated_data = get_agents(data, lang, translating_fields)
+        translated_data = await get_agents(data, lang, translating_fields)
         return ValidationListResponseType(
             status_code=200,
             status_message="Success",

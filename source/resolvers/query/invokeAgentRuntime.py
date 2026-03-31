@@ -660,9 +660,16 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         if not agent_response:
             raise Exception(f"No response received. Service type '{service}' may be unsupported or the agent returned an empty response.")
 
+        generate_next_prompt_response = []
+
         if agent_type != 'source_code':
             chat_history = await fetch_chat_history(runtime_session_id)
-            generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=len(chat_history))
+            turn_count = len(chat_history)
+            generate_next_prompt_response = fallback_questions(turn_count)
+            try:
+                generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=turn_count)
+            except Exception as prompt_err:
+                print(f"Warning: next-prompt generation failed, using fallback. Error: {prompt_err}")
             print(f"Next prompt generation response: {generate_next_prompt_response}")
 
         #update the chat history with the user prompt and agent response

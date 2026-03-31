@@ -3,6 +3,7 @@ from schemas.graphql.fetchMcpContributionsSchema import FetchMcpContributionsOut
 from services.contributeService import fetch_mcps_for_contributions
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
+from services.languageTranslationService import get_agents
 
 
 @require_roles_with_response(FetchMcpContributionsOutputSchema, ADMIN, CONTRIBUTOR)
@@ -36,6 +37,7 @@ async def fetch_mcp_contributions(root, info, **kwargs):
         contributions = [
             McpContributionItemModel(
                 id=row["id"],
+                contribution_id=row.get("contribution_id"),
                 asset_id=row["asset_id"],
                 name=row["name"],
                 mcp_type=row["mcp_type"],
@@ -53,10 +55,22 @@ async def fetch_mcp_contributions(root, info, **kwargs):
             for row in rows
         ]
 
+        contributions_dict = [c.dict() for c in contributions]
+        
+        translating_fields = ["name", "department_name", "contribution_status"]
+
+
+        translated_data = await get_agents(
+            contributions_dict,
+            kwargs.get("lang", "en-English"),
+            translating_fields
+        )
+
+
         return FetchMcpContributionsOutputSchema(
             status_code=200,
             status_message="Success",
-            data=contributions,
+            data=translated_data,
         )
 
     except Exception as e:
@@ -66,7 +80,7 @@ async def fetch_mcp_contributions(root, info, **kwargs):
             status_message="Failed",
             data=[],
         )
- 
+
 
 '''
 query FetchMcpContributions {
@@ -79,6 +93,7 @@ query FetchMcpContributions {
         statusMessage
         data {
             id
+            contributionId
             assetId
             name
             mcpType
@@ -96,3 +111,4 @@ query FetchMcpContributions {
     }
 }
 '''
+ 

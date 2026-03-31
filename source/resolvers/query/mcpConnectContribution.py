@@ -3,6 +3,7 @@ import requests
 
 from fastmcp import Client
 from fastmcp.client.transports import SSETransport, StreamableHttpTransport, WSTransport
+from services.languageTranslationService import get_agents
 
 from schemas.graphql.mcpConnectContributionSchema import (
     McpConnectContributionData,
@@ -114,10 +115,23 @@ async def mcp_connect_contribution(root, info, **kwargs):
             for tool in tools
         ]
 
+        tool_details_dict = [t.dict() for t in tool_details]
+
+        print("tool_details_dict",tool_details_dict)
+        translating_fields = ["name", "description"]
+
+        
+        translated_tools = await get_agents(
+            tool_details_dict,
+            kwargs.get("lang", "en-English"),
+            translating_fields
+        )
+        print("translated_tools", translated_tools)
+
         return McpConnectContributionOutput(
             status="success",
             status_message="MCP server tools fetched successfully",
-            data=McpConnectContributionData(tool_details=tool_details),
+            data=McpConnectContributionData(tool_details=translated_tools),
         )
 
     except Exception as e:
