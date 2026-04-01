@@ -3,7 +3,6 @@ from schemas.graphql.fetchContributionCountSchema import FetchContributioCountOu
 from services.contributeService import REVIEWER, fetch_combined_status_counts
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
-from services.languageTranslationService import get_agents
 
 @require_roles_with_response(FetchContributioCountOutputSchema, ADMIN, CONTRIBUTOR, REVIEWER)
 async def fetch_contribution_counts(root, info, **kwargs):
@@ -24,21 +23,6 @@ async def fetch_contribution_counts(root, info, **kwargs):
                 count=row["count"]
             )
             for row in rows
-        ]
-        
-        lang = kwargs.get("lang", "en-English")
-        
-        data_for_translation = [{"status": row["contribution_status"]}for row in rows]
-        
-        translated = await get_agents(data_for_translation,lang,["status"])
-        
-        result = [
-            StatusCountModel(
-                status=row["contribution_status"],
-                count=row["count"],
-                status_label=translated[i]["status"]
-            )
-            for i, row in enumerate(rows)
         ]
 
         return FetchContributioCountOutputSchema(
