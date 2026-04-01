@@ -28,7 +28,7 @@ class UpdateMcpStatusContribution(graphene.Mutation):
             async with db_pool.acquire() as connection:
                 row = await connection.fetchrow(
                     """
-                    SELECT id, asset_id, name, type, version, publisher, status, published, deployed, updated_by
+                    SELECT id, contribution_id, asset_id, name, type, version, publisher, status, published, deployed, updated_by
                     FROM neump.update_mcp(
                         p_id => $1,
                         p_status => $2,
@@ -55,6 +55,7 @@ class UpdateMcpStatusContribution(graphene.Mutation):
                     mcp_details=[
                         MCPContributionStatusItem(
                             id=row["id"],
+                            contribution_id=row["contribution_id"],
                             asset_id=row["asset_id"],
                             name=row["name"],
                             mcp_type=row["type"],
@@ -75,7 +76,7 @@ class UpdateMcpStatusContribution(graphene.Mutation):
                 status_message=f"Unable to update MCP contribution status: {str(e)}",
                 data=UpdateMcpContributionData(mcp_details=[]),
             )
- 
+
 
 '''
 mutation UpdateMcpStatusContribution {
@@ -85,6 +86,7 @@ mutation UpdateMcpStatusContribution {
         data {
             mcpDetails {
                 id
+                contributionId
                 assetId
                 name
                 mcpType
@@ -99,3 +101,4 @@ mutation UpdateMcpStatusContribution {
     }
 }
 '''
+ 

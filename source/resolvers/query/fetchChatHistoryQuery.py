@@ -3,6 +3,8 @@ import json
 from langchain_openai import AzureChatOpenAI
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchChatHistorySchema import ChatHistoryOutputSchema, ChatHistoryModel,ConversationMessage
+from resolvers.query.invokeAgentRuntime import fetch_chat_history as fetch_chat_history_helper
+from resolvers.query.invokeAgentRuntime import generate_next_prompt
 from services.languageTranslationService import get_agents
 
 async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
@@ -20,10 +22,10 @@ async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
             FROM neump.chat_history
             WHERE session_id = $1
         """
+        
         async with db_pool.acquire() as connection:
             record = await connection.fetchrow(query,session_id)
-            if record is None:
-                agent_details = await connection.fetchrow(
+            agent_details = await connection.fetchrow(
                         """
                         SELECT name, capabilities, description
                         FROM neump.agent
@@ -31,18 +33,14 @@ async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
                         """,
                         asset_id
                     )
-                if not agent_details:
-                    raise Exception(f"No agent details found for asset_id: {asset_id}")
-                print("agent table details : ",agent_details)
+            if not agent_details:
+                raise Exception(f"No agent details found for asset_id: {asset_id}")
+            print("agent table details : ",agent_details)
 
-                agent_name = agent_details["name"]  # default response if name is not present
-                agent_type = agent_details["capabilities"]
-                description = agent_details["description"]  # default response if description is not present
-                # agent_details = {"agent_name":agent_name,
-                #          "description": description,
-                #          "agent_type": agent_type  # default type, can be enhanced to fetch specific type from DB if needed
-                #          }
-                
+            agent_name = agent_details["name"]  # default response if name is not present
+            agent_type = agent_details["capabilities"]
+            description = agent_details["description"] 
+            if record is None:                                
                 intro_response, suggested_questions = await initial_chat_history(agent_name,agent_type,description)  # create initial chat history record
                 # intro_response = initial_chat.get("intro_message","Hey I am your assistant, how can I help you?")
                 # suggested_questions = initial_chat.get("suggested_questions", [])
@@ -84,14 +82,16 @@ async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
                 )
                 for msg in conversation
             ]
-
+            chat_history = await fetch_chat_history_helper(session_id)
+            generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=len(chat_history))
+            print(f"Next prompt generation response: {generate_next_prompt_response}")
             chat_history_data = [ChatHistoryModel(
                 session_id=record["session_id"],
                 user_name=record["user_name"],
                 asset_id=record["asset_id"],
                 conversation=conversation_messages,
                 updated_at=record["updated_at"],
-                next_prompt=[] # using agent_type as next_prompt for demonstration, can be enhanced to fetch specific next prompts based on conversation context
+                next_prompt=generate_next_prompt_response  # using agent_type as next_prompt for demonstration, can be enhanced to fetch specific next prompts based on conversation context
             )]
         
         if len(chat_history_data):
@@ -144,6 +144,9 @@ async def initial_chat_history(agent_name,agent_type,description):
         deployment_name = llm_config.get("model")  # model deployment
         api_version = "2024-02-15-preview"
 
+        if not endpoint or not api_key or not deployment_name:
+            raise Exception("Missing Azure OpenAI credentials")
+        
         llm = AzureChatOpenAI(
             azure_endpoint=endpoint,
             api_key=api_key,
@@ -155,8 +158,6 @@ async def initial_chat_history(agent_name,agent_type,description):
 
         print("Initialized AzureChatOpenAI:", llm)
 
-        if not endpoint or not api_key or not deployment_name:
-            raise Exception("Missing Azure OpenAI credentials")
 
         # Build prompt with agent context
         # agent_name = agent_details.get("agent_name", "AI Assistant")
@@ -185,6 +186,7 @@ async def initial_chat_history(agent_name,agent_type,description):
             - Questions should be short and relevant
             - No explanations
             - you can use emojis to make the intro more friendly and engaging
+            - suggested questions should be in natural language, as if a user is asking them after reading the intro it should not be any random questions it should be relevant to the intro message
 
             Output format (STRICT JSON):
             {{
@@ -230,12 +232,7 @@ async def initial_chat_history(agent_name,agent_type,description):
         print(f"Error generating next prompts: {str(e)}")
 
         # fallback prompts
-        return [
-            "Can you tell me more?",
-            "What are the next steps?",
-            "Can you explain this in detail?",
-            "Is there anything else I should know?"
-        ]
+        return "Hi, I'm your assistant. How can I help you?",[]
 
 
 async def update_initial_chat_history(runtime_session_id,username,asset_id,agent_response):

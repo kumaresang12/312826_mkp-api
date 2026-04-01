@@ -4,6 +4,7 @@ from graphene.types.generic import GenericScalar
 
 class McpContributionItemModel(graphene.ObjectType):
     id = graphene.Int()
+    contribution_id = graphene.UUID()
     asset_id = graphene.String()
     name = graphene.String()
     mcp_type = graphene.String()

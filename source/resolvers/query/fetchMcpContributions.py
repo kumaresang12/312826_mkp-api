@@ -36,6 +36,7 @@ async def fetch_mcp_contributions(root, info, **kwargs):
         contributions = [
             McpContributionItemModel(
                 id=row["id"],
+                contribution_id=row.get("contribution_id"),
                 asset_id=row["asset_id"],
                 name=row["name"],
                 mcp_type=row["mcp_type"],
@@ -66,7 +67,7 @@ async def fetch_mcp_contributions(root, info, **kwargs):
             status_message="Failed",
             data=[],
         )
- 
+
 
 '''
 query FetchMcpContributions {
@@ -79,6 +80,7 @@ query FetchMcpContributions {
         statusMessage
         data {
             id
+            contributionId
             assetId
             name
             mcpType
@@ -96,3 +98,4 @@ query FetchMcpContributions {
     }
 }
 '''
+ 
