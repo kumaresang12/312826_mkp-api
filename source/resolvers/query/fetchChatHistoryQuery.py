@@ -3,8 +3,9 @@ import json
 from langchain_openai import AzureChatOpenAI
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchChatHistorySchema import ChatHistoryOutputSchema, ChatHistoryModel,ConversationMessage
+from services.languageTranslationService import get_agents
 
-async def fetch_chat_history(root,info,session_id,asset_id,username):
+async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
     try:
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
@@ -92,11 +93,23 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
                 updated_at=record["updated_at"],
                 next_prompt=[] # using agent_type as next_prompt for demonstration, can be enhanced to fetch specific next prompts based on conversation context
             )]
+        
+        if len(chat_history_data):
+            translating_fields = ["content"]
+            print('lang : ',lang)
+            translated_data = await get_agents(chat_history_data[0]["conversation"], lang, translating_fields)
+            chat_history_data[0]["conversation"] = translated_data
+
+            translating_fields = ["nextPrompt"]
+            translated_data = await get_agents(chat_history_data, lang, translating_fields)
+        else:
+            translated_data = chat_history_data
+
 
         return ChatHistoryOutputSchema(
             status_code=200,
             status_message="Success",
-            data=chat_history_data
+            data=translated_data
         )
     except Exception as e:
         print(f"ERROR while Fetching Chat History: {str(e)}")
