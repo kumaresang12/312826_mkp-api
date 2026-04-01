@@ -69,8 +69,30 @@ class DeleteAgentAuthentication(graphene.Mutation):
             data="Agent authentication deleted successfully"
         )
 
+class UpdateAgentAuthenticationByAgentName(graphene.Mutation):
+    class Arguments:
+        agent_id = graphene.Int(required=True)
+        agent_name = graphene.String(required=True) 
+    Output = AgentAuthenticationMutationResponseType
+
+    async def mutate(self, info, agent_id:int, agent_name:str):
+        pool = await get_db_pool()
+        result = await service.update_agent_authentication_by_agent_name(pool, agent_id=agent_id, agent_name=agent_name)
+        if result:
+            return AgentAuthenticationMutationResponseType(
+                status_code=200,
+                status_message="Success",
+                data=f"Agent ID updated successfully for agent_name: {agent_name}"
+            )
+        return AgentAuthenticationMutationResponseType(
+                status_code=404,
+                status_message="Failed",
+                data=f"No agent authentication record found for agent_name: {agent_name}"
+            )
+
 
 class AuthAgentMutation(graphene.ObjectType):
     create_agent_authentication = CreateAgentAuthentication.Field()
     update_agent_authentication = UpdateAgentAuthentication.Field()
     delete_agent_authentication = DeleteAgentAuthentication.Field()
+    update_agent_authentication_by_agent_name = UpdateAgentAuthenticationByAgentName.Field()

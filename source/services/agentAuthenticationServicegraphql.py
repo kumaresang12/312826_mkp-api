@@ -72,3 +72,18 @@ async def delete_agent_authentication(pool: Pool, agent_authentication_id: int):
             "DELETE FROM neump.agent_authentication WHERE agent_authentication_id = $1",
             agent_authentication_id
         )
+
+async def update_agent_authentication_by_agent_name(pool:Pool, agent_id:int, agent_name:str):
+    async with pool.acquire() as connection:
+        query = """
+                UPDATE neump.agent_authentication
+	            SET agent_id = $1
+                WHERE agent_name = $2
+                RETURNING agent_authentication_id
+            """
+        agent_authentication_id = await connection.fetchval(
+            query,
+            agent_id,
+            agent_name
+        )
+        return agent_authentication_id if agent_authentication_id else None      
