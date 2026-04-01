@@ -88,26 +88,6 @@ class KubernetesManifestGenerator:
             print(f"LLM generation failed: {str(e)}, using templates")
             return self._fallback_generation(manifest, repourl)
 
-    def _get_ingress_host(self) -> str:
-        """
-        Extract host from APP_URL environment variable
-        """
-        import os
-        from urllib.parse import urlparse
-
-        app_url = os.getenv("APP_URL")
-        if not app_url:
-            print("APP_URL not set, using fallback host")
-            return "APP_URL not set"
-        try:
-            parsed = urlparse(app_url)
-            if parsed.hostname:
-                return parsed.hostname
-        except Exception as e:
-            print(f"Failed to parse APP_URL: {e}")
-
-        return "APP_URL not set"
-
     def _build_image_ref(self, manifest: Dict[str, Any], repourl: Optional[str]) -> str:
         name = manifest.get("stepName", "unknown-agent").lower().strip()
     
@@ -219,7 +199,7 @@ Container-level securityContext must have: allowPrivilegeEscalation, capabilitie
 - Reference {name}-config ConfigMap and {name}-secrets Secret
 
 **SERVICE:**
-- Port MUST be 80
+- Port MUST be {service_port}
 - targetPort MUST be {service_port}
  
 **CONFIGMAP:**
@@ -234,13 +214,6 @@ Container-level securityContext must have: allowPrivilegeEscalation, capabilitie
 - Name: {name}
 - automountServiceAccountToken: false
 
-*INGRESS:**
-- apiVersion MUST be "networking.k8s.io/v1"
-- ingressClassName MUST be "nginx"
-- Path MUST be "/{BASE_PATH}/marketplace-{route}"
-- Backend service name: {name}
-- Backend service port: {service_port}
-- pathType: ImplementationSpecific
 
 Return ONLY valid JSON in format:
 {{
@@ -248,8 +221,7 @@ Return ONLY valid JSON in format:
   "service": {{...}},
   "configmap": {{...}},
   "secret": {{...}},
-  "service_account": {{...}},
-  "ingress": {{...}}
+  "service_account": {{...}}
 }}"""
 
         try:
@@ -445,49 +417,6 @@ Return ONLY valid JSON in format:
                 if key not in secret["stringData"]:
                     secret["stringData"][key] = f"REPLACE_WITH_{key}"
 
-        if "ingress" not in resources:
-            print("Ingress missing → creating fallback ingress")
-
-            route = manifest.get("deployment", {}).get("invocation_endpoint", {}).get("route", "")
-            service_port = manifest.get("deployment", {}).get("service_endpoint", {}).get("port", 80)
-
-            ingress_name = f"{name}-{route}" if route else f"{name}-ingress"
-
-            resources["ingress"] = {
-                "apiVersion": "networking.k8s.io/v1",
-                "kind": "Ingress",
-                "metadata": {
-                    "name": ingress_name,
-                    "annotations": {
-                        "kubernetes.io/ingress.class": "nginx"
-                    }
-                },
-                "spec": {
-                    "ingressClassName": "nginx",
-                    "rules": [
-                        {
-                            "http": {
-                                "paths": [
-                                    {
-                                        "path": f"/{BASE_PATH}/marketplace-{route}" if route else f"/{BASE_PATH}/marketplace",
-
-                                        "pathType": "ImplementationSpecific",
-                                        "backend": {
-                                            "service": {
-                                                "name": name,
-                                                "port": {
-                                                    "number": service_port
-                                                }
-                                            }
-                                        }
-                                    }
-                                ]
-                            }
-                        }
-                    ]
-                }
-            }
-
         print("Post-processing complete")
 
         return resources
@@ -561,7 +490,7 @@ Return ONLY valid JSON in format:
             "spec": {
                 "type": "ClusterIP",
                 "sessionAffinity": "ClientIP",
-                "ports": [{"port": 80, "targetPort": service_port, "protocol": "TCP", "name": "http"}],
+                "ports": [{"port": service_port, "targetPort": service_port, "protocol": "TCP", "name": "http"}],
                 "selector": {"app": name}
             }
         }
@@ -595,40 +524,6 @@ Return ONLY valid JSON in format:
             "automountServiceAccountToken": False
         }
 
-        # ✅ NEW: Ingress
-
-        ingress = {
-            "apiVersion": "networking.k8s.io/v1",
-            "kind": "Ingress",
-            "metadata": {
-                "name": f"{name}-{route}" if route else f"{name}-ingress",
-                "annotations": {
-                    "kubernetes.io/ingress.class": "nginx"
-                }
-            },
-            "spec": {
-                "ingressClassName": "nginx",
-                "rules": [
-                    {
-                        "http": {
-                            "paths": [
-                                {
-                                    "path": f"/{BASE_PATH}/marketplace-{route}" if route else f"/{BASE_PATH}/marketplace",
-                                    "pathType": "ImplementationSpecific",
-                                    "backend": {
-                                        "service": {
-                                            "name": name,
-                                            "port": {"number": service_port}
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    }
-                ]
-            }
-        }
-
         return {
             "metadata": {
                 "generated_at": datetime.utcnow().isoformat(),
@@ -642,7 +537,6 @@ Return ONLY valid JSON in format:
                 "service": service,
                 "configmap": configmap,
                 "secret": secret,
-                "service_account": service_account,
-                "ingress": ingress
+                "service_account": service_account
             }
         }
