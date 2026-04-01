@@ -57,7 +57,7 @@ async def fetch_mcp_contributions(root, info, **kwargs):
 
         contributions_dict = [c.dict() for c in contributions]
         
-        translating_fields = ["name", "department_name", "contribution_status"]
+        translating_fields = ["name", "department_name"]
 
 
         translated_data = await get_agents(

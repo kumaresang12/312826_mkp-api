@@ -64,7 +64,7 @@ async def fetch_validator_status(root, info, **kwargs):
         print("flat_payload",flat_payload)
 
          # Fields to translate
-        translating_fields = ["name", "validator_name", "validator_status"]
+        translating_fields = ["name", "validator_name" ]
 
         # Call translation
         translated = await get_agents(
