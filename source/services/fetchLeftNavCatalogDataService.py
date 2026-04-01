@@ -24,7 +24,7 @@ async def fetch_left_nav_catalog_data(pool: Pool):
                     ON c.catalog_id = cd.catalog_id
                 WHERE c.is_active = TRUE
                 AND cd.is_active = TRUE
-                ORDER BY c.catalog_id
+                ORDER BY c.catalog_id , cd.display_order
             """)
 
             catalogs = {}
