@@ -518,7 +518,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             return InvokeAgentRuntimeOutputSchema(
                 status_code=200,
                 status_message="Invocation successful",
-                data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=turn_count)
+                data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=turn_count))
             )
             
 
