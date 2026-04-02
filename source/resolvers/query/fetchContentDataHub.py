@@ -72,7 +72,7 @@ async def fetch_stored_file(root, info, **kwargs):
 
                 content["checks"] = checks
 
-        translated_data = [{"content": content}] if content else []
+        translated_data = content
 
         return StoredFileOutputSchema(
             statusCode=response.get("status_code", 200),
