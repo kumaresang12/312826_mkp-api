@@ -8,7 +8,7 @@ from services.invoke_hosted_agents import invoke_hosted_agent
 from services.VertexAIService import invoke_vertex_ai_runtime
 from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSchema,AgentRuntimeOutputDetails
 from config.config import FOUNDRY_API_KEY
-
+from services.agentAsMcpClient import agent_as_mcp_client
 
 # =========================================
 # COMMON HELPERS
@@ -134,7 +134,7 @@ def initialize_azure_llm(llm_config):
         temperature=0
     )
 
-    print("Initialized AzureChatOpenAI:", llm)
+    print("Initialized AzureChatOpenAI:")
 
     return llm
 
@@ -145,10 +145,10 @@ def invoke_custom_llm(llm, system_prompt, prompt):
     ]
 
     result = llm.invoke(messages)
-    print("Raw AI response:", result)
+    print("Raw AI response:")
 
     content = result.content
-    print("AI response content:", content)
+    print("AI response content:")
 
     return content
 
@@ -172,15 +172,13 @@ async def update_chat_history(runtime_session_id,username,asset_id,user_prompt,a
                 """,
                 runtime_session_id
             )
-            print(chat_history)
-            print(type(chat_history))
+            print("Fetched chat history record:")
 
             if chat_history:
+                print("Existing chat history found, updating conversation.")
                 conversation = chat_history['conversation']
-                print(type(chat_history))
                 if isinstance(conversation, str):
                     conversation = json.loads(conversation)
-                print(type(chat_history))
                 conversation.append({"role": "user", "content": user_prompt})
                 conversation.append({"role": "assistant", "content": agent_response})
                 await conn.execute(
@@ -353,23 +351,23 @@ async def generate_next_prompt(conversation_history, agent_details, turn_count):
                 Example output:
                 ["Question 1", "Question 2", "Question 3", "Question 4"]"""
 
-        print("prompt details : ", prompt)
+        print("prompt details : ")
         system_prompt = (
                     "You are a question generator. You analyze conversations and produce "
                     "natural, context-aware follow-up questions. Respond with ONLY a JSON array."
                 )        #Azure OpenAI API call
         response = invoke_custom_llm(llm, system_prompt, prompt)
         parsed = parse_json_response(response)
-        print("Parsed response:", parsed)
+        print("Parsed response:")
         if (
             isinstance(parsed, list)
             and 3 <= len(parsed) <= 4
             and all(isinstance(q, str) for q in parsed)
         ):
-            print("Generated suggestions:", parsed)
+            print("Generated suggestions:")
             return parsed
 
-        print(f"Unexpected response shape, falling back. Got: {parsed}")
+        print(f"Unexpected response shape, falling back. Got:")
         return []
 
     except Exception as e:
@@ -381,7 +379,7 @@ async def generate_next_prompt(conversation_history, agent_details, turn_count):
 async def fetch_agent_authentication_details(agent_id,db_pool):
     # This function can be used to fetch the authentication details for a given agent from the database
     # based on the agent name or any other identifier available in the agent details
-    print("Fetching authentication details for agent_id: ", agent_id)
+    print("Fetching authentication details for agent_id: ")
     if isinstance(db_pool, DBConnectionError):
         raise Exception(str(db_pool.error))
     async with db_pool.acquire() as conn:
@@ -419,7 +417,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             )
             if not agent_details:
                 raise Exception(f"No agent details found for asset_id: {asset_id}")
-            print("runtime registry agent table details : ",agent_details)
+            print("runtime registry agent table details : ")
 
             #fetch runtime details from runtime registry based on runtine name
             result = await conn.fetchrow(
@@ -433,7 +431,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
 
             if not result:
                 raise Exception(f"No  runtime found for runtime: {agent_details.get('runtime')}")
-            print("runtime registry agent table details : ",result)
+            print("runtime registry agent table details : ")
 
         agent_name = agent_details.get("name")
         agent_type = agent_details.get("capabilities")
@@ -449,14 +447,13 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         runtime_session_id = session_id
         agent_response = ""
 
-        print(f"Service type from DB: '{service}'")
+        print(f"Service type from DB: ")
 
 
         #check the agent runtime type and call the respective invocation function
         if service == 'AWS_Bedrock_AgentCore':
             agent_runtime_arn = agent_endpoint
             region = "eu-central-1" 
-            print(agent_runtime_arn)
             print("inside the AWS bed Rock agentcore function")
             response = invoke_agentCore_runtime(
                 agent_runtime_arn=agent_runtime_arn,
@@ -466,9 +463,8 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 qualifier="DEFAULT"
             )
             
-            print("AgentCore response : ",response)
+            print("AgentCore response : ")
             agent_response = response["response"]
-            print(agent_response)
             
         elif service == 'Google_Vertex_AI':
             agent_runtime_resource = agent_endpoint
@@ -479,7 +475,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             gcp_region = result.get("region") or runtime_details.get("region", "us-east4")
             if not gcp_project_id:
                 raise Exception("GCP project_id not found in runtime registry details for Google_Vertex_AI")
-            print(f"Invoking Vertex AI agent: {agent_runtime_resource} in {gcp_project_id}/{gcp_region}")
+            print(f"Invoking Vertex AI agent: ")
             response = invoke_vertex_ai_runtime(
                 agent_runtime_name=agent_runtime_resource,
                 input_data=input_data,
@@ -487,12 +483,12 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 region=gcp_region,
                 runtime_session_id=runtime_session_id,
             )
-            print("Vertex AI response:", response)
+            print("Vertex AI response:")
             agent_response = response.get("output", "") if isinstance(response, dict) else str(response)
             if not agent_response and isinstance(response, dict):
                 agent_response = json.dumps(response)
         
-        if service == 'Microsoft_Foundry':
+        elif service == 'Microsoft_Foundry':
             # Call the Microsoft Foundry agent invocation function
             agent_runtime_arn = agent_endpoint  # Assuming the ARN is stored in the agent_endpoint field    
 
@@ -508,11 +504,22 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             agent_response = foundry_response["response"]
 
 
-        elif service == 'External' and agent_as_mcp == False:
+        elif service == 'External' and not agent_as_mcp:
             # Call the hosted agent invocation function here
             response = await invoke_hosted_agent(agent_endpoint, extra_variables)
             agent_response = response if isinstance(response, str) else json.dumps(response)
+        
+        elif service == 'External' and  agent_as_mcp:
+            agent_auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
+            auth_details = dict(agent_auth_details)
+            agent_response = await agent_as_mcp_client(auth_details, agent_endpoint, session_id, user_prompt)
+            return InvokeAgentRuntimeOutputSchema(
+                status_code=200,
+                status_message="Invocation successful",
+                data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt(agent_response, {"agent_name":agent_name , "agent_type": agent_type, "description": description}))
+            )
             
+
         #this function is called when agent is deployed in same cluster so we have Below details for thsi type 
         elif service == 'Internal':
             print("inside hosted agent invocation logic")
@@ -529,7 +536,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 }
             else:
                 auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
-                print("Fetched authentication details from DB: ", auth_details)
+                print("Fetched authentication details from DB: ")
                 if auth_details['auth_type'] == 'oauth' or auth_details['auth_type'] == 'jwt':
                     auth_details = {
                         "auth_type": auth_details['auth_type'],
@@ -561,7 +568,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                     "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['username']}:{auth_details['password']}",
                     "Accept": "application/json",
                     }
-                print("Fetched authentication details: ", auth_details)
+                print("Fetched authentication details: ")
                 
                 
                 # Using form-data style payload to match curl -F behavior.
@@ -576,7 +583,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                     headers=headers,
                     data=payload
                 )
-                print("response details : ",response)
+                print("response details : ")
                 response.raise_for_status()
             except requests.RequestException as exc:
                 return InvokeAgentRuntimeOutputSchema(
@@ -586,7 +593,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 )
 
             try:
-                print("Raw response text:", response.json())
+                print("Raw response text:")
                 if agent_type == 'source_code':
                     agent_response = response.json().get('output')
                     generate_next_prompt_response = response.json().get('suggested_questions')
@@ -659,9 +666,9 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             system_prompt = "You are a helpful assistant that answers user queries with validation and relevance checks. Always ensure your response is accurate and based on the provided information. If the user's query is unclear, ask for clarification. If the query is outside your knowledge, politely decline to answer."
             #Azure OpenAI API call
             agent_response = invoke_custom_llm(llm,system_prompt, prompt)
-            print("Parsed response:", agent_response)
+            print("Parsed response:")
             #call the function that will generate the next prompt based on the agentCore response 
-        
+
         if not agent_response:
             raise Exception(f"No response received. Service type '{service}' may be unsupported or the agent returned an empty response.")
 
@@ -678,7 +685,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
 
         #update the chat history with the user prompt and agent response
         update_chat_history_response = await update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response)
-        print(f"Chat history after AI response update: {update_chat_history_response}")
+        print(f"Chat history after AI response update:")
     
         return InvokeAgentRuntimeOutputSchema(
             status_code=200,
