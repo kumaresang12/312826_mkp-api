@@ -48,7 +48,7 @@ async def update_agent_authentication(pool: Pool, agent_authentication_id: int, 
         values = []
         param_index = 1
 
-        for field in ["auth_type", "username", "password", "client_id", "client_secret", "token_endpoint", "token"]:
+        for field in ["auth_type", "username", "password", "client_id", "client_secret", "token_endpoint", "token", "agent_id"]:
             if field in data:
                 update_fields.append(f"{field} = ${param_index}")
                 values.append(data[field])
@@ -73,17 +73,4 @@ async def delete_agent_authentication(pool: Pool, agent_authentication_id: int):
             agent_authentication_id
         )
 
-async def update_agent_authentication_by_agent_name(pool:Pool, agent_id:int, agent_name:str):
-    async with pool.acquire() as connection:
-        query = """
-                UPDATE neump.agent_authentication
-	            SET agent_id = $1
-                WHERE agent_name = $2
-                RETURNING agent_authentication_id
-            """
-        agent_authentication_id = await connection.fetchval(
-            query,
-            agent_id,
-            agent_name
-        )
-        return agent_authentication_id if agent_authentication_id else None      
+    
