@@ -43,6 +43,10 @@ async def get_auth_value(pool: Pool, agent_name: str, auth_type: str):
 
 
 def build_llm_secret_body(agent_name: str, llm_cfg, auth_value: str):
+    if not auth_value:
+        raise RuntimeError("auth_value is None - cannot create secret")
+
+    encoded_auth = base64.b64encode(auth_value.encode()).decode()
     return client.V1Secret(
         metadata=client.V1ObjectMeta(name=f"{agent_name}-secret"),
         type="Opaque",
@@ -51,7 +55,7 @@ def build_llm_secret_body(agent_name: str, llm_cfg, auth_value: str):
             "AZURE_OPENAI_ENDPOINT": llm_cfg.endpoint,
             "AZURE_OPENAI_DEPLOYMENT_NAME": llm_cfg.model,
             "AZURE_OPENAI_API_VERSION": AZURE_OPENAI_API_VERSION,
-            "API_KEY": auth_value,
+            "API_KEY": encoded_auth,
         },
     )
 
