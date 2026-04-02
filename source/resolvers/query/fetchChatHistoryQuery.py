@@ -58,7 +58,8 @@ async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
                     {"suggested_questions" : suggested_questions}
                 ]
                 translating_fields = ["suggested_questions"]
-                suggested_questions = await get_agents(translating_data, lang, translating_fields)
+                translated_suggested_questions = await get_agents(translating_data, lang, translating_fields)
+                suggested_questions = translated_suggested_questions[0]["suggested_questions"]
                 print("after suggested_questions translate : ",suggested_questions)
                 
                 conversation_messages = [
@@ -110,7 +111,8 @@ async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
                 {"suggested_questions" : generate_next_prompt_response}
             ]
             translating_fields = ["suggested_questions"]
-            generate_next_prompt_response = await get_agents(translating_data, lang, translating_fields)
+            translated_suggested_questions = await get_agents(translating_data, lang, translating_fields)
+            generate_next_prompt_response = translated_suggested_questions[0]["suggested_questions"]
             print("after suggested_questions translate : ",generate_next_prompt_response)
 
             chat_history_data = [ChatHistoryModel(
