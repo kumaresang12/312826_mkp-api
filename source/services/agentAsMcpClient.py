@@ -1,4 +1,5 @@
 import json
+import httpx
 from fastmcp import Client, FastMCP
 from fastmcp.client.auth import BearerAuth
 from fastmcp.client.transports import StreamableHttpTransport
@@ -210,8 +211,10 @@ async def agent_as_mcp_client(auth_details, agent_url, session_id, user_prompt):
     transport = StreamableHttpTransport(
         url=agent_url,
         auth=BearerAuth(auth_details['token']),
-        sse_read_timeout=120,  # 2 minutes; prevents GET stream from disconnecting during operations
-        timeout=60,            # 60s timeout for individual HTTP requests (tool calls, etc.)
+        httpx_client_factory=lambda **kwargs: httpx.AsyncClient(
+            **kwargs,
+            timeout=httpx.Timeout(60, read=120),  # 60s default, 120s for read (SSE stream)
+        ),
     )
 
     async with Client(transport=transport) as client:
