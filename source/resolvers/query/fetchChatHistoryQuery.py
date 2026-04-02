@@ -34,7 +34,7 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
                     )
             if not agent_details:
                 raise Exception(f"No agent details found for asset_id: {asset_id}")
-            print("agent table details : ",agent_details)
+            print("agent table details : ")
 
             agent_name = agent_details["name"]  # default response if name is not present
             agent_type = agent_details["capabilities"]
@@ -83,7 +83,7 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
             ]
             chat_history = await fetch_chat_history_helper(session_id)
             generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=len(chat_history))
-            print(f"Next prompt generation response: {generate_next_prompt_response}")
+            print(f"Next prompt generation response: ")
             chat_history_data = [ChatHistoryModel(
                 session_id=record["session_id"],
                 user_name=record["user_name"],
@@ -143,7 +143,7 @@ async def initial_chat_history(agent_name,agent_type,description):
             max_retries=2,
         )
 
-        print("Initialized AzureChatOpenAI:", llm)
+        print("Initialized AzureChatOpenAI:")
 
 
         # Build prompt with agent context
@@ -190,7 +190,7 @@ async def initial_chat_history(agent_name,agent_type,description):
             - What anomalies have you detected recently?
             - How can you help me with performance monitoring?
         """
-        print("prompt details : ", prompt)
+        print("prompt details : ")
 
         #Azure OpenAI API call
         messages = [
@@ -201,17 +201,15 @@ async def initial_chat_history(agent_name,agent_type,description):
             ("human", prompt),
         ]
         result = llm.invoke(messages)
-        print("Raw AI response:", result)
+        print("Raw AI response:")
         
         #Extract response
         content = result.content
-        print("AI response content:", content)
+        print("AI response content:")
 
         #Try parsing JSON list
         response = json.loads(content)
-        print("Parsed response:", response)
-        print(type(content))
-        print(type(response))
+        print("Parsed response:")
         
         return response.get("intro_message"), response.get("suggested_questions")  # max 4 prompts
 
@@ -241,15 +239,11 @@ async def update_initial_chat_history(runtime_session_id,username,asset_id,agent
                 """,
                 runtime_session_id
             )
-            print(chat_history)
-            print(type(chat_history))
 
             if chat_history:
                 conversation = chat_history['conversation']
-                print(type(chat_history))
                 if isinstance(conversation, str):
                     conversation = json.loads(conversation)
-                print(type(chat_history))
                 # conversation.append({"role": "user", "content": user_prompt})
                 conversation.append({"role": "assistant", "content": agent_response})
                 await conn.execute(
