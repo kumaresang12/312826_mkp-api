@@ -56,10 +56,10 @@ async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
                     for msg in update_initial_chat_data_response
                 ]
                 updated_at = datetime.now()  # get the current timestamp for updated_at field
-                return ChatHistoryOutputSchema(
-                    status_code=200,
-                    status_message="Success",
-                    data= [ChatHistoryModel(
+
+                # language translation changes
+                print("conversation_messages : ",conversation_messages)
+                chat_history_data = [ChatHistoryModel(
                         session_id=session_id,
                         user_name=username,
                         asset_id=asset_id,
@@ -67,6 +67,22 @@ async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
                         updated_at=updated_at,
                         next_prompt=suggested_questions
                     )]
+                
+                if len(chat_history_data):
+                    translating_fields = ["content"]
+                    print('lang : ',lang)
+                    translated_data = await get_agents(chat_history_data[0]["conversation"], lang, translating_fields)
+                    chat_history_data[0]["conversation"] = translated_data
+
+                    translating_fields = ["nextPrompt"]
+                    translated_data = await get_agents(chat_history_data, lang, translating_fields)
+                else:
+                    translated_data = chat_history_data
+
+                return ChatHistoryOutputSchema(
+                    status_code=200,
+                    status_message="Success",
+                    data= chat_history_data
 
                 )
             conversation = record["conversation"]
@@ -94,6 +110,7 @@ async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
                 next_prompt=generate_next_prompt_response  # using agent_type as next_prompt for demonstration, can be enhanced to fetch specific next prompts based on conversation context
             )]
         
+        # language translation changes
         if len(chat_history_data):
             translating_fields = ["content"]
             print('lang : ',lang)
