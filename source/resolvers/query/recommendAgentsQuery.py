@@ -5,6 +5,7 @@ from schemas.graphql.recommendAgentsSchema import RecommendAgentsOutputSchema
                                                    
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from resolvers.query.fetchAgentsQuery import fetch_agents_query
+from services.languageTranslationService import get_agents
 
 
 
@@ -310,15 +311,18 @@ async def recommend_agents_query(root, info, **kwargs):
             asset_id = agent['asset_id']
         final_score = agent['final_score']
         final_score_percent = round(final_score * 100, 2)
-        agent_details = await fetch_agents_query(root, info, asset_id=asset_id)
+        agent_details = await fetch_agents_query(root, info, asset_id=asset_id, lang=kwargs.get("lang", "en-English"))
         if agent_details and agent_details.data:
             agent_details.data[0]["final_score"] = final_score_percent  # Attach final score to agent details
             asset_details_list.append(agent_details.data[0])  # Assuming data is a list of agents
+    
+    translating_fields = ["name", "description", "capabilities", "catalog_data_name"]
+    translated_data = await get_agents(asset_details_list, kwargs.get("lang", "en-English"), translating_fields)
             
 
 
     return RecommendAgentsOutputSchema(
         status_code=200,
         status_message="Success",
-        data=asset_details_list
+        data=translated_data
     )

@@ -1,7 +1,7 @@
 from collections import defaultdict
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchContributionByDepartmentSchema import FetchContributionByDepartmentOutputSchema,DepartmentContributionModel,StatusCountModel
-from services.contributeService import fetch_department_status_counts
+from services.contributeService import fetch_combined_department_status_counts
 
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
@@ -16,7 +16,7 @@ async def fetch_department_contribution_counts(root, info, **kwargs):
         if isinstance(db_pool, DBConnectionError):
             raise Exception(str(db_pool.error))
 
-        rows = await fetch_department_status_counts(db_pool,user)
+        rows = await fetch_combined_department_status_counts(db_pool,user)
 
         if not rows:
             return FetchContributionByDepartmentOutputSchema(

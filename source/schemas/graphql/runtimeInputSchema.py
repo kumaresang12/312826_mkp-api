@@ -4,11 +4,14 @@ import graphene
 class RuntimeCreateInput(graphene.InputObjectType):
 
     runtime_name = graphene.String(required=True)
-    endpoint = graphene.String()
     description = graphene.String()
-    runtime_framework_name = graphene.String()
+    runtime_service = graphene.String(required=True)
+    runtime_type = graphene.String(required=True)
+
     cloud_provider = graphene.String()
-    region = graphene.String()
+    namespace = graphene.String()
+
+    runtime_input_registration_details = graphene.JSONString()
     status = graphene.String()
     is_active = graphene.Boolean()
 
@@ -16,10 +19,13 @@ class RuntimeCreateInput(graphene.InputObjectType):
 class RuntimeUpdateInput(graphene.InputObjectType):
 
     runtime_name = graphene.String()
-    endpoint = graphene.String()
     description = graphene.String()
-    runtime_framework_name = graphene.String()
+    runtime_service = graphene.String()
+    runtime_type = graphene.String()
+
     cloud_provider = graphene.String()
-    region = graphene.String()
+    namespace = graphene.String()
+
+    runtime_input_registration_details = graphene.JSONString()
     status = graphene.String()
     is_active = graphene.Boolean()

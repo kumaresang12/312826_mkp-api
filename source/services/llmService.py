@@ -29,63 +29,74 @@ class LLMAnalyzer:
         )
     
     def analyze_manifest(self, manifest: Dict[str, Any], k8s_version: str = "1.30") -> Dict[str, Any]:
-        """
-        Perform comprehensive analysis of agent manifest using LLM
-        
-        Analyzes agent architecture, security, production readiness,
-        and provides actionable recommendations.
-        
-        Args:
-            manifest: Agent manifest dictionary
-            k8s_version: Target Kubernetes version
-            
-        Returns:
-            Dictionary containing analysis text and recommendations list
-            
-        Raises:
-            HTTPException: If LLM analysis fails
-        """
+
         manifest_str = json.dumps(manifest, indent=2)
-        
-        prompt = f"""Analyze the following AI agent manifest for Kubernetes deployment on version {k8s_version}.
+
+        contribution_type = manifest.get("contributionType")
+        deployment = manifest.get("deployment", {})
+        agent_mcp = deployment.get("agentAsMCP", {})
+
+        if contribution_type not in ["Packaged", "Deployed"]:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid or missing contributionType. Must be 'Packaged' or 'Deployed'"
+            )
+
+        prompt = f"""
+Analyze the following AI agent manifest for Kubernetes deployment (v{k8s_version}).
 
 Manifest:
 {manifest_str}
 
-Please provide a comprehensive analysis covering:
+### Context:
+- Contribution Type: {contribution_type}
+- MCP Enabled: {agent_mcp.get("enabled", False)}
 
-1. **Agent Architecture**
-   - Purpose and capabilities
-   - LLM integration approach
-   - Runtime configuration
+---
 
-2. **Kubernetes Deployment**
-   - Resource allocation appropriateness
-   - Scaling considerations for K8s {k8s_version}
+### TASK:
 
-3. **Security Analysis**
-   - Secret management
-   - Data handling and PII protection
-   - API key exposure risks
+Return STRICT JSON:
 
-4. **Production Readiness**
-   - Health checks and probes
-   - Observability (logging, metrics, tracing)
-   - Resource limits and requests
-   - Concurrency and timeout settings
+{{
+  "analysis": "Detailed technical analysis",
+  "recommendations": [
+    "Actionable recommendation 1",
+    "Actionable recommendation 2"
+  ]
+}}
 
-5. **LLM Configuration**
-   - Model selection appropriateness
-   - Temperature and token settings
-   - API version compatibility
-   - Error handling considerations
+---
 
-6. **Optimization Opportunities**
-   - Cost optimization
-   - Performance improvements
-   - Reliability enhancements
+### RULES:
 
-Provide specific, actionable feedback."""
+1. Recommendations MUST depend on:
+   - contributionType
+   - agentAsMCP presence
+
+2. If contributionType = "Packaged":
+   - Focus on packaging, reusability, Helm, versioning
+
+3. If contributionType = "Deployed":
+   - Focus on runtime, scaling, observability
+
+4. If MCP enabled:
+   - Validate:
+     - auth headers
+     - timeout config
+     - tool exposure
+     - streaming compatibility
+
+5. If MCP NOT enabled:
+   - Suggest enabling MCP if agent is interactive
+
+6. Recommendations MUST be:
+   - Specific
+   - Actionable
+   - Max 10 items
+
+Return ONLY JSON. No markdown.
+"""
 
         try:
             response = self.client.chat.completions.create(
@@ -93,27 +104,32 @@ Provide specific, actionable feedback."""
                 messages=[
                     {
                         "role": "system",
-                        "content": "You are an expert in Kubernetes deployments, AI agent architectures, Azure OpenAI, and cloud-native applications. Provide detailed, technical, and actionable analysis."
+                        "content": "You are an expert in Kubernetes, MCP, and AI agent architecture. Return only valid JSON."
                     },
                     {
                         "role": "user",
                         "content": prompt
                     }
                 ],
-                # temperature=0.3,
-                max_completion_tokens=2500
+                max_completion_tokens=2000
             )
-            
-            analysis = response.choices[0].message.content
-            recommendations = self._extract_recommendations(manifest_str, k8s_version)
-            
+
+            output = response.choices[0].message.content.strip()
+
+            output = re.sub(r'```json\s*|\s*```', '', output)
+
+            parsed = json.loads(output)
+
             return {
-                "analysis": analysis,
-                "recommendations": recommendations
+                "analysis": parsed.get("analysis"),
+                "recommendations": parsed.get("recommendations", [])
             }
-            
+
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"LLM analysis failed: {str(e)}")
+            raise HTTPException(
+                status_code=500,
+                detail=f"LLM analysis failed: {str(e)}"
+            )
 
     def validate_k8s_resources_detailed(
         self, 
@@ -140,14 +156,14 @@ Provide specific, actionable feedback."""
         
         metadata = original_manifest.get("metadata", {})
         runtime = original_manifest.get("runtime", {})
-        entrypoints = original_manifest.get("entrypoints", {})
+        entrypoint = original_manifest.get("packaging", {}).get("entrypoint", {})
         
         expected_values = {
             "agent_name": metadata.get("name", "unknown"),
             "port": runtime.get("port", 8080),
             "image": runtime.get("image", {}).get("ref", ""),
-            "health_route": entrypoints.get("healthRoute", "/healthz"),
-            "main_route": entrypoints.get("route", "/")
+            "health_route": entrypoint.get("health_route", "/healthz"),
+            "main_route": entrypoint.get("route", "/")
         }
         
         expected_str = json.dumps(expected_values, indent=2)

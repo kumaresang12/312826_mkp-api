@@ -6,16 +6,15 @@ class AgentManifestValidator:
     """Validates agent manifests against required schema and best practices"""
     
     REQUIRED_FIELDS = {
-        "apiVersion": str,
-        "kind": str,
-        "metadata": dict,
-        "entrypoints": dict,
-        "runtime": dict
+        "assetType": str,
+        "stepName": str,
+        "runtime": dict,
+        "packaging": dict
     }
     
-    METADATA_REQUIRED = ["name", "version", "description"]
-    ENTRYPOINTS_REQUIRED = ["type", "route"]
-    RUNTIME_REQUIRED = ["language", "pythonVersion"]
+    RUNTIME_REQUIRED = ["language", "python_version"]
+    PACKAGING_REQUIRED = ["entrypoint"]
+    ENTRYPOINT_REQUIRED = ["type", "route"]
     
     @staticmethod
     def validate(manifest: Dict[str, Any]) -> tuple[bool, List[str], List[str]]:
@@ -41,22 +40,36 @@ class AgentManifestValidator:
             elif not isinstance(manifest.get(field), field_type):
                 errors.append(f"Field '{field}' must be of type {field_type.__name__}")
         
-        # Validate metadata section
-        if "metadata" in manifest:
-            metadata = manifest["metadata"]
-            for field in AgentManifestValidator.METADATA_REQUIRED:
-                if field not in metadata:
-                    errors.append(f"Missing required metadata field: {field}")
+        # Validate stepName (agent name)
+        if "stepName" in manifest:
+            step_name = manifest["stepName"]
+            if not step_name or step_name == "":
+                errors.append("stepName cannot be empty")
         
-        # Validate entrypoints section
-        if "entrypoints" in manifest:
-            entrypoints = manifest["entrypoints"]
-            for field in AgentManifestValidator.ENTRYPOINTS_REQUIRED:
-                if field not in entrypoints:
-                    errors.append(f"Missing required entrypoints field: {field}")
+        # Validate version if present
+        if "version" not in manifest:
+            warnings.append("Missing version field - recommended for tracking")
+        
+        # Validate description if present
+        if "description" not in manifest:
+            warnings.append("Missing description field - recommended for documentation")
+        
+        # Validate packaging section
+        if "packaging" in manifest:
+            packaging = manifest["packaging"]
+            for field in AgentManifestValidator.PACKAGING_REQUIRED:
+                if field not in packaging:
+                    errors.append(f"Missing required packaging field: {field}")
             
-            if "healthRoute" not in entrypoints:
-                warnings.append("Missing healthRoute in entrypoints - recommended for production")
+            # Validate entrypoint within packaging
+            if "entrypoint" in packaging:
+                entrypoint = packaging["entrypoint"]
+                for field in AgentManifestValidator.ENTRYPOINT_REQUIRED:
+                    if field not in entrypoint:
+                        errors.append(f"Missing required packaging.entrypoint field: {field}")
+                
+                if "health_route" not in entrypoint:
+                    warnings.append("Missing health_route in packaging.entrypoint - recommended for production")
         
         # Validate runtime section
         if "runtime" in manifest:
@@ -65,37 +78,55 @@ class AgentManifestValidator:
                 if field not in runtime:
                     errors.append(f"Missing required runtime field: {field}")
             
-            if "port" not in runtime and "image" not in runtime:
+            if "port" not in runtime:
                 warnings.append("No port specified in runtime - using default 8080")
             
             if "image" in runtime and isinstance(runtime["image"], dict):
                 if "resources" not in runtime["image"]:
                     warnings.append("No resource limits specified - recommended for production")
+                
+                if "ref" not in runtime["image"]:
+                    warnings.append("No image reference specified in runtime.image")
         
-        # Validate API version format
-        if "apiVersion" in manifest:
-            api_version = manifest["apiVersion"]
-            if "/" not in api_version:
-                errors.append("apiVersion should be in format 'group/version'")
-        
-        # Check LLM configuration completeness
-        if "llm" in manifest:
-            llm_config = manifest["llm"]
-            llm_required = ["provider", "endpoint", "apiKey", "modelDeployment"]
-            for field in llm_required:
-                if field not in llm_config:
-                    warnings.append(f"LLM configuration missing field: {field}")
+        # Check environment/LLM configuration completeness
+        if "environment" in manifest:
+            env_config = manifest["environment"]
+            env_required = ["provider", "endpoint", "api_key", "model_deployment"]
+            for field in env_required:
+                if field not in env_config:
+                    warnings.append(f"Environment configuration missing field: {field}")
                 else:
-                    value = str(llm_config[field])
-                    if "###" in value:
-                        warnings.append(f"LLM field '{field}' contains unresolved placeholder")
+                    value = str(env_config[field])
+                    if "###" in value or "****" in value or value == "NA":
+                        warnings.append(f"Environment field '{field}' contains placeholder or NA value")
         
         # Check secrets for unresolved placeholders
-        if "secrets" in manifest:
-            secrets = manifest["secrets"]
+        if "packaging" in manifest and "secrets" in manifest["packaging"]:
+            secrets = manifest["packaging"]["secrets"]
             if "required" in secrets and len(secrets["required"]) > 0:
                 for secret in secrets["required"]:
-                    if "value" in secret and "###" in str(secret.get("value", "")):
-                        warnings.append(f"Secret '{secret.get('name')}' contains unresolved placeholder")
+                    if "value" in secret:
+                        value = str(secret.get("value", ""))
+                        if "###" in value or "****" in value:
+                            warnings.append(f"Secret '{secret.get('name')}' contains unresolved placeholder")
+        
+        # Validate deployment section if present
+        if "deployment" in manifest:
+            deployment = manifest["deployment"]
+            
+            if "service_endpoint" in deployment:
+                service_ep = deployment["service_endpoint"]
+                if "port" not in service_ep:
+                    warnings.append("Missing port in deployment.service_endpoint")
+            
+            if "invocation_endpoint" in deployment:
+                invocation_ep = deployment["invocation_endpoint"]
+                if "route" not in invocation_ep:
+                    warnings.append("Missing route in deployment.invocation_endpoint")
+            
+            if "health" in deployment:
+                health = deployment["health"]
+                if "readiness" not in health and "liveness" not in health:
+                    warnings.append("Missing health check configuration - recommended for production")
         
         return len(errors) == 0, errors, warnings

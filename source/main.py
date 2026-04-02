@@ -17,6 +17,7 @@ from config.config import (
     KAFKA_SASL_MECHANISM,
     KAFKA_SASL_USERNAME,
     KAFKA_SASL_PASSWORD,
+    BASE_PATH
 )
 
 # Kafka Background Polling
@@ -79,8 +80,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"Kafka shutdown cleanup failed (ignored): {e}")
 
-# FastAPI App
-app = FastAPI(root_path="/marketplaceapi", lifespan=lifespan)
+app = FastAPI(root_path=f"/{BASE_PATH}/marketplace-api", lifespan=lifespan)
 
 # CORS
 app.add_middleware(
@@ -97,7 +97,7 @@ app.include_router(router)
 # Middleware: Token Validation for GraphQL
 @app.middleware("http")
 async def require_auth_for_graphql(request: Request, call_next):
-    if request.url.path.startswith("/marketplaceapi/graphql"):
+    if request.url.path.startswith(f"/{BASE_PATH}/marketplace-api/graphql"):
         auth_header = request.headers.get("authorization")
         if not auth_header or not auth_header.startswith("Bearer "):
             return JSONResponse(

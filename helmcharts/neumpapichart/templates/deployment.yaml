@@ -82,6 +82,47 @@ spec:
                 secretKeyRef:
                   name: neumpapi-secrets
                   key: AD_FERNET_KEY
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: neumpapi-secrets
+                  key: AWS_ACCESS_KEY_ID 
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: neumpapi-secrets
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AZURE_SUBSCRIPTION_ID
+              valueFrom:
+                secretKeyRef:
+                  name: neumpapi-secrets
+                  key: AZURE_SUBSCRIPTION_ID
+            - name: AZURE_TENANT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: neumpapi-secrets
+                  key: AZURE_TENANT_ID
+            - name: AZURE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: neumpapi-secrets
+                  key: AZURE_CLIENT_ID
+            - name: AZURE_CLIENT_SECRET 
+              valueFrom:
+                secretKeyRef:
+                  name: neumpapi-secrets
+                  key: AZURE_CLIENT_SECRET
+            - name: GCP_CREDENTIALS_JSON
+              valueFrom:
+                secretKeyRef:
+                  name: neumpapi-secrets
+                  key: GCP_CREDENTIALS_JSON
+            - name: FOUNDRY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: neumpapi-secrets
+                  key: FOUNDRY_API_KEY
+
           envFrom:
             {{- if .Values.configmapEnvFrom.enabled }}
               {{- range $value := .Values.configmapEnvFromField }}
@@ -96,6 +137,8 @@ spec:
           {{- /* 
              Custom volume mounts can be mentioned here from values.yaml 
           */}}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
           {{- if .Values.customVolumeMounts.enabled }}
               {{- toYaml .Values.customVolumeMounts.volumeMountFields | nindent 10 }}
           {{- end }}

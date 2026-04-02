@@ -12,19 +12,20 @@ async def load_llm_config():
     return llm_details
 
 EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
+API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION")
 
 # Azure OpenAI Embedding
-async def generate_text_embedding(data: dict) -> list[float]:
-    if not isinstance(data, dict) or not data:
-        raise ValueError("Embedding input must be a non-empty dict")
-    
+async def generate_text_embedding(data: str) -> list[float]:
+    if not isinstance(data, str) or not data.strip():
+        raise ValueError("Embedding input must be a non-empty string")
+
     text = json.dumps(data, ensure_ascii=False)
     llm_details = await load_llm_config()
     
     # Azure OpenAI
     client = AzureOpenAI(
         api_key=llm_details[0]["token"],
-        api_version="2024-12-01-preview",
+        api_version=API_VERSION,
         azure_endpoint=llm_details[0]["endpoint"]
     )
 
@@ -46,7 +47,7 @@ async def generate_query_embedding(text: str) -> list[float]:
     # Azure OpenAI
     client = AzureOpenAI(
         api_key=llm_details[0]["token"],
-        api_version="2024-12-01-preview",
+        api_version=API_VERSION,
         azure_endpoint=llm_details[0]["endpoint"]
     )
 
@@ -65,7 +66,7 @@ async def create_agent_embeddings(agent_input: dict):
             "status_message": "Milvus connection failed",
         }
 
-    embedding = await generate_text_embedding(agent_input["manifest"])
+    embedding = await generate_text_embedding(json.dumps(agent_input["manifest"], ensure_ascii=False))
     collection = create_agent_collection()
 
     collection.insert([

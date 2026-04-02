@@ -5,169 +5,14 @@ from schemas.graphql.saveContributionSchema import SaveContributionOutputSchema
 from services.contributeService import create_agent, upload_to_object_store
 from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import create_repo
+from services.auth.contribution_authorization import require_save_contribution_roles
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
 
 import os
 from dotenv import load_dotenv
 
 if(os.path.exists(".env")):
     load_dotenv()
-
-static_manifest = [
-  {
-    "stepName": "Outage Detection & Response Agent",
-    "description": "Automatically detect, classify, and prioritize outages using smart meter data and weather feeds.",
-    "department": "Grid Operations",
-    "category": "function",
-    "categoryValue": "Grid Operations",
-    "about": "Outage Detection & Response Agent is an enterprise-grade AI agent designed for Grid Operations control rooms and distribution operations teams. It leverages advanced analytics and machine learning models trained on historical outage events to detect, classify, and prioritize outage signals in real time. By correlating SCADA alarms, OMS events, and weather feeds, the agent identifies likely outage clusters and recommends restoration priorities based on safety risk, customer impact, and critical infrastructure proximity.\n\nThe agent supports both synchronous operator alerts and asynchronous workflow automation, triggering downstream processes such as crew dispatch notifications and escalation workflows. It applies configurable thresholds aligned with operational policies and regulatory expectations. All detections, classifications, and recommended actions are fully trace-logged to ensure audit readiness and compliance with reliability standards. Designed for high-availability environments, the agent improves situational awareness while reducing manual triage during high-volume events.",
-    "capabilities": [
-      "IT Verified",
-      "NERC Compliant",
-      "Audit Enabled"
-    ],
-    "useCases": [
-      {
-        "title": "Real-Time Outage Signal Detection",
-        "description": "Identifies outage patterns from SCADA and OMS signals with confidence scoring and prioritization."
-      },
-      {
-        "title": "Event Classification & Prioritization",
-        "description": "Ranks events based on safety impact, customer count, feeder criticality, and weather severity."
-      },
-      {
-        "title": "Automated Escalation Triggers",
-        "description": "Initiates configurable alerts and downstream workflows for high-risk or large-scale outages."
-      },
-      {
-        "title": "Storm Correlation Analysis",
-        "description": "Correlates weather severity data with outage clusters to anticipate restoration complexity."
-      },
-      {
-        "title": "Operator Situation Summaries",
-        "description": "Generates concise shift-ready summaries of active outages, risks, and recommended actions."
-      },
-      {
-        "title": "Post-Event Review Support",
-        "description": "Creates structured timelines and contributing-factor analysis for reliability improvement reviews."
-      }
-    ],
-    "performanceStats": [
-      {
-        "label": "Accuracy",
-        "value": "98.6%"
-      },
-      {
-        "label": "Speed",
-        "value": "1.7s"
-      },
-      {
-        "label": "Reliability",
-        "value": "98.4%"
-      }
-    ],
-    "integrations": [
-      "SCADA",
-      "OMS",
-      "Weather API"
-    ],
-    "provider": "Google",
-    "model": "Gemini",
-    "tag": [
-      "scada",
-      "oms",
-      "weather"
-    ],
-    "status": "installed",
-    "cost": "$38 per month",
-    "Inputs": [
-      {
-        "title": "Department",
-        "description": "Target department or business unit",
-        "options": [
-          "Grid Operations",
-          "Enterprise-wide"
-        ]
-      },
-      {
-        "title": "Data Source",
-        "description": "Primary data integration",
-        "options": [
-          "SCADA",
-          "OMS",
-          "Weather API"
-        ]
-      }
-    ],
-    "Outputs": [
-      {
-        "title": "Analytics Report",
-        "description": "Generated insights and recommendations",
-        "options": [
-          "Grid Operations performance improved by 21%"
-        ]
-      },
-      {
-        "title": "Action Items",
-        "description": "Automated next steps",
-        "options": [
-          "23,500 actions processed this quarter"
-        ]
-      }
-    ],
-    "rating": "4.9/5.0",
-    "totalRuns": 21400,
-    "currentVersion": "v1.1.0",
-    "lastUpdated": "11-Mar-26",
-    "owner": "AI Platform Team",
-    "pricingModel": "Usage-Based",
-    "basePrice": "$0",
-    "perRun": "$0.12",
-    "estimatedMonthlyCost": "$1,248",
-    "enterpriseTier": [
-      "Unlimited users",
-      "Audit logging",
-      "24/7 support",
-      "SLA 99.9%"
-    ],
-    "costBreakdown": {
-      "compute": "44%",
-      "apiCalls": "27%",
-      "storage": "14%",
-      "support": "15%"
-    },
-    "roi_&_value": {
-      "monthlySavings": "$24,800",
-      "hoursSavedPerMonth": "1,460",
-      "errorReduction": "78%",
-      "paybackPeriod": "1 month",
-      "adoptionRate": "61%",
-      "satisfaction": "4.9/5.0",
-      "roiImpactSummary": "Based on 21,400 runs to date, Outage Communication Bot has reduced manual effort by 1,460 hours per month. The 78% error reduction rate has improved proactive communication effectiveness across the Customer Service department. With a payback period of 1 month, this agent delivers strong ROI for PPL Electric Utilities."
-    },
-    "compliance": {
-      "a2a_protocol_compliance": {
-        "status": "passed",
-        "version": "v2.1",
-        "last_audit": "2026-02-25"
-      },
-      "mcp_compliance": {
-        "status": "passed",
-        "version": "CIP-013-2",
-        "last_audit": "2026-02-20"
-      },
-      "responsible_ai": {
-        "status": "passed",
-        "version": "2024 Rev",
-        "last_audit": "2026-02-18"
-      },
-      "code_validation": {
-        "status": "passed",
-        "version": "2024 Rev",
-        "last_audit": "2026-02-18"
-      }
-    }
-  }
-]
 
 class SaveContributionMutation(Mutation):
     class Arguments:
@@ -187,12 +32,15 @@ class SaveContributionMutation(Mutation):
         est_time_per_month = Float()
         est_net_val_per_month = Float()
         created_by = NonNull(String)
-        catalog_id = Int()
-        catalog_data_id = Int()
+        catalog_id = List(Int)
+        catalog_data_id = List(Int)
+        usage = JSONString()
+        integration = List(String)
         manifest = NonNull(JSONString)
 
     Output = SaveContributionOutputSchema
 
+    @require_save_contribution_roles(ADMIN, CONTRIBUTOR, REVIEWER)
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()
@@ -270,11 +118,10 @@ class SaveContributionMutation(Mutation):
                 )
             
             manifest = kwargs.get("manifest", {})
-            manifest["source"] = {
-                "repo_url": repo_details["data"]["repo"]["url"],
-                "branch": repo_details["data"]["repo"]["feature_branch"]
-            }
-            manifest["static_manifest"] = static_manifest
+            source = manifest.get("source") or {}
+            source["repoUrl"] = repo_details["data"]["repo"]["url"]
+            source["branch"] = repo_details["data"]["repo"]["feature_branch"]
+            manifest["source"] = source
 
             tool_response =  await upload_to_object_store(
                 content=manifest, 
@@ -338,8 +185,10 @@ mutation saveContribution {
         estTimePerMonth: <time_in_hour>
         estNetValPerMonth: <cost>
         createdBy: "<user>"
-        catalogId: <catalog_id>
-        catalogDataId: <catalog_data_id>
+        catalogId: [<catalog_id1>, <catalog_id2>]
+        catalogDataId: [<catalog_data_id1>, <catalog_data_id2>]
+        usage: "<usage json>"
+        integration: ["<integration1>", "<integration2>"]
         manifest: "<manifest json>"
     ) {
         statusCode

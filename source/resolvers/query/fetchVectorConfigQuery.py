@@ -3,9 +3,10 @@ from schemas.graphql.fetchVectorConfigSchema import (
     VectorConfigModel,
     fetchVectorConfigOutputSchema
 )
+from services.languageTranslationService import get_agents
 
 
-async def fetch_vectorConfig(root, info):
+async def fetch_vectorConfig(root, info, **kwargs):
     try:
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
@@ -26,21 +27,24 @@ async def fetch_vectorConfig(root, info):
             records = await connection.fetch(query)
 
             vectorDetails = [
-                VectorConfigModel(
-                    vector_config_id=r['vector_config_id'],
-                    vector_type=r['vector_type'],
-                    url=r['url'],
-                    port=r['port'],
-                    username=r['username'],
-                    is_active=r['is_active']
-                )
+                {
+                    "vector_config_id": r["vector_config_id"],
+                    "vector_type": r["vector_type"],
+                    "url": r["url"],
+                    "port": r["port"],
+                    "username": r["username"],
+                    "is_active": r["is_active"],
+                }
                 for r in records
             ]
+
+            translating_fields = ["vector_type"]
+            translated_data = await get_agents(vectorDetails, kwargs.get("lang", "en-English"), translating_fields)
 
         return fetchVectorConfigOutputSchema(
             status_code=200,
             status_message="Success",
-            data=vectorDetails
+            data=translated_data
         )
 
     except Exception as e:

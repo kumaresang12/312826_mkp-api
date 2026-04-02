@@ -5,6 +5,7 @@ class LeftNavCatalogDataType(graphene.ObjectType):
     catalog_data_id = graphene.Int()
     catalog_data_name = graphene.String()
     is_active = graphene.Boolean()
+    icon = graphene.String()
 
 
 class LeftNavCatalogType(graphene.ObjectType):
