@@ -80,7 +80,7 @@ async def fetch_contributions(root, info, **kwargs):
             {
                 "name": item["name"],
                 "department_name": item["department_name"],
-                "contribution_status": item["contribution_status"]
+                "created_by":item["created_by"]
             }
             for item in contributions_dict
         ]
@@ -88,7 +88,7 @@ async def fetch_contributions(root, info, **kwargs):
         translated_top = await get_agents(
             top_payload,
             lang,
-            ["name", "department_name", "contribution_status"]
+            ["name", "department_name","created_by"]
         )
 
         for i, t in enumerate(translated_top):
