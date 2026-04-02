@@ -108,7 +108,7 @@ async def require_auth_for_graphql(request: Request, call_next):
         try:
             # Backend Keycloak token introspection
             keycloak_url = (
-                f"{os.getenv('KEYCLOAK_URL')}/realms/{os.getenv('KEYCLOAK_REALM')}"
+                f"{os.getenv('KEYCLOAK_BASE_URL')}/realms/{os.getenv('KEYCLOAK_REALM')}"
                 "/protocol/openid-connect/token/introspect"
             )
             data = {
