@@ -84,7 +84,11 @@ def build_docker_registry_secret_body(agent_name, registry_url, username, passwo
 
     docker_config = {
         "auths": {
-            parsed.netloc: {"username": username, "password": password, "auth": auth}
+            parsed.netloc: {
+                "username": username,
+                "password": password,
+                "auth": auth
+            }
         }
     }
 
@@ -120,24 +124,49 @@ def inject_deployment_runtime_values(manifest, agent_name):
     pod_spec.setdefault("imagePullSecrets", []).append({"name": f"{agent_name}-gcr"})
 
     for c in pod_spec.get("containers", []):
-        c.setdefault("envFrom", []).append({"secretRef": {"name": f"{agent_name}-secret"}})
+        c.setdefault("envFrom", []).append(
+            {"secretRef": {"name": f"{agent_name}-secret"}}
+        )
 
     return manifest
 
 
-async def deploy_to_kubernetes(info, input_data: dict):
+def build_service_endpoint_url(agent_name: str, namespace: str, port: int, route: str = "") -> str:
+    clean_route = (route or "").strip("/")
+    base_url = f"http://{agent_name}.{namespace}.svc.cluster.local:{port}"
+    return f"{base_url}/{clean_route}" if clean_route else base_url
 
+
+def extract_service_port(service_manifest: dict):
+    if service_manifest.get("kind") != "Service":
+        return None
+
+    ports = service_manifest.get("spec", {}).get("ports", [])
+    if not ports:
+        return None
+
+    port = ports[0].get("port")
+    return int(port) if port is not None else None
+
+
+async def deploy_to_kubernetes(info, input_data: dict):
     namespace = input_data.get("namespace")
     repo_url = input_data.get("repo_url")
     branch = input_data.get("branch")
-    agent_name = input_data.get("agent_name") 
-    auth_type = input_data.get("auth_type") 
+    agent_name = input_data.get("agent_name")
+    auth_type = input_data.get("auth_type")
+    route = input_data.get("route")
 
     try:
         scm = await fetch_scmConfig(None, info)
 
         if scm.status_code != 200:
-            return {"status_code": 500, "status_message": "SCM fetch failed"}
+            return {
+                "status_code": 500,
+                "status_message": "SCM fetch failed",
+                "endpoint": None,
+                "data": None
+            }
 
         token = scm.data[0].token_name.strip()
 
@@ -150,7 +179,6 @@ async def deploy_to_kubernetes(info, input_data: dict):
             path_parts = path_parts[1:]
 
         project_path = "/".join(path_parts)
-
         encoded_project = urllib.parse.quote(project_path, safe="")
 
         base_url = f"{parsed.scheme}://{parsed.netloc}/gitlab"
@@ -181,7 +209,11 @@ async def deploy_to_kubernetes(info, input_data: dict):
         try:
             core.read_namespace(namespace)
         except ApiException:
-            core.create_namespace(client.V1Namespace(metadata=client.V1ObjectMeta(name=namespace)))
+            core.create_namespace(
+                client.V1Namespace(
+                    metadata=client.V1ObjectMeta(name=namespace)
+                )
+            )
 
         pool = await get_db_pool()
 
@@ -199,16 +231,19 @@ async def deploy_to_kubernetes(info, input_data: dict):
             )
 
         create_or_update_secret(
-            core, namespace,
+            core,
+            namespace,
             build_llm_secret_body(agent_name, llm_cfg, auth_value)
         )
 
         create_or_update_secret(
-            core, namespace,
+            core,
+            namespace,
             build_docker_registry_secret_body(agent_name, repo_url, "oauth2", token)
         )
 
         applied_deployments = []
+        service_port = None
 
         for member in tar.getmembers():
             if not member.name.endswith((".yaml", ".yml")):
@@ -229,19 +264,40 @@ async def deploy_to_kubernetes(info, input_data: dict):
 
                 m = inject_deployment_runtime_values(m, agent_name)
 
-                res = dyn.resources.get(api_version=m["apiVersion"], kind=m["kind"])
+                if m.get("kind") == "Service" and service_port is None:
+                    service_port = extract_service_port(m)
+
+                res = dyn.resources.get(
+                    api_version=m["apiVersion"],
+                    kind=m["kind"]
+                )
 
                 try:
-                    res.patch(name=m["metadata"]["name"], namespace=namespace, body=m)
+                    res.patch(
+                        name=m["metadata"]["name"],
+                        namespace=namespace,
+                        body=m
+                    )
                 except ApiException:
                     res.create(body=m, namespace=namespace)
 
                 if m["kind"] == "Deployment":
                     applied_deployments.append(m["metadata"]["name"])
 
+        if not service_port:
+            raise RuntimeError("Service port not found in service YAML")
+
+        service_endpoint = build_service_endpoint_url(
+            agent_name=agent_name,
+            namespace=namespace,
+            port=service_port,
+            route=route,
+        )
+
         return {
             "status_code": 200,
             "status_message": "Deployment successful",
+            "endpoint": service_endpoint,
             "data": ",".join(applied_deployments)
         }
 
@@ -249,6 +305,7 @@ async def deploy_to_kubernetes(info, input_data: dict):
         return {
             "status_code": 500,
             "status_message": str(e),
+            "endpoint": None,
             "data": traceback.format_exc()
         }
 
@@ -256,4 +313,3 @@ async def deploy_to_kubernetes(info, input_data: dict):
         if namespace:
             print(f"[Cleanup] Waiting before deleting namespace: {namespace}")
             asyncio.create_task(delete_namespace_async(namespace))
-          

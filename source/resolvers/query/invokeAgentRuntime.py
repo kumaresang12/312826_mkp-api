@@ -14,13 +14,13 @@ from config.config import FOUNDRY_API_KEY
 # COMMON HELPERS
 # =========================================
 
-def invoke_foundry_agent(agent_runtime_arn: str, agent_name: str, user_input: str, session_id: str = None, api_key: str = None) -> dict:
+def invoke_foundry_agent(agent_runtime_arn: str, agent_display_name: str, user_input: str, session_id: str = None, api_key: str = None) -> dict:
     """
     Invoke Microsoft Foundry hosted agent using Responses API.
 
     Args:
         agent_runtime_arn: The runtime ARN of the Foundry agent
-        agent_name: Name of the Foundry agent
+        agent_display_name: Display name of the Foundry agent
         user_input: The user's input message
         session_id: Optional session ID for conversation continuity
         api_key: Foundry API key (optional, uses module-level FOUNDRY_API_KEY if not provided)
@@ -34,6 +34,11 @@ def invoke_foundry_agent(agent_runtime_arn: str, agent_name: str, user_input: st
     if not api_key:
         api_key = FOUNDRY_API_KEY
 
+    foundry_agent_name = "".join(agent_display_name.lower().split()) if agent_display_name else agent_display_name
+
+
+    print(f"Invoking Foundry agent '{foundry_agent_name}' at {foundry_agent_url} with session_id: {session_id}","#####################################body input#########################")
+
     headers = {
         "api-key": api_key,
         "Content-Type": "application/json"
@@ -43,7 +48,7 @@ def invoke_foundry_agent(agent_runtime_arn: str, agent_name: str, user_input: st
     body = {
         "agent_reference": {
             "type": "agent_reference",
-            "name": agent_name
+            "name": foundry_agent_name
         },
         "store": False,
         "input": [
@@ -263,29 +268,29 @@ def parse_json_response(response: str) -> list:
 
     return json.loads(cleaned)
 
-def fallback_questions(turn_count: int) -> list[str]:
-    """Stage-appropriate fallback questions when generation fails."""
-    if turn_count <= 1:
-        return [
-            "What can you help me with?",
-            "What are your key capabilities?",
-            "Can you walk me through how you work?",
-            "What should I know before we start?",
-        ]
-    elif turn_count <= 4:
-        return [
-            "Can you go deeper on that last point?",
-            "Can you give me a concrete example?",
-            "What are the common pitfalls here?",
-            "How does this compare to alternatives?",
-        ]
-    else:
-        return [
-            "Can you build me a template for this?",
-            "What would you recommend as next steps?",
-            "Are there edge cases I should watch for?",
-            "Can you summarize what we've covered so far?",
-        ]
+# def fallback_questions(turn_count: int) -> list[str]:
+#     """Stage-appropriate fallback questions when generation fails."""
+#     if turn_count <= 1:
+#         return [
+#             "What can you help me with?",
+#             "What are your key capabilities?",
+#             "Can you walk me through how you work?",
+#             "What should I know before we start?",
+#         ]
+#     elif turn_count <= 4:
+#         return [
+#             "Can you go deeper on that last point?",
+#             "Can you give me a concrete example?",
+#             "What are the common pitfalls here?",
+#             "How does this compare to alternatives?",
+#         ]
+#     else:
+#         return [
+#             "Can you build me a template for this?",
+#             "What would you recommend as next steps?",
+#             "Are there edge cases I should watch for?",
+#             "Can you summarize what we've covered so far?",
+#         ]
 
 async def generate_next_prompt(conversation_history, agent_details, turn_count):
     try:
@@ -365,13 +370,13 @@ async def generate_next_prompt(conversation_history, agent_details, turn_count):
             return parsed
 
         print(f"Unexpected response shape, falling back. Got: {parsed}")
-        return fallback_questions(turn_count)
+        return []
 
     except Exception as e:
         print(f"Error generating next prompts: {str(e)}")
 
         # fallback prompts
-        return fallback_questions(turn_count)
+        return []
 
 async def fetch_agent_authentication_details(agent_id,db_pool):
     # This function can be used to fetch the authentication details for a given agent from the database
@@ -494,7 +499,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             # Invoke Foundry agent (API key loaded from module-level FOUNDRY_API_KEY)
             foundry_response = invoke_foundry_agent(
                 agent_runtime_arn=agent_runtime_arn,
-                agent_name=agent_name,
+                agent_display_name=agent_name,
                 user_input=user_prompt,
                 session_id=runtime_session_id,
                 api_key=None  # Uses module-level FOUNDRY_API_KEY
@@ -665,7 +670,6 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         if agent_type != 'source_code':
             chat_history = await fetch_chat_history(runtime_session_id)
             turn_count = len(chat_history)
-            generate_next_prompt_response = fallback_questions(turn_count)
             try:
                 generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=turn_count)
             except Exception as prompt_err:

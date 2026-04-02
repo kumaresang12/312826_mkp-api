@@ -1,5 +1,6 @@
 from schemas.graphql.fetchDataHubContentSchema import StoredFileOutputSchema
 from services.contributeService import fetch_from_object_store
+from services.languageTranslationService import get_agents
 import os
 from dotenv import load_dotenv
 if os.path.exists(".env"):
@@ -19,11 +20,17 @@ async def fetch_stored_file(root, info, **kwargs):
 
         response = await fetch_from_object_store(file_path,file_name)
         content = response.get("content")
+        
+        data_to_translate = [{"content": content}] if content else []
+        
+        lang = kwargs.get("lang", "en-English")
+        translating_fields = ["content"]
+        translated_data = await get_agents(data_to_translate, lang, translating_fields)
 
         return StoredFileOutputSchema(
             statusCode=response.get("status_code", 200),
             statusMessage=response.get("message", "Success"),
-            data=content
+            data=translated_data
         )
 
     except Exception as e:
