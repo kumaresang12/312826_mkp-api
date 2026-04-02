@@ -1,6 +1,7 @@
 import json
 from fastmcp import Client, FastMCP
 from fastmcp.client.auth import BearerAuth
+from fastmcp.client.transports import StreamableHttpTransport
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from langchain_core.messages import ToolMessage
 from langchain_openai import AzureChatOpenAI
@@ -206,9 +207,15 @@ async def save_chat_history(session_id, conversation):
         raise Exception(f"failed to save chat history: {str(e)}")
 
 async def agent_as_mcp_client(auth_details, agent_url, session_id, user_prompt):
-    async with Client(agent_url, auth=BearerAuth(auth_details['token'])) as client:
-        tools = await client.list_tools()
+    transport = StreamableHttpTransport(
+        url=agent_url,
+        auth=BearerAuth(auth_details['token']),
+        sse_read_timeout=120,  # 2 minutes; prevents GET stream from disconnecting during operations
+        timeout=60,            # 60s timeout for individual HTTP requests (tool calls, etc.)
+    )
 
+    async with Client(transport=transport) as client:
+        tools = await client.list_tools()
         mcp_client_obj = MCPClient(agent_url, auth_details)
         mcp_client_obj.available_tools = mcp_client_obj.format_tools_for_openai(tools)
         mcp_client_obj.tool_descriptions = mcp_client_obj.format_tools_for_prompt(tools)
