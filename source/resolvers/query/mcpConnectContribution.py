@@ -3,13 +3,14 @@ import requests
 
 from fastmcp import Client
 from fastmcp.client.transports import SSETransport, StreamableHttpTransport, WSTransport
-from services.languageTranslationService import get_agents
 
 from schemas.graphql.mcpConnectContributionSchema import (
     McpConnectContributionData,
     McpConnectContributionOutput,
     McpConnectToolItem,
 )
+
+from services.languageTranslationService import get_agents
 
 
 async def mcp_connect_contribution(root, info, **kwargs):
@@ -105,33 +106,49 @@ async def mcp_connect_contribution(root, info, **kwargs):
         async with Client(client_transport) as client:
             tools = await client.list_tools()
 
-        tool_details = [
-            McpConnectToolItem(
-                name=getattr(tool, "name", ""),
-                description=getattr(tool, "description", None),
-                input_schema=getattr(tool, "inputSchema", None) or getattr(tool, "input_schema", None),
-                output_schema=getattr(tool, "outputSchema", None) or getattr(tool, "output_schema", None),
-            )
+        # =========================
+        # ✅ TRANSLATION START
+        # =========================
+
+        # Step 1: Convert to dict
+        tools_dict = [
+            {
+                "name": getattr(tool, "name", ""),
+                "description": getattr(tool, "description", None),
+                "input_schema": getattr(tool, "inputSchema", None) or getattr(tool, "input_schema", None),
+                "output_schema": getattr(tool, "outputSchema", None) or getattr(tool, "output_schema", None),
+            }
             for tool in tools
         ]
 
-        tool_details_dict = [t.dict() for t in tool_details]
+        lang = kwargs.get("lang", "en-English")
 
-        print("tool_details_dict",tool_details_dict)
-        translating_fields = ["name", "description"]
-
-        
+        # Step 2: Translate only text fields
         translated_tools = await get_agents(
-            tool_details_dict,
-            kwargs.get("lang", "en-English"),
-            translating_fields
+            tools_dict,
+            lang,
+            ["name", "description"]
         )
-        print("translated_tools", translated_tools)
+
+        # Step 3: Convert to Graphene
+        tool_details = [
+            McpConnectToolItem(
+                name=item.get("name"),
+                description=item.get("description"),
+                input_schema=item.get("input_schema"),
+                output_schema=item.get("output_schema"),
+            )
+            for item in translated_tools
+        ]
+
+        # =========================
+        # ✅ TRANSLATION END
+        # =========================
 
         return McpConnectContributionOutput(
             status="success",
             status_message="MCP server tools fetched successfully",
-            data=McpConnectContributionData(tool_details=translated_tools),
+            data=McpConnectContributionData(tool_details=tool_details),
         )
 
     except Exception as e:
@@ -140,33 +157,3 @@ async def mcp_connect_contribution(root, info, **kwargs):
             status_message=f"Unable to fetch MCP tools: {str(e)}",
             data=McpConnectContributionData(tool_details=[]),
         )
-
-
-'''
-query McpConnectContribution {
-    mcpConnectContribution(
-        mcpName: "GitHub MCP Server"
-        url: "<mcp_server_url>"
-        transport: "http"
-        authenticationType: "oauth2"
-        authDetails: {
-            token_endpoint: "<oauth_token_url>"
-            client_id_env: "devops"
-            client_secret_env: "<client_secret>"
-            scopes: []
-        }
-    ) {
-        status
-        statusMessage
-        data {
-            toolDetails {
-                name
-                description
-                inputSchema
-                outputSchema
-            }
-        }
-    }
-}
-'''
- 
