@@ -513,12 +513,13 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             agent_auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
             auth_details = dict(agent_auth_details)
             agent_response = await agent_as_mcp_client(auth_details, agent_endpoint, session_id, user_prompt)
+            print("Agent as MCP response:", agent_response)
             chat_history = await fetch_chat_history(runtime_session_id)
             turn_count = len(chat_history)
             return InvokeAgentRuntimeOutputSchema(
                 status_code=200,
                 status_message="Invocation successful",
-                data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=turn_count))
+                data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=turn_count))
             )
             
 
