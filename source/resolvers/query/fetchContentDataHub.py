@@ -21,11 +21,58 @@ async def fetch_stored_file(root, info, **kwargs):
         response = await fetch_from_object_store(file_path,file_name)
         content = response.get("content")
         
-        data_to_translate = [{"content": content}] if content else []
-        
         lang = kwargs.get("lang", "en-English")
-        translating_fields = ["content"]
-        translated_data = await get_agents(data_to_translate, lang, translating_fields)
+        
+        if content:
+
+            top_level_data = [{"name": content.get("name") or "","summary": content.get("summary") or ""}]
+
+            translated_top = await get_agents(top_level_data,lang,["name", "summary"])
+
+            translated_top = translated_top[0] if translated_top else {}
+
+            content["name"] = translated_top.get("name", content.get("name"))
+            content["summary"] = translated_top.get("summary", content.get("summary"))
+
+            checks = content.get("checks", [])
+
+            if checks:
+                # Translate all check names in batch
+                check_name_data = [{"name": c.get("name") or ""} for c in checks]
+
+                translated_check_names = await get_agents(check_name_data,lang,["name"])
+
+                # Apply translated check names
+                for i, check in enumerate(checks):
+                    if i < len(translated_check_names):
+                        check["name"] = translated_check_names[i].get(
+                            "name", check.get("name")
+                        )
+
+                all_issues = []
+                issue_map = []  # to map back results
+
+                for check_index, check in enumerate(checks):
+                    issues = check.get("details", {}).get("issues", [])
+                    for issue_index, issue in enumerate(issues):
+                        all_issues.append({"cause": issue.get("cause") or "","origin": issue.get("origin") or "","fix_recommendation": issue.get("fix_recommendation") or ""})
+                        issue_map.append((check_index, issue_index))
+
+                if all_issues:
+                    translated_issues = await get_agents(all_issues,lang,["cause", "origin", "fix_recommendation"])
+
+                    # Map translated data back
+                    for i, (check_idx, issue_idx) in enumerate(issue_map):
+                        issue = checks[check_idx]["details"]["issues"][issue_idx]
+                        translated_issue = translated_issues[i]
+
+                        issue["cause"] = translated_issue.get("cause", issue.get("cause"))
+                        issue["origin"] = translated_issue.get("origin", issue.get("origin"))
+                        issue["fix_recommendation"] = translated_issue.get("fix_recommendation",issue.get("fix_recommendation"))
+
+                content["checks"] = checks
+
+        translated_data = [{"content": content}] if content else []
 
         return StoredFileOutputSchema(
             statusCode=response.get("status_code", 200),
