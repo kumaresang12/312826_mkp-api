@@ -58,53 +58,103 @@ async def fetch_contributions(root, info, **kwargs):
                     "deployed": row["deployed"],
                     "runtime": row["runtime"],
                     "enabled_for_user": row["enabled_for_user"],
-                    "repo_url":row["repo_url"]
+                    "repo_url": row["repo_url"],
+                    "data": []
                 }
 
             if row["validator_id"] is not None:
-                grouped[cid].append(
-                    ValidationItemModel(
-                        id=row["id"],
-                        validator_id=row["validator_id"],
-                        validator_name=row["validator_name"],
-                        validator_status=row["validator_status"]
-                    )
-                )
+                meta[cid]["data"].append({
+                    "id": row["id"],
+                    "validator_id": row["validator_id"],
+                    "validator_name": row["validator_name"],
+                    "validator_status": row["validator_status"]
+                })
 
-        contributions = [
-            ContributionItemModel(
-                agent_id=meta[cid]["agent_id"],
-                name=meta[cid]["name"],
-                agent_type=meta[cid]["agent_type"],
-                version=meta[cid]["version"],
-                contribution_id=meta[cid]["contribution_id"],
-                contribution_status=meta[cid]["contribution_status"],
-                branch=meta[cid]["branch"],
-                merge_ref=meta[cid]["merge_ref"],
-                duration=meta[cid]["duration"],
-                created_by=meta[cid]["created_by"],
-                department_name= meta[cid]["department_name"],
-                deployed=meta[cid]["deployed"],
-                runtime=meta[cid]["runtime"],
-                enabled_for_user= meta[cid]["enabled_for_user"],
-                repo_url=meta[cid]["repo_url"],
-                data=grouped.get(cid, [])
-            )
-            for cid in meta
+        # ✅ Convert to list of dict
+        contributions_dict = list(meta.values())
+
+        lang = kwargs.get("lang", "en-English")
+
+        # ✅ 1. Translate top-level fields
+        top_payload = [
+            {
+                "name": item["name"],
+                "department_name": item["department_name"],
+                "contribution_status": item["contribution_status"]
+            }
+            for item in contributions_dict
         ]
 
-        contributions_dict = [c.dict() for c in contributions]
-        print("contributions_dict",contributions_dict)
-        
-        translating_fields = ["name", "department_name","contribution_status"]
+        translated_top = await get_agents(
+            top_payload,
+            lang,
+            ["name", "department_name", "contribution_status"]
+        )
 
-        translated_data = await get_agents(contributions_dict, kwargs.get("lang", "en-English"), translating_fields)
+        for i, t in enumerate(translated_top):
+            contributions_dict[i]["name"] = t.get("name", contributions_dict[i]["name"])
+            contributions_dict[i]["department_name"] = t.get("department_name", contributions_dict[i]["department_name"])
+            contributions_dict[i]["contribution_status"] = t.get("contribution_status", contributions_dict[i]["contribution_status"])
 
-        print("translated_data",translated_data)
+        # ✅ 2. Translate validator_name (nested)
+        validator_payload = []
+        index_map = []
+
+        for i, item in enumerate(contributions_dict):
+            for j, v in enumerate(item.get("data", [])):
+                validator_payload.append({
+                    "validator_name": v.get("validator_name")
+                })
+                index_map.append((i, j))
+
+        if validator_payload:
+            translated_validators = await get_agents(
+                validator_payload,
+                lang,
+                ["validator_name"]
+            )
+
+            for (i, j), t in zip(index_map, translated_validators):
+                contributions_dict[i]["data"][j]["validator_name"] = t.get(
+                    "validator_name",
+                    contributions_dict[i]["data"][j]["validator_name"]
+                )
+
+        # ✅ Now apply schema (Graphene)
+        contributions = [
+            ContributionItemModel(
+                agent_id=item["agent_id"],
+                name=item["name"],
+                agent_type=item["agent_type"],
+                version=item["version"],
+                contribution_id=item["contribution_id"],
+                contribution_status=item["contribution_status"],
+                branch=item["branch"],
+                merge_ref=item["merge_ref"],
+                duration=item["duration"],
+                created_by=item["created_by"],
+                department_name=item["department_name"],
+                deployed=item["deployed"],
+                runtime=item["runtime"],
+                enabled_for_user=item["enabled_for_user"],
+                repo_url=item["repo_url"],
+                data=[
+                    ValidationItemModel(
+                        id=v["id"],
+                        validator_id=v["validator_id"],
+                        validator_name=v["validator_name"],
+                        validator_status=v["validator_status"]
+                    )
+                    for v in item.get("data", [])
+                ]
+            )
+            for item in contributions_dict
+        ]
+
         return FetchContributionsOutputSchema(
             status_code=200,
             status_message="Success",
-            data=translated_data
+            data=contributions
         )
 
     except Exception as e:
@@ -114,41 +164,3 @@ async def fetch_contributions(root, info, **kwargs):
             status_message="Failed",
             data=[]
         )
-    
-    
-'''
-query FetchContributions {
-    fetchContributions(
-        agentName: "<agent_name_pattern>"
-        departments: ["<dept_1>", "<dept_2>"]
-        statuses: ["<status_1>", "<status_2>"]
-    ) {
-        statusCode
-        statusMessage
-        data {
-            agentId
-            name
-            agentType
-            version
-            contributionId
-            contributionStatus
-            branch
-            mergeRef
-            duration
-            createdBy
-            departmentName
-            deployed
-            runtime
-            enabledForUser
-            repo_url
-            data {
-                id
-                validatorAgentId
-                validatorAgentName
-                validatorAgentStatus
-            }
-        }
-    }
-}
-
-'''
