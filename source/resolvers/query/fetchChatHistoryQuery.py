@@ -49,18 +49,14 @@ async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
                 
                 update_initial_chat_data_response = await update_initial_chat_history(session_id,username,asset_id,intro_response)  # update chat history with intro message
                 # language translation changes
-                print("update_initial_chat_data_response : ",update_initial_chat_data_response)
                 translating_fields = ["content"]
-                print('lang : ',lang)
                 translated_data = await get_agents(update_initial_chat_data_response, lang, translating_fields)
-                print("after update_initial_chat_data_response translate : ",translated_data)
                 translating_data = [
                     {"suggested_questions" : suggested_questions}
                 ]
                 translating_fields = ["suggested_questions"]
                 translated_suggested_questions = await get_agents(translating_data, lang, translating_fields)
                 suggested_questions = translated_suggested_questions[0]["suggested_questions"]
-                print("after suggested_questions translate : ",suggested_questions)
                 
                 conversation_messages = [
                     ConversationMessage(
@@ -90,11 +86,8 @@ async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
                 conversation = json.loads(conversation)
             
             # language translation changes
-            print("conversation : ",conversation)
             translating_fields = ["content"]
-            print('lang : ',lang)
             translated_data = await get_agents(conversation, lang, translating_fields)
-            print("after conversation translate : ",translated_data)
 
             conversation_messages = [
                 ConversationMessage(
@@ -113,7 +106,6 @@ async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
             translating_fields = ["suggested_questions"]
             translated_suggested_questions = await get_agents(translating_data, lang, translating_fields)
             generate_next_prompt_response = translated_suggested_questions[0]["suggested_questions"]
-            print("after suggested_questions translate : ",generate_next_prompt_response)
 
             chat_history_data = [ChatHistoryModel(
                 session_id=record["session_id"],
