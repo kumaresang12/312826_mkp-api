@@ -268,30 +268,6 @@ def parse_json_response(response: str) -> list:
 
     return json.loads(cleaned)
 
-# def fallback_questions(turn_count: int) -> list[str]:
-#     """Stage-appropriate fallback questions when generation fails."""
-#     if turn_count <= 1:
-#         return [
-#             "What can you help me with?",
-#             "What are your key capabilities?",
-#             "Can you walk me through how you work?",
-#             "What should I know before we start?",
-#         ]
-#     elif turn_count <= 4:
-#         return [
-#             "Can you go deeper on that last point?",
-#             "Can you give me a concrete example?",
-#             "What are the common pitfalls here?",
-#             "How does this compare to alternatives?",
-#         ]
-#     else:
-#         return [
-#             "Can you build me a template for this?",
-#             "What would you recommend as next steps?",
-#             "Are there edge cases I should watch for?",
-#             "Can you summarize what we've covered so far?",
-#         ]
-
 async def generate_next_prompt(conversation_history, agent_details, turn_count):
     try:
         #Fetch Azure OpenAI credentials from Vault
@@ -300,7 +276,7 @@ async def generate_next_prompt(conversation_history, agent_details, turn_count):
         llm = initialize_azure_llm(llm_config)
         # Build prompt with agent context
         agent_name = agent_details.get("agent_name", "AI Assistant")
-        agent_type = agent_details.get("agent_type", "general assistant")
+        capabilities = agent_details.get("capabilities", "general assistant")
         description = agent_details.get("description", "No description available.")
 
 
@@ -325,7 +301,7 @@ async def generate_next_prompt(conversation_history, agent_details, turn_count):
         # --- Format conversation history ---
         formatted_history = format_conversation(conversation_history)
 
-        prompt = f"""You are {agent_name}, a {agent_type}.
+        prompt = f"""You are {agent_name}, a {capabilities}.
                 {description}
 
                 Below is the recent conversation (most recent at the bottom):
@@ -436,7 +412,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             print("runtime registry agent table details : ",result)
 
         agent_name = agent_details.get("name")
-        agent_type = agent_details.get("capabilities")
+        capabilities = agent_details.get("capabilities")
         description = agent_details.get("description")
         agent_endpoint = agent_details.get("agent_endpoint")
         agent_as_mcp = agent_details.get("agentasmcp")
@@ -611,7 +587,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             llm = initialize_azure_llm(llm_config)
             # Build prompt with agent context
             prompt = f"""
-                You are {agent_name}, a {agent_type}.
+                You are {agent_name}, a {capabilities}.
 
                 Your role is to respond to the user’s query based on your expertise and defined scope.
 
@@ -671,7 +647,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             chat_history = await fetch_chat_history(runtime_session_id)
             turn_count = len(chat_history)
             try:
-                generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=turn_count)
+                generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "capabilities": capabilities, "description": description}, turn_count=turn_count)
             except Exception as prompt_err:
                 print(f"Warning: next-prompt generation failed, using fallback. Error: {prompt_err}")
             print(f"Next prompt generation response: {generate_next_prompt_response}")
