@@ -503,6 +503,21 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                     "session_id": session_id,
                     "reset_session": False
                 }
+                try:
+                    response = requests.post(
+                        agent_endpoint,
+                        headers=headers,
+                        json=payload
+                    )
+                    print("response details : ",response)
+                    response.raise_for_status()
+                except requests.RequestException as exc:
+                    return InvokeAgentRuntimeOutputSchema(
+                        status_code=500,
+                        status_message="Invocation failed",
+                        data=AgentRuntimeOutputDetails(agent_response="Failed to get the response from server", next_prompt=[])
+                    )
+
             else:
                 auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
                 print("Fetched authentication details from DB: ", auth_details)
@@ -518,7 +533,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                     "Accept": "application/json",
                     }
 
-                if auth_details['auth_type'] == 'api_key' or auth_details['auth_type'] == 'bearer':
+                elif auth_details['auth_type'] == 'api_key' or auth_details['auth_type'] == 'bearer':
                     auth_details = {
                         "auth_type": auth_details['auth_type'],
                         "token": auth_details['token']
@@ -527,7 +542,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                         "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['token']}",
                         "Accept": "application/json",
                     }
-                if auth_details['auth_type'] == 'basic':
+                elif auth_details['auth_type'] == 'basic':
                     auth_details = {
                         "auth_type": auth_details['auth_type'],
                         "username": auth_details['username'],
@@ -542,24 +557,24 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 
                 # Using form-data style payload to match curl -F behavior.
                 payload = {
-                    "message": "Hello",
+                    "message": user_prompt,
                     "session_id": session_id
                 }
 
-            try:
-                response = requests.post(
-                    agent_endpoint,
-                    headers=headers,
-                    data=payload
-                )
-                print("response details : ",response)
-                response.raise_for_status()
-            except requests.RequestException as exc:
-                return InvokeAgentRuntimeOutputSchema(
-                    status_code=500,
-                    status_message="Invocation failed",
-                    data=AgentRuntimeOutputDetails(agent_response="Failed to get the response from server", next_prompt=[])
-                )
+                try:
+                    response = requests.post(
+                        agent_endpoint,
+                        headers=headers,
+                        data=payload
+                    )
+                    print("response details : ",response)
+                    response.raise_for_status()
+                except requests.RequestException as exc:
+                    return InvokeAgentRuntimeOutputSchema(
+                        status_code=500,
+                        status_message="Invocation failed",
+                        data=AgentRuntimeOutputDetails(agent_response="Failed to get the response from server", next_prompt=[])
+                    )
 
             try:
                 print("Raw response text:", response.json())
