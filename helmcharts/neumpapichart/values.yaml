@@ -5,33 +5,6 @@
 #below are global variables declared in the same way for most of the tools
 
 global:
-  image:
-    repository: ""
-  dns:
-    enabled: false
-  tls:
-    secret: ""
-  ingress:
-    host: ""
-  storageClass: "ebs"
-  serveAshttps: ""
-  secret_data:
-    VAULT_TOKEN: ""
-    DATABASE_PASSWORD: ""
-    AD_FERNET_KEY: ""
-    AD_CLIENT_SECRET: ""
-    CLOUDFRONT_PRIV_KEY: ""
-    # AWS Credentials
-    AWS_ACCESS_KEY_ID: ""
-    AWS_SECRET_ACCESS_KEY: ""
-    # Azure Credentials
-    AZURE_SUBSCRIPTION_ID: ""
-    AZURE_TENANT_ID: ""
-    AZURE_CLIENT_ID: ""
-    AZURE_CLIENT_SECRET: ""
-    # GCP Credentials (The entire JSON content goes here)
-    GCP_CREDENTIALS_JSON: ""
-    FOUNDRY_API_KEY: ""
   config:
     enable: true
     SERVER_MODE: ""
@@ -71,6 +44,8 @@ global:
     LANG_AZURE_OPENAI_API_VERSION: ""
     LANG_AZURE_OPENAI_DEPLOYMENT: ""
     LANG_AZURE_OPENAI_ENDPOINT: ""
+    DATABASE_PASSWORD: ""
+    FERNET_KEY: ""
     REDIS_URL: ""
     REDIS_PASSWORD: ""
     IMAGE_GEN_URL: ""
@@ -78,17 +53,28 @@ global:
     IMAGE_REGISTRY_USERNAME: ""
     IMAGE_REGISTRY_PASSWORD: ""
     HELMCHART_GEN_URL: ""
+    CLOUDFRONT_PRIV_KEY: ""
+    FOUNDRY_API_KEY: ""
+    # AWS Credentials
+    AWS_ACCESS_KEY_ID: ""
+    AWS_SECRET_ACCESS_KEY: ""
+    # Azure Credentials
+    AZURE_SUBSCRIPTION_ID: ""
+    AZURE_TENANT_ID: ""
+    AZURE_CLIENT_ID: ""
+    AZURE_CLIENT_SECRET: ""
+    # GCP Credentials (The entire JSON content goes here)
+    GCP_CREDENTIALS_JSON: ""
 
 deployment:
   # Annotations to add to deployment
   annotations: {}
   replicaCount: 1
-#aiindevops.azurecr.io/aiindevops/development/marketplaceapi:v1.0.0
 image:
-  registry: aiindevops.azurecr.io/aiindevops/
-  repository: development/
-  name: neumpapi
-  tag: crud_2.5.5
+  registry: 
+  repository:
+  name:
+  tag:
   pullPolicy: IfNotPresent
  # Overrides the image tag whose default is the chart appVersion.
 
@@ -164,8 +150,6 @@ customVolumes:
           - key: CLOUDFRONT_PRIV_KEY
             path: private_key.pem
 
-#############Generic Container Values############
-
 Ports:
 - containerPort: 8030
   protocol: TCP
@@ -177,12 +161,12 @@ resources:
   # choice for the user. This also increases chances charts run on environments with little
   # resources, such as Minikube. If you do want to specify resources, uncomment the following
   # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-  limits:
-    cpu: 2
-    memory: 2Gi
   requests:
     cpu: 1
     memory: 1024Mi
+  limits:
+    cpu: 2
+    memory: 2Gi
 
 ###########Configmap File Values###############
 
@@ -197,14 +181,14 @@ configmap:
   configmapFromValues:
     enabled: true
   configmapContents:
-    APP_URL: "https://{{- .Values.global.ingress.host }}"
+    APP_URL: "{{- .Values.global.config.HOST }}"
     SERVER_MODE: "{{- .Values.global.config.SERVER_MODE }}"
     KEYCLOAK_REALM: "{{- .Values.global.config.KEYCLOAK_REALM }}"
     KEYCLOAK_CLIENT_ID: "{{- .Values.global.config.KEYCLOAK_CLIENT_ID }}"
     KEYCLOAK_CLIENT_SECRET: "{{- .Values.global.config.KEYCLOAK_CLIENT_SECRET }}"
     KEYCLOAK_BASE_URL: "{{- .Values.global.config.KEYCLOAK_BASE_URL }}"
-    KEYCLOAK_REDIRECT_URI: "{{- .Values.global.config.KEYCLOAK_REDIRECT_URI }}"
-    CALLBACK_URL: "{{- .Values.global.config.CALLBACK_URL }}"
+    KEYCLOAK_REDIRECT_URI: "{{- .Values.global.config.HOST }}/{{ .Values.global.config.BASE_PATH }}/marketplace-api/auth/login/callback"
+    CALLBACK_URL: "{{- .Values.global.config.HOST }}/{{ .Values.global.config.BASE_PATH }}/marketplace-ui/#/"
     AZURE_OPENAI_API_KEY: "{{- .Values.global.config.AZURE_OPENAI_API_KEY }}"
     AZURE_OPENAI_ENDPOINT: "{{- .Values.global.config.AZURE_OPENAI_ENDPOINT }}"
     AZURE_OPENAI_DEPLOYMENT: "{{- .Values.global.config.AZURE_OPENAI_DEPLOYMENT }}"
@@ -245,6 +229,7 @@ configmap:
     HELMCHART_GEN_URL: "{{- .Values.global.config.HELMCHART_GEN_URL }}"
 
 
+
 #############RBAC Values###################
 
 serviceAccount:
@@ -279,6 +264,7 @@ servicePorts:
 
 ingress:
   enabled: true
+  ingressClassName: nginx
   servicePort: 8030
   annotations:
     kubernetes.io/ingress.class: nginx
@@ -300,16 +286,8 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
     alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=120
     nginx.ingress.kubernetes.io/rewrite-target: /$2
-    nginx.ingress.kubernetes.io/configuration-snippet: |
-      more_set_headers "X-Xss-Protection: 1; mode=block";
-      more_set_headers "Strict-Transport-Security: max-age=31536000; includeSubDomains; preload" always;
-      more_set_headers "Content-Security-Policy: frame-src 'self'; frame-ancestors 'self'; object-src 'none'";
   path: "/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)"
   hosts:
-    - host: "{{- .Values.global.ingress.host }}"
+    - host: '{{ .Values.global.config.HOST | trimPrefix "https://" | trimPrefix "http://" }}'
       paths:
         - "{{- default `/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)` .Values.api_base_path }}" #/marketplaceapi(/|$)(.*)
-  tls:
-    - secretName: "{{- .Values.global.tls.secret }}"
-      hosts:
-        - "{{- .Values.global.ingress.host }}"
