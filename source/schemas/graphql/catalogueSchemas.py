@@ -40,6 +40,7 @@ class Agent(ObjectType):
 class FetchAgentsOutput(ObjectType):
     status_code = Int()
     status_message = String()
+    total_count = Int()
     data = List(GenericScalar)
 
 class MCP(ObjectType):
@@ -75,6 +76,7 @@ class MCP(ObjectType):
 class FetchMCPOutput(ObjectType):
     status_code = Int()
     status_message = String()
+    total_count = Int()
     data = List(GenericScalar)
 
 class Method(ObjectType):

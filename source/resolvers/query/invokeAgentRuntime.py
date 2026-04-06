@@ -8,6 +8,7 @@ from services.invoke_hosted_agents import invoke_hosted_agent
 from services.VertexAIService import invoke_vertex_ai_runtime
 from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSchema,AgentRuntimeOutputDetails
 from config.config import FOUNDRY_API_KEY
+from services.languageTranslationService import get_agents
 
 
 # =========================================
@@ -400,7 +401,7 @@ async def fetch_agent_authentication_details(agent_id,db_pool):
 
         return auth_details
 
-async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,username,user_prompt,session_id,extra_variables=None): 
+async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,username,user_prompt,session_id,lang,extra_variables=None): 
     try:
         if extra_variables is None:
             extra_variables = {}
@@ -679,6 +680,18 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         #update the chat history with the user prompt and agent response
         update_chat_history_response = await update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response)
         print(f"Chat history after AI response update: {update_chat_history_response}")
+
+        translating_data = [
+            {
+                "agent_response" : agent_response,
+                "generate_next_prompt_response": generate_next_prompt_response
+            }
+        ]
+        translating_fields = ["agent_response", "generate_next_prompt_response"]
+        translated_data = await get_agents(translating_data, lang, translating_fields)
+        agent_response = translated_data[0]["agent_response"]
+        generate_next_prompt_response = translated_data[0]["generate_next_prompt_response"]
+
     
         return InvokeAgentRuntimeOutputSchema(
             status_code=200,
