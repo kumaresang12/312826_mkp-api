@@ -18,6 +18,7 @@ class KubernetesDeployment(graphene.Mutation):
         return KubernetesDeploymentOutput(
             status_code=result["status_code"],
             status_message=result["status_message"],
+            endpoint=result.get("endpoint"),
             data=result.get("data"),
         )
 
