@@ -5,8 +5,9 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchChatHistorySchema import ChatHistoryOutputSchema, ChatHistoryModel,ConversationMessage
 from resolvers.query.invokeAgentRuntime import fetch_chat_history as fetch_chat_history_helper
 from resolvers.query.invokeAgentRuntime import generate_next_prompt
+from services.languageTranslationService import get_agents
 
-async def fetch_chat_history(root,info,session_id,asset_id,username):
+async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
     try:
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
@@ -47,12 +48,22 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
                 print(suggested_questions)
                 
                 update_initial_chat_data_response = await update_initial_chat_history(session_id,username,asset_id,intro_response)  # update chat history with intro message
+                # language translation changes
+                translating_fields = ["content"]
+                translated_data = await get_agents(update_initial_chat_data_response, lang, translating_fields)
+                translating_data = [
+                    {"suggested_questions" : suggested_questions}
+                ]
+                translating_fields = ["suggested_questions"]
+                translated_suggested_questions = await get_agents(translating_data, lang, translating_fields)
+                suggested_questions = translated_suggested_questions[0]["suggested_questions"]
+                
                 conversation_messages = [
                     ConversationMessage(
                         role=msg.get("role"),
                         content=msg.get("content")
                     )
-                    for msg in update_initial_chat_data_response
+                    for msg in translated_data
                 ]
                 updated_at = datetime.now()  # get the current timestamp for updated_at field
                 return ChatHistoryOutputSchema(
@@ -73,6 +84,10 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
                 conversation = []
             elif isinstance(conversation, str):
                 conversation = json.loads(conversation)
+            
+            # language translation changes
+            translating_fields = ["content"]
+            translated_data = await get_agents(conversation, lang, translating_fields)
 
             conversation_messages = [
                 ConversationMessage(
@@ -84,6 +99,14 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
             chat_history = await fetch_chat_history_helper(session_id)
             generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=len(chat_history))
             print(f"Next prompt generation response: {generate_next_prompt_response}")
+
+            translating_data = [
+                {"suggested_questions" : generate_next_prompt_response}
+            ]
+            translating_fields = ["suggested_questions"]
+            translated_suggested_questions = await get_agents(translating_data, lang, translating_fields)
+            generate_next_prompt_response = translated_suggested_questions[0]["suggested_questions"]
+
             chat_history_data = [ChatHistoryModel(
                 session_id=record["session_id"],
                 user_name=record["user_name"],
