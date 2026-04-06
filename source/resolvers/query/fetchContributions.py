@@ -94,7 +94,10 @@ async def fetch_contributions(root, info, **kwargs):
         for i, t in enumerate(translated_top):
             contributions_dict[i]["name"] = t.get("name", contributions_dict[i]["name"])
             contributions_dict[i]["department_name"] = t.get("department_name", contributions_dict[i]["department_name"])
-            contributions_dict[i]["contribution_status"] = t.get("contribution_status", contributions_dict[i]["contribution_status"])
+            contributions_dict[i]["created_by"] = t.get(
+        "created_by",
+        contributions_dict[i]["created_by"]
+    )
 
         # ✅ 2. Translate validator_name (nested)
         validator_payload = []
