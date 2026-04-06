@@ -13,10 +13,10 @@ router = APIRouter()
 
 @router.get("/login")
 async def login(request: Request):
-    logger.info("---- LOGIN START ----")
+    logger.debug("---- LOGIN START ----")
 
-    logger.info(f"Incoming request URL: {request.url}")
-    logger.info(f"Client host: {request.client.host if request.client else 'unknown'}")
+    logger.debug(f"Incoming request URL: {request.url}")
+    logger.debug(f"Client host: {request.client.host if request.client else 'unknown'}")
     auth_url = (
         f"{KEYCLOAK_BASE_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/auth"
         f"?client_id={KEYCLOAK_CLIENT_ID}"
@@ -24,26 +24,26 @@ async def login(request: Request):
         f"&scope=openid profile email"
         f"&redirect_uri={KEYCLOAK_REDIRECT_URI}"
     )
-    logger.info(f"Generated Keycloak auth URL: {auth_url}")
-    logger.info("---- LOGIN REDIRECTING TO KEYCLOAK ----")
+    logger.debug(f"Generated Keycloak auth URL: {auth_url}")
+    logger.debug("---- LOGIN REDIRECTING TO KEYCLOAK ----")
 
     return RedirectResponse(url=auth_url)
 
 @router.get("/login/callback")
 async def login_callback(request: Request, code: str = None):
 
-    logger.info("---- LOGIN CALLBACK START ----")
+    logger.debug("---- LOGIN CALLBACK START ----")
 
-    logger.info(f"Callback URL: {request.url}")
-    logger.info(f"Client host: {request.client.host if request.client else 'unknown'}")
+    logger.debug(f"Callback URL: {request.url}")
+    logger.debug(f"Client host: {request.client.host if request.client else 'unknown'}")
 
     if not code:
         logger.error("Missing authorization code in callback")
         raise HTTPException(status_code=400, detail="Missing code")
 
-    logger.info(f"Received authorization code (partial): {code[:20]}...")
+    logger.debug(f"Received authorization code (partial): {code[:20]}...")
     token_url = f"{KEYCLOAK_BASE_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/token"
-    logger.info(f"Token endpoint: {token_url}")
+    logger.debug(f"Token endpoint: {token_url}")
 
     data = {
         "grant_type": "authorization_code",
@@ -52,7 +52,7 @@ async def login_callback(request: Request, code: str = None):
         "client_secret": KEYCLOAK_CLIENT_SECRET,
         "redirect_uri": KEYCLOAK_REDIRECT_URI,
     }
-    logger.info(f"Token request payload: grant_type=authorization_code, client_id={KEYCLOAK_CLIENT_ID}")
+    logger.debug(f"Token request payload: grant_type=authorization_code, client_id={KEYCLOAK_CLIENT_ID}")
 
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
@@ -61,8 +61,8 @@ async def login_callback(request: Request, code: str = None):
         logger.error(f"Error calling Keycloak token API: {str(e)}")
         raise HTTPException(status_code=500, detail="Keycloak connection failed")
         
-    logger.info(f"Keycloak response status: {resp.status_code}")
-    logger.info(f"Keycloak raw response: {resp.text}")
+    logger.debug(f"Keycloak response status: {resp.status_code}")
+    logger.debug(f"Keycloak raw response: {resp.text}")
         
     try:
         tokens = resp.json()
@@ -76,39 +76,39 @@ async def login_callback(request: Request, code: str = None):
         raise HTTPException(status_code=401, detail="Token exchange failed")
 
     access_token = tokens["access_token"]
-    logger.info(f"Access token length: {len(access_token)}")
+    logger.debug(f"Access token length: {len(access_token)}")
 
     compressed = zlib.compress(access_token.encode())
-    logger.info(f"Compressed size: {len(compressed)}")
+    logger.debug(f"Compressed size: {len(compressed)}")
 
     encrypted_access = fernet.encrypt(compressed).decode()
-    logger.info(f"Encrypted size: {len(encrypted_access)}")
+    logger.debug(f"Encrypted size: {len(encrypted_access)}")
 
     try:
         response = RedirectResponse(url=CALLBACK_URL)
         response.set_cookie(key="access_token", value=encrypted_access, httponly=True, secure=True, samesite="lax", path="/")
 
-        logger.info("Access token cookie set successfully")
+        logger.debug("Access token cookie set successfully")
 
     except Exception as e:
         logger.error(f"Failed to set cookie: {str(e)}")
         raise HTTPException(status_code=500, detail="Cookie setting failed")
 
-    logger.info("---- LOGIN CALLBACK SUCCESS ----")
+    logger.debug("---- LOGIN CALLBACK SUCCESS ----")
 
     return response
 
 @router.get("/logindetails")
 async def login_details(identity=Depends(get_current_identity)):
 
-    logger.info("---- LOGIN DETAILS START ----")
+    logger.debug("---- LOGIN DETAILS START ----")
 
-    logger.info(f"User: {identity.get('user')}")
-    logger.info(f"Email: {identity.get('email')}")
-    logger.info(f"Roles count: {len(identity.get('roles', []))}")
-    logger.info(f"Groups count: {len(identity.get('groups', []))}")
+    logger.debug(f"User: {identity.get('user')}")
+    logger.debug(f"Email: {identity.get('email')}")
+    logger.debug(f"Roles count: {len(identity.get('roles', []))}")
+    logger.debug(f"Groups count: {len(identity.get('groups', []))}")
 
-    logger.info("---- LOGIN DETAILS SUCCESS ----")
+    logger.debug("---- LOGIN DETAILS SUCCESS ----")
     return JSONResponse(
         status_code=status.HTTP_200_OK,
         content={

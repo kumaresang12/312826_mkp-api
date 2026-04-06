@@ -16,41 +16,40 @@ jwks_url = (
     f"{KEYCLOAK_BASE_URL}/realms/{KEYCLOAK_REALM}"
     f"/protocol/openid-connect/certs"
 )
-logger.info(f"JWKS URL initialized: {jwks_url}")
+logger.debug(f"JWKS URL initialized: {jwks_url}")
 jwk_client = PyJWKClient(jwks_url)
 
 async def get_current_identity(request: Request):
-    logger.info("---- AUTH VALIDATION START ----")
-    logger.info(f"Cookies received: {request.cookies}")
+    logger.debug("---- AUTH VALIDATION START ----")
+    logger.debug(f"Cookies received: {request.cookies}")
     access_token = None
 
     auth_header = request.headers.get("Authorization")
     if auth_header:
-        logger.info("Authorization header present")
+        logger.debug("Authorization header present")
     if auth_header and auth_header.startswith("Bearer "):
-        logger.info("Token found in Authorization header")
+        logger.debug("Token found in Authorization header")
         access_token = auth_header.split(" ", 1)[1]
 
     elif "access_token" in request.cookies:
-        logger.info("Token found in cookies")
+        logger.debug("Token found in cookies")
         encrypted_token = request.cookies.get("access_token")
         
         try:
             compressed = fernet.decrypt(encrypted_token.encode())
-            logger.info("Token decrypted successfully")
-            #print("compressed token: ", compressed)
+            logger.debug("Token decrypted successfully")
         except Exception:
             raise HTTPException(status_code=401, detail="Token decryption failed")
 
         try:
             access_token = zlib.decompress(compressed).decode()
-            logger.info("Token decompressed successfully")
-            logger.info(f"Access token: {access_token}")
+            logger.debug("Token decompressed successfully")
+            logger.debug(f"Access token: {access_token}")
         
         except Exception:
             try:
                 access_token = compressed.decode()
-                logger.info("Token was not compressed, used raw decode")
+                logger.debug("Token was not compressed, used raw decode")
             except Exception:
                 raise HTTPException(status_code=401, detail="Token decompression failed")
 
@@ -60,7 +59,7 @@ async def get_current_identity(request: Request):
 
     try:
         signing_key = jwk_client.get_signing_key_from_jwt(access_token).key
-        logger.info("Signing key retrieved successfully")
+        logger.debug("Signing key retrieved successfully")
 
     except Exception as e:
         logger.error(f"Failed to get signing key: {str(e)}")
@@ -77,24 +76,24 @@ async def get_current_identity(request: Request):
             issuer=f"{KEYCLOAK_BASE_URL}/realms/{KEYCLOAK_REALM}",
             options={"verify_aud": False},
         )
-        logger.info("JWT decoded successfully")
+        logger.debug("JWT decoded successfully")
 
     except ExpiredSignatureError:
-        logger.info("Token expired")
+        logger.debug("Token expired")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token expired"
         )
 
     except InvalidTokenError:
-        logger.info("Invalid token")
+        logger.debug("Invalid token")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token"
         )
 
     except Exception as e:
-        logger.info("Authentication failed")
+        logger.debug("Authentication failed")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Authentication failed: {str(e)}"
@@ -110,14 +109,14 @@ async def get_current_identity(request: Request):
 
     roles = list(set(realm_roles + client_roles))
     groups = payload.get("groups", [])
-    logger.info(f"User: {payload.get('preferred_username')}")
-    logger.info(f"Email: {payload.get('email')}")
-    logger.info(f"Realm roles count: {len(realm_roles)}")
-    logger.info(f"Client roles count: {len(client_roles)}")
-    logger.info(f"Total roles count: {len(roles)}")
-    logger.info(f"Groups count: {len(groups)}")
+    logger.debug(f"User: {payload.get('preferred_username')}")
+    logger.debug(f"Email: {payload.get('email')}")
+    logger.debug(f"Realm roles count: {len(realm_roles)}")
+    logger.debug(f"Client roles count: {len(client_roles)}")
+    logger.debug(f"Total roles count: {len(roles)}")
+    logger.debug(f"Groups count: {len(groups)}")
 
-    logger.info("---- AUTH VALIDATION SUCCESS ----")
+    logger.debug("---- AUTH VALIDATION SUCCESS ----")
     return {
         "user": payload.get("preferred_username"),
         "email": payload.get("email"),
