@@ -681,9 +681,10 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             print(f"Next prompt generation response: {generate_next_prompt_response}")
 
         #update the chat history with the user prompt and agent response
-        update_chat_history_response = await update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response)
-        print(f"Chat history after AI response update:")
-        print(f"Chat history after AI response update: {update_chat_history_response}")
+        if not agent_as_mcp:
+            update_chat_history_response = await update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response)
+            print(f"Chat history after AI response update:")
+            print(f"Chat history after AI response update: {update_chat_history_response}")
 
         translating_data = [
             {
@@ -700,7 +701,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         return InvokeAgentRuntimeOutputSchema(
             status_code=200,
             status_message="Invocation successful",
-            data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt_response, expected_format=agent_response.get("input_required"))
+            data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt_response, expected_format=agent_response.get("input_required") if isinstance(agent_response, dict) else None)
         )
     except Exception as e:
         error_msg = str(e) or f"{type(e).__name__} - No details available"
