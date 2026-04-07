@@ -14,7 +14,21 @@ class MCPClient:
         self.available_tools = []
         self.active_client = None
         self.tool_descriptions = ""
-    
+
+def parse_input_required(response_content):
+    """Parse LLM response to extract input_required JSON if present."""
+    try:
+        parsed = json.loads(response_content)
+        if isinstance(parsed, dict) and "input_required" in parsed:
+            return {
+                "response": parsed.get("message", ""),
+                "input_required": parsed["input_required"]
+            }
+    except (json.JSONDecodeError, TypeError):
+        pass
+    return {"response": response_content, "input_required": None}
+
+
     def format_tools_for_prompt(self, mcp_tools):
         lines = []
         for tool in mcp_tools:
@@ -51,18 +65,6 @@ class MCPClient:
             return openai_tools
         except Exception as e:
             raise ValueError(f"failed to format tools for OpenAI: {str(e)}")
-
-    # async def connect_to_server(self):
-    #     try:
-    #         client = Client(self.agent_url, auth=BearerAuth(self.auth_details['token']))
-    #         await client.__aenter__()
-    #         self.active_client = client
-    #         tools = await client.list_tools()
-    #         self.available_tools = self.format_tools_for_openai(tools)
-    #         self.tool_descriptions = self.format_tools_for_prompt(tools)
-    #         return "connected to mcp server and retrieved tools successfully"
-    #     except Exception as e:
-    #         raise Exception(f"failed to connect to mcp server: {str(e)}")
     
     async def call_tool(self, tool_name, tool_args):
         try:
@@ -73,17 +75,6 @@ class MCPClient:
         except Exception as e:
             raise Exception(f"failed to call tool {tool_name}: {str(e)}")
     
-    # async def disconnect(self):
-    #     try:
-    #         if self.active_client:
-    #             await self.active_client.__aexit__(None, None, None)
-    #             self.active_client = None
-    #             return "disconnected from mcp server successfully"
-    #         else:
-    #             return "mcp client was not connected"
-    #     except Exception as e:
-    #         raise Exception(f"failed to disconnect from mcp server: {str(e)}")
-
 async def fetch_llm_config():
     db_pool = await get_db_pool()
     if isinstance(db_pool, DBConnectionError):
@@ -152,6 +143,21 @@ def system_prompt(tools_description):
     - After a tool returns results, summarize the outcome clearly for the user.
     - If multiple steps are needed, outline the plan briefly, then execute.
 
+    ## When you need input from the user
+
+    If you determine that a tool requires parameters the user has not provided, respond ONLY with a valid JSON block in this exact format:
+    {{
+    "message": "<brief explanation of what you need and why>",
+    "input_required": [
+        {{
+        "name": "<parameter_name>",
+        "type": "<string|number|boolean|array|object>",
+        "description": "<what this parameter is>",
+        "required": true
+        }}
+    ]
+    }}
+    
     ## What you must never do
 
     - Answer general knowledge questions unrelated to your tools.
@@ -264,10 +270,11 @@ async def agent_as_mcp_client(auth_details, agent_url, session_id, user_prompt):
             else:
                 response_content = response.content if hasattr(response, 'content') else str(response)
 
-            chat_history.append({"role": "assistant", "content": response_content})
+            result = parse_input_required(response_content)
+            chat_history.append({"role": "assistant", "content": result["response"]})
             
             save_chat_history_result = await save_chat_history(session_id, chat_history)
-            return response_content
+            return result
         
         except Exception as e:
             raise Exception(f"failed to initialize agent as mcp client: {str(e)}")
