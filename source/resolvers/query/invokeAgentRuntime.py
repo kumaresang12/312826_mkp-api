@@ -9,6 +9,8 @@ from services.VertexAIService import invoke_vertex_ai_runtime
 from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSchema,AgentRuntimeOutputDetails
 from config.config import FOUNDRY_API_KEY
 from services.agentAsMcpClient import agent_as_mcp_client
+from services.languageTranslationService import get_agents
+
 
 # =========================================
 # COMMON HELPERS
@@ -398,7 +400,7 @@ async def fetch_agent_authentication_details(agent_id,db_pool):
 
         return auth_details
 
-async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,username,user_prompt,session_id,extra_variables=None): 
+async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,username,user_prompt,session_id,lang,extra_variables=None): 
     try:
         if extra_variables is None:
             extra_variables = {}
@@ -512,16 +514,8 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         elif service == 'External' and  agent_as_mcp:
             agent_auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
             auth_details = dict(agent_auth_details)
-            agent_response = await agent_as_mcp_client(auth_details, agent_endpoint, session_id, user_prompt)
-            print("Agent as MCP response:", agent_response)
-            chat_history = await fetch_chat_history(runtime_session_id)
-            turn_count = len(chat_history)
-            return InvokeAgentRuntimeOutputSchema(
-                status_code=200,
-                status_message="Invocation successful",
-                data=AgentRuntimeOutputDetails(agent_response=agent_response["response"], next_prompt=await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=turn_count), expected_format=agent_response.get("input_required"))
-            )
-            
+            agent_as_mcp_response = await agent_as_mcp_client(auth_details, agent_endpoint, session_id, user_prompt)
+            agent_response = agent_as_mcp_response.get("response", "") if isinstance(agent_as_mcp_response, dict) else str(agent_as_mcp_response)
 
         #this function is called when agent is deployed in same cluster so we have Below details for thsi type 
         elif service == 'Internal':
@@ -689,11 +683,24 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         #update the chat history with the user prompt and agent response
         update_chat_history_response = await update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response)
         print(f"Chat history after AI response update:")
+        print(f"Chat history after AI response update: {update_chat_history_response}")
+
+        translating_data = [
+            {
+                "agent_response" : agent_response,
+                "generate_next_prompt_response": generate_next_prompt_response
+            }
+        ]
+        translating_fields = ["agent_response", "generate_next_prompt_response"]
+        translated_data = await get_agents(translating_data, lang, translating_fields)
+        agent_response = translated_data[0]["agent_response"]
+        generate_next_prompt_response = translated_data[0]["generate_next_prompt_response"]
+
     
         return InvokeAgentRuntimeOutputSchema(
             status_code=200,
             status_message="Invocation successful",
-            data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt_response)
+            data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt_response, expected_format=agent_response.get("input_required"))
         )
     except Exception as e:
         error_msg = str(e) or f"{type(e).__name__} - No details available"

@@ -47,13 +47,12 @@ class CheckSessionIdMutation(Mutation):
                     new_session_id = str(uuid6.uuid7())
                     await conn.execute(
                         """
-                        INSERT INTO neump.session_management (user_name, session_id, asset_id, agent_name, created_at)
-                        VALUES ($1, $2, $3, $4, now())
+                        INSERT INTO neump.session_management (user_name, session_id, asset_id, created_at)
+                        VALUES ($1, $2, $3, now())
                         """,
                         kwargs['username'],
                         new_session_id,
-                        kwargs['asset_id'],
-                        kwargs['agent_name']
+                        kwargs['asset_id']
                     )
                     return CheckSessionIdOutputSchema(status_code = 200, status_message="success", data=SessionIdDetails(session_id=new_session_id, is_new=True))
         except Exception as e:

@@ -15,20 +15,6 @@ class MCPClient:
         self.active_client = None
         self.tool_descriptions = ""
 
-def parse_input_required(response_content):
-    """Parse LLM response to extract input_required JSON if present."""
-    try:
-        parsed = json.loads(response_content)
-        if isinstance(parsed, dict) and "input_required" in parsed:
-            return {
-                "response": parsed.get("message", ""),
-                "input_required": parsed["input_required"]
-            }
-    except (json.JSONDecodeError, TypeError):
-        pass
-    return {"response": response_content, "input_required": None}
-
-
     def format_tools_for_prompt(self, mcp_tools):
         lines = []
         for tool in mcp_tools:
@@ -74,7 +60,20 @@ def parse_input_required(response_content):
             return result
         except Exception as e:
             raise Exception(f"failed to call tool {tool_name}: {str(e)}")
-    
+
+def parse_input_required(response_content):
+    """Parse LLM response to extract input_required JSON if present."""
+    try:
+        parsed = json.loads(response_content)
+        if isinstance(parsed, dict) and "input_required" in parsed:
+            return {
+                "response": parsed.get("message", ""),
+                "input_required": parsed["input_required"]
+            }
+    except (json.JSONDecodeError, TypeError):
+        pass
+    return {"response": response_content, "input_required": None}
+
 async def fetch_llm_config():
     db_pool = await get_db_pool()
     if isinstance(db_pool, DBConnectionError):
