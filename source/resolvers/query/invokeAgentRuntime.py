@@ -448,7 +448,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         input_data = json.dumps({"prompt": user_prompt})
         runtime_session_id = session_id
         agent_response = ""
-
+        mcp_input_required = None
         print(f"Service type from DB: ")
 
 
@@ -516,6 +516,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             auth_details = dict(agent_auth_details)
             agent_as_mcp_response = await agent_as_mcp_client(auth_details, agent_endpoint, session_id, user_prompt)
             agent_response = agent_as_mcp_response.get("response", "") if isinstance(agent_as_mcp_response, dict) else str(agent_as_mcp_response)
+            mcp_input_required = agent_as_mcp_response.get("input_required") if isinstance(agent_as_mcp_response, dict) else None
 
         #this function is called when agent is deployed in same cluster so we have Below details for thsi type 
         elif service == 'Internal':
@@ -701,7 +702,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         return InvokeAgentRuntimeOutputSchema(
             status_code=200,
             status_message="Invocation successful",
-            data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt_response, expected_format=agent_response.get("input_required") if isinstance(agent_response, dict) else None)
+            data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt_response, expected_format=json.dumps(mcp_input_required) if mcp_input_required else None)
         )
     except Exception as e:
         error_msg = str(e) or f"{type(e).__name__} - No details available"
@@ -709,5 +710,5 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         return InvokeAgentRuntimeOutputSchema(
             status_code=500,
             status_message="Invocation failed",
-            data=AgentRuntimeOutputDetails(agent_response=f"Failed to invoke agent runtime. Error: {error_msg}", next_prompt=[])
+            data=AgentRuntimeOutputDetails(agent_response=f"Failed to invoke agent runtime. Error: {error_msg}", next_prompt=[], expected_format=None)
         )

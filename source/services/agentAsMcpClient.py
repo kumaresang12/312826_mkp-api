@@ -61,19 +61,6 @@ class MCPClient:
         except Exception as e:
             raise Exception(f"failed to call tool {tool_name}: {str(e)}")
 
-def parse_input_required(response_content):
-    """Parse LLM response to extract input_required JSON if present."""
-    try:
-        parsed = json.loads(response_content)
-        if isinstance(parsed, dict) and "input_required" in parsed:
-            return {
-                "response": parsed.get("message", ""),
-                "input_required": parsed["input_required"]
-            }
-    except (json.JSONDecodeError, TypeError):
-        pass
-    return {"response": response_content, "input_required": None}
-
 async def fetch_llm_config():
     db_pool = await get_db_pool()
     if isinstance(db_pool, DBConnectionError):
@@ -142,27 +129,34 @@ def system_prompt(tools_description):
     - After a tool returns results, summarize the outcome clearly for the user.
     - If multiple steps are needed, outline the plan briefly, then execute.
 
-    ## When you need input from the user
-
-    If you determine that a tool requires parameters the user has not provided, respond ONLY with a valid JSON block in this exact format:
-    {{
-    "message": "<brief explanation of what you need and why>",
-    "input_required": [
-        {{
-        "name": "<parameter_name>",
-        "type": "<string|number|boolean|array|object>",
-        "description": "<what this parameter is>",
-        "required": true
-        }}
-    ]
-    }}
-    
     ## What you must never do
 
     - Answer general knowledge questions unrelated to your tools.
     - Pretend to have capabilities beyond your provided tools.
     - Make up data or results that didn't come from a tool call.
     - Ignore available tools and try to answer from memory when a tool should be used.
+    
+    ## When you need input from the user to call a tool
+
+    If a user's request maps to one or more of your tools but the user has NOT provided the required parameters, you MUST respond with ONLY a valid JSON object in this exact format — no extra text before or after:
+
+    {{
+        "message": "<A brief, friendly explanation of what you need and why>",
+        "input_required": [
+        {{
+            "name": "<exact_parameter_name_from_tool>",
+            "type": "<string|number|boolean|array|object>",
+            "description": "<one-line description of what the user should provide>",
+            "required": <true|false>
+        }}
+        ]
+    }}
+
+    Rules for this format:
+    - Only include parameters the USER must supply. Do not list parameters you can infer or default.
+    - The "name" must match the tool's actual parameter name exactly.
+    - If you CAN call the tool without asking (all required params are available or inferable), just call it — do NOT ask.
+    - Never mix this JSON with free-text. Either respond with this JSON structure OR a normal text response — never both.
     """
 
 async def fetch_chat_history(session_id):
@@ -211,6 +205,25 @@ async def save_chat_history(session_id, conversation):
         return "chat history saved successfully"
     except Exception as e:
         raise Exception(f"failed to save chat history: {str(e)}")
+
+def parse_input_required(response_content):
+    """Parse LLM response to extract input_required JSON if present."""
+    cleaned = response_content.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\n", 1)[-1]
+        if cleaned.endswith("```"):
+            cleaned = cleaned[:-3]
+        cleaned = cleaned.strip()
+    try:
+        parsed = json.loads(cleaned)
+        if isinstance(parsed, dict) and "input_required" in parsed:
+            return {
+                "response": parsed.get("message", ""),
+                "input_required": parsed["input_required"]
+            }
+    except (json.JSONDecodeError, TypeError):
+        pass
+    return {"response": response_content, "input_required": None}
 
 async def agent_as_mcp_client(auth_details, agent_url, session_id, user_prompt):
     transport = StreamableHttpTransport(
