@@ -227,10 +227,15 @@ async def run_deploy_source_code_contribution(*, payload):
 
     async with httpx.AsyncClient(timeout=120.0) as client:
         response = await client.post(endpoint, json={"query": query})
-        if response.status_code >= 400:
-            raise Exception(f"Helm chart generate/deploy failed: {response.text}")
+       
+        response_body = response.json()
+        if isinstance(response_body, dict):
+            response_status_code = response_body.get("status_code")
 
-        if response.status_code == 200 and payload.get("update_manifest"):
+        if response_status_code is not None and response_status_code != 200:
+            return None
+
+        if response_status_code == 200 and payload.get("update_manifest"):
             encoded_configmap_values = {}
             for key, value in (payload.get("configmap_values") or {}).items():
                 encoded_configmap_values[key] = base64.b64encode(str(value).encode("utf-8")).decode("utf-8")

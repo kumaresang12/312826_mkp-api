@@ -60,6 +60,13 @@ class DeploySourceCodeContributionMutation(Mutation):
                 }
             )
 
+            if not route:
+                return DeploySourceCodeContributionResponseSchema(
+                    status_code=500,
+                    status_message="Failed to generate helm",
+                    route=None,
+                )
+
             return DeploySourceCodeContributionResponseSchema(
                 status_code=200,
                 status_message="Deployment completed",
