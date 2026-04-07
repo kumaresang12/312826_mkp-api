@@ -1,11 +1,19 @@
 import graphene
 
 
+class DepartmentCatalogItemType(graphene.ObjectType):
+    catalog_data_id = graphene.Int()
+    catalog_data_name = graphene.String()
+    is_active = graphene.Boolean()
+    icon = graphene.String()
+
+
 class DepartmentCatalogType(graphene.ObjectType):
     catalog_id = graphene.Int()
     catalog_name = graphene.String()
     catalog_description = graphene.String()
     is_active = graphene.Boolean()
+    catalog_items = graphene.List(DepartmentCatalogItemType)
 
 
 class DepartmentType(graphene.ObjectType):
