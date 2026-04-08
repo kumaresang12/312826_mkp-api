@@ -435,7 +435,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             agent_response = response["response"]
             
         elif service == 'Google_Vertex_AI':
-            print
+            print("inside the Google Vertex AI agent invocation logic")
             agent_runtime_resource = agent_endpoint
             runtime_details = result.get("runtime_output_registration_details") or {}
             if isinstance(runtime_details, str):
