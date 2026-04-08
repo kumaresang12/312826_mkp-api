@@ -101,18 +101,26 @@ async def get_current_identity(request: Request):
 
 
     realm_roles = payload.get("realm_access", {}).get("roles", [])
-    client_roles = (
-        payload.get("resource_access", {})
-        .get(KEYCLOAK_CLIENT_ID, {})
-        .get("roles", [])
-    )
+    resource_access = payload.get("resource_access", {})
 
-    roles = list(set(realm_roles + client_roles))
+    client_roles_map = {
+        client: data.get("roles", [])
+        for client, data in resource_access.items()
+    }
+
+    all_client_roles = [
+        role
+        for roles in client_roles_map.values()
+        for role in roles
+    ]
+
+    logger.debug(f"All client roles extracted: {len(all_client_roles)}")
+    roles = list(set(realm_roles + all_client_roles))
     groups = payload.get("groups", [])
     logger.debug(f"User: {payload.get('preferred_username')}")
     logger.debug(f"Email: {payload.get('email')}")
     logger.debug(f"Realm roles count: {len(realm_roles)}")
-    logger.debug(f"Client roles count: {len(client_roles)}")
+    logger.debug(f"All client roles extracted: {len(all_client_roles)}")
     logger.debug(f"Total roles count: {len(roles)}")
     logger.debug(f"Groups count: {len(groups)}")
 

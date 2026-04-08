@@ -77,12 +77,16 @@ async def login_callback(request: Request, code: str = None):
 
     access_token = tokens["access_token"]
     logger.debug(f"Access token length: {len(access_token)}")
+    refresh_token = tokens.get("refresh_token")
+    if not refresh_token:
+        raise HTTPException(status_code=401, detail="Missing refresh token from Keycloak")
 
     compressed = zlib.compress(access_token.encode())
     logger.debug(f"Compressed size: {len(compressed)}")
 
     encrypted_access = fernet.encrypt(compressed).decode()
     logger.debug(f"Encrypted size: {len(encrypted_access)}")
+    encrypted_refresh = fernet.encrypt(refresh_token.encode()).decode()
 
     try:
         response = RedirectResponse(url=CALLBACK_URL)
@@ -95,6 +99,73 @@ async def login_callback(request: Request, code: str = None):
         raise HTTPException(status_code=500, detail="Cookie setting failed")
 
     logger.debug("---- LOGIN CALLBACK SUCCESS ----")
+
+    response.set_cookie(
+        key="refresh_token",
+        value=encrypted_refresh,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/"
+    )
+
+    return response
+
+@router.get("/refresh")
+async def refresh_token(request: Request):
+    refresh_cookie = request.cookies.get("refresh_token")
+
+    if not refresh_cookie:
+        raise HTTPException(status_code=401, detail="Missing refresh token")
+
+    try:
+        refresh_token = fernet.decrypt(refresh_cookie.encode()).decode()
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid refresh token")
+
+    token_url = f"{KEYCLOAK_BASE_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/token"
+
+    data = {
+        "grant_type": "refresh_token",
+        "refresh_token": refresh_token,
+        "client_id": KEYCLOAK_CLIENT_ID,
+        "client_secret": KEYCLOAK_CLIENT_SECRET,
+    }
+
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(token_url, data=data)
+        tokens = resp.json()
+
+    if "access_token" not in tokens:
+        raise HTTPException(status_code=401, detail="Refresh failed")
+
+    new_access = tokens["access_token"]
+    new_refresh = tokens.get("refresh_token", refresh_token)
+
+    compressed = zlib.compress(new_access.encode())
+    encrypted_access = fernet.encrypt(compressed).decode()
+
+    encrypted_refresh = fernet.encrypt(new_refresh.encode()).decode()
+
+    response = JSONResponse(content={"message": "Token refreshed"})
+
+    response.set_cookie(
+        key="access_token",
+        value=encrypted_access,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/"
+    )
+
+    response.set_cookie(
+        key="refresh_token",
+        value=encrypted_refresh,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/"
+    )
 
     return response
 
@@ -123,3 +194,39 @@ async def login_details(identity=Depends(get_current_identity)):
             }
         }
     )
+
+@router.get("/logout")
+async def logout(request: Request):
+
+    logger.debug("---- LOGOUT START ----")
+
+    refresh_cookie = request.cookies.get("refresh_token")
+
+    if refresh_cookie:
+        try:
+            refresh_token = fernet.decrypt(refresh_cookie.encode()).decode()
+
+            logout_url = f"{KEYCLOAK_BASE_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/logout"
+
+            data = {
+                "client_id": KEYCLOAK_CLIENT_ID,
+                "client_secret": KEYCLOAK_CLIENT_SECRET,
+                "refresh_token": refresh_token,
+            }
+
+            async with httpx.AsyncClient() as client:
+                resp = await client.post(logout_url, data=data)
+
+            logger.debug(f"Keycloak logout status: {resp.status_code}")
+
+        except Exception as e:
+            logger.error(f"Keycloak logout failed: {str(e)}")
+
+    response = RedirectResponse(url=CALLBACK_URL)  
+
+    response.delete_cookie("access_token", path="/")
+    response.delete_cookie("refresh_token", path="/")
+
+    logger.info("Cookies cleared successfully")
+
+    return response
