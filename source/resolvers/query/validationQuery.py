@@ -28,7 +28,8 @@ class ValidationQuery(graphene.ObjectType):
         ValidationListResponseType,
         department_id=graphene.Int(required=True),
         asset_type=graphene.String(required=True),
-        contribution_type=graphene.String(required=True)
+        contribution_type=graphene.String(required=True),
+        lang=graphene.String()
     )
 
     async def resolve_fetch_active_validations(
