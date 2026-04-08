@@ -1,5 +1,6 @@
 import base64
 from uuid import UUID
+from datetime import datetime, timezone
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchObjectStorageConfigSchema import ObjectStorageConfigModel
 from langchain_mcp_adapters.client import MultiServerMCPClient
@@ -828,6 +829,9 @@ async def update_data_object_store(file_path, file_name, updates: dict, update_h
             updated_manifest = update_handler(existing_manifest, updates)
         else:
             updated_manifest = _merge_json(existing_manifest, updates)
+
+        if isinstance(updated_manifest, dict):
+            updated_manifest["lastUpdated"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
         upload_response = await upload_to_object_store(
             content=updated_manifest,
