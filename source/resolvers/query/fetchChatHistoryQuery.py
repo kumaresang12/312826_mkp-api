@@ -7,6 +7,7 @@ from schemas.graphql.fetchChatHistorySchema import ChatHistoryOutputSchema, Chat
 from resolvers.query.invokeAgentRuntime import fetch_chat_history as fetch_chat_history_helper
 from resolvers.query.invokeAgentRuntime import generate_next_prompt
 from services.languageTranslationService import get_agents
+from services.logging.logger import logger
 
 async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
     try:
@@ -119,6 +120,7 @@ async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
             data=chat_history_data
         )
     except Exception as e:
+        logger.error(f"Error in fetch_chat_history: {str(e)}")
         return ChatHistoryOutputSchema(
             status_code=500,
             status_message="Failed",
@@ -128,7 +130,7 @@ async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
 
 async def initial_chat_history(agent_name,agent_type,description):
     try:
-        print("inside initial chat history function")
+        logger.info("inside initial chat history function")
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
             raise Exception(str(db_pool.error))
@@ -230,8 +232,7 @@ async def initial_chat_history(agent_name,agent_type,description):
         return response.get("intro_message"), response.get("suggested_questions")  # max 4 prompts
 
     except Exception as e:
-        print(f"Error generating next prompts: {str(e)}")
-
+        logger.error(f"Error generating next prompts: {str(e)}")
         # fallback prompts
         return "Hi, I'm your assistant. How can I help you?",[]
 
@@ -241,7 +242,7 @@ async def update_initial_chat_history(runtime_session_id,username,asset_id,agent
     #check session id present in chat history or not 
     #update the {"role": "user", "content": user_prompt} and {"role": "assistant", "content": agent_response} together
     try:
-        print("inside update chat history function")
+        logger.info("Inside update chat history function")
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
             raise Exception(str(db_pool.error))
@@ -289,7 +290,7 @@ async def update_initial_chat_history(runtime_session_id,username,asset_id,agent
             
         return conversation
     except Exception as e:
-        print(f"ERROR while updating chat history: {str(e)}")
+        logger.error(f"ERROR while updating chat history: {str(e)}")
         raise Exception("Failed to update chat history.")
 
 '''query fetchChatHistory {

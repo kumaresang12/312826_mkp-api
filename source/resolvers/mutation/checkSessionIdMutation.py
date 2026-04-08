@@ -3,7 +3,7 @@ import uuid6
 from graphene import Mutation, String
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.checkSessionIdSchema import CheckSessionIdOutputSchema, SessionIdDetails
-
+from services.logging.logger import logger
 class CheckSessionIdMutation(Mutation):
     class Arguments:
         username = String(required=True)
@@ -32,6 +32,7 @@ class CheckSessionIdMutation(Mutation):
                     return CheckSessionIdOutputSchema(status_code = 200, status_message="success", data=SessionIdDetails(session_id=exists['session_id'], is_new=False))
                 else:
                     new_session_id = str(uuid6.uuid7())
+                    logger.info(f"Generated new session ID for user {kwargs['username']} and asset {kwargs['asset_id']}")
                     await conn.execute(
                         """
                         INSERT INTO neump.session_management (user_name, session_id, asset_id, created_at)
@@ -43,7 +44,7 @@ class CheckSessionIdMutation(Mutation):
                     )
                     return CheckSessionIdOutputSchema(status_code = 200, status_message="success", data=SessionIdDetails(session_id=new_session_id, is_new=True))
         except Exception as e:
-            print(f"error: {str(e)}") 
+            logger.error(f"Error in CheckSessionIdMutation: {str(e)}")
             return CheckSessionIdOutputSchema(status_code = 500, status_message = "failed", data=SessionIdDetails(session_id=None, is_new=False))
                         
 
