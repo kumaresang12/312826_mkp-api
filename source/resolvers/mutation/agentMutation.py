@@ -1,0 +1,26 @@
+import graphene
+from connector.database.postgresConnector import get_db_pool
+import services.agentServicegraphql as service
+from schemas.graphql.agentInputSchema import AgentCreateInput
+from schemas.graphql.agentTypeSchema import AgentMutationResponseType
+
+
+class AddAgent(graphene.Mutation):
+    class Arguments:
+        input = AgentCreateInput(required=True)
+
+    Output = AgentMutationResponseType
+
+    async def mutate(self, info, input):
+        pool = await get_db_pool()
+        agent_id = await service.create_agent(pool, dict(input))
+
+        return AgentMutationResponseType(
+            status_code=200,
+            status_message="Success",
+            data=f"Agent created with ID {agent_id}"
+        )
+
+
+class AgentMutation(graphene.ObjectType):
+    add_agent = AddAgent.Field()

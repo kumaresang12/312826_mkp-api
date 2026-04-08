@@ -1,0 +1,293 @@
+# Default values for <Enter the Tool Name here>.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+#below are global variables declared in the same way for most of the tools
+
+global:
+  config:
+    enable: true
+    SERVER_MODE: ""
+    KEYCLOAK_REALM: ""
+    KEYCLOAK_CLIENT_ID: ""
+    KEYCLOAK_CLIENT_SECRET: ""
+    KEYCLOAK_BASE_URL: ""
+    KEYCLOAK_REDIRECT_URI: ""
+    CALLBACK_URL: ""
+    AZURE_OPENAI_API_KEY: ""
+    AZURE_OPENAI_ENDPOINT: ""
+    AZURE_OPENAI_DEPLOYMENT: ""
+    AZURE_OPENAI_API_VERSION: ""
+    AZURE_OPENAI_MODEL: ""
+    AZURE_OPENAI_EMBEDDING_DEPLOYMENT: ""
+    PGSQL_USER: ""
+    PGSQL_HOST: ""
+    PGSQL_PORT: ""
+    PGSQL_DBNAME: ""
+    CLOUDFRONT_KEY_ID: ""
+    CLOUDFRONT_DNS: ""
+    CLOUDFRONT_COOKIE_EXPIRE_TIME: ""
+    CLOUDFRONT_DNS_ROOT_DOMAIN: ""
+    MILVUS_HOST: ""
+    MILVUS_PORT: ""
+    MILVUS_USER: ""
+    MILVUS_PASSWORD: ""
+    MILVUS_COLLECTION: ""
+    SCM_MCP_URL: ""
+    STORAGE_MCP_URL: ""
+    DB_MCP_URL: ""
+    MILVUS_MCP_URL: ""
+    CLOUDFRONT_COOKIE_PATHS: ""
+    SECRET_STORE_MCP_URL: ""
+    BASE_PATH: ""
+    LANG_AZURE_OPENAI_API_KEY: ""
+    LANG_AZURE_OPENAI_API_VERSION: ""
+    LANG_AZURE_OPENAI_DEPLOYMENT: ""
+    LANG_AZURE_OPENAI_ENDPOINT: ""
+    DATABASE_PASSWORD: ""
+    FERNET_KEY: ""
+    REDIS_URL: ""
+    REDIS_PASSWORD: ""
+    IMAGE_GEN_URL: ""
+    IMAGE_REGISTRY_HOST: ""
+    IMAGE_REGISTRY_USERNAME: ""
+    IMAGE_REGISTRY_PASSWORD: ""
+    HELMCHART_GEN_URL: ""
+    CLOUDFRONT_PRIV_KEY: ""
+    FOUNDRY_API_KEY: ""
+    # AWS Credentials
+    AWS_ACCESS_KEY_ID: ""
+    AWS_SECRET_ACCESS_KEY: ""
+    # Azure Credentials
+    AZURE_SUBSCRIPTION_ID: ""
+    AZURE_TENANT_ID: ""
+    AZURE_CLIENT_ID: ""
+    AZURE_CLIENT_SECRET: ""
+    # GCP Credentials (The entire JSON content goes here)
+    GCP_CREDENTIALS_JSON: ""
+
+deployment:
+  # Annotations to add to deployment
+  annotations: {}
+  replicaCount: 1
+image:
+  registry: 
+  repository:
+  name:
+  tag:
+  pullPolicy: IfNotPresent
+ # Overrides the image tag whose default is the chart appVersion.
+
+api_base_path: "/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)"
+
+imagePullSecrets:
+- name: regcred
+nameOverride: ""
+fullnameOverride: ""
+
+##########PVC Fields################
+
+defaultstorageClass: "ebs"
+
+persistence:
+  enabled: false
+  # Annotations to add to pvc
+  annotations: {}
+  name: test-pvc-f
+  size: 5Gi
+  accessModes: ReadWriteOnce
+
+customPersistence:
+  enabled: false
+
+customPersistencefields: {}
+
+##########Init-Containers fields##############
+
+initcontainers:
+  enabled: false 
+initcontainersfields:
+  - name: wait-for-db
+    image: busybox:1.28
+    command: ["sh", "-c", "until nc -z \t {{- .Values.global.config.PGSQL_HOST }} 5432 > /dev/null; do echo Waiting for database.; sleep 2; done;"]
+
+##########Container ENV Values derived from Configmaps and secrets#############
+
+configmapEnvFrom:
+  enabled: true
+configmapEnvFromField:
+  - configMapName: neumpapi-env
+
+############Pod Volumes and Volume Mounts Section##############
+
+customVolumeMounts:
+  enabled: true
+  volumeMountFields:
+    - name: cdn-pem-key-volume
+      mountPath: /etc/secrets/cloudfront
+      readOnly: true
+
+# secretMounts: 
+#   enabled: false
+#   secretNames: 
+#     - name: cdn-pem-key-volume  #Must Match volumemounts name mentioned above in customVolumeMounts section
+#       secret:
+#         secretName: cloudfront-secret
+
+# customVolumeMounts:
+#   enabled: false
+#   volumeMountFields:
+#     - name: test-pvc-volume
+#       mountPath: /home/data
+
+customVolumes:
+  enabled: true
+  customVolumeClaimNames:
+    - name: cdn-pem-key-volume
+      secret:
+        secretName: neumpapi-secrets 
+        items:
+          - key: CLOUDFRONT_PRIV_KEY
+            path: private_key.pem
+
+Ports:
+- containerPort: 8030
+  protocol: TCP
+
+#############Generic Pod Values###################
+
+resources:
+  # We usually recommend not to specify default resources and to leave this as a conscious
+  # choice for the user. This also increases chances charts run on environments with little
+  # resources, such as Minikube. If you do want to specify resources, uncomment the following
+  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
+  requests:
+    cpu: 1
+    memory: 1024Mi
+  limits:
+    cpu: 2
+    memory: 2Gi
+
+###########Configmap File Values###############
+
+configmap:
+  create: true
+  # The name of the configmap to use.
+  # If not set and create is true, a name is generated using the fullname template
+  name: neumpapi-env
+  setImmutable: false
+  # Annotations to add to the configmap
+  annotations: {}
+  configmapFromValues:
+    enabled: true
+  configmapContents:
+    APP_URL: "{{- .Values.global.config.HOST }}"
+    SERVER_MODE: "{{- .Values.global.config.SERVER_MODE }}"
+    KEYCLOAK_REALM: "{{- .Values.global.config.KEYCLOAK_REALM }}"
+    KEYCLOAK_CLIENT_ID: "{{- .Values.global.config.KEYCLOAK_CLIENT_ID }}"
+    KEYCLOAK_CLIENT_SECRET: "{{- .Values.global.config.KEYCLOAK_CLIENT_SECRET }}"
+    KEYCLOAK_BASE_URL: "{{- .Values.global.config.KEYCLOAK_BASE_URL }}"
+    KEYCLOAK_REDIRECT_URI: "{{- .Values.global.config.HOST }}/{{ .Values.global.config.BASE_PATH }}/marketplace-api/auth/login/callback"
+    CALLBACK_URL: "{{- .Values.global.config.HOST }}/{{ .Values.global.config.BASE_PATH }}/marketplace-ui/#/"
+    AZURE_OPENAI_API_KEY: "{{- .Values.global.config.AZURE_OPENAI_API_KEY }}"
+    AZURE_OPENAI_ENDPOINT: "{{- .Values.global.config.AZURE_OPENAI_ENDPOINT }}"
+    AZURE_OPENAI_DEPLOYMENT: "{{- .Values.global.config.AZURE_OPENAI_DEPLOYMENT }}"
+    AZURE_OPENAI_API_VERSION: "{{- .Values.global.config.AZURE_OPENAI_API_VERSION }}"
+    AZURE_OPENAI_MODEL: "{{- .Values.global.config.AZURE_OPENAI_MODEL }}"
+    AZURE_OPENAI_EMBEDDING_DEPLOYMENT: "{{- .Values.global.config.AZURE_OPENAI_EMBEDDING_DEPLOYMENT }}"
+    PGSQL_USER: "{{- .Values.global.config.PGSQL_USER }}"
+    PGSQL_HOST: "{{- .Values.global.config.PGSQL_HOST }}"
+    PGSQL_PORT: "{{- .Values.global.config.PGSQL_PORT }}"
+    PGSQL_DBNAME: "{{- .Values.global.config.PGSQL_DBNAME }}"
+    CLOUDFRONT_PRIV_KEY_PATH: "/etc/secrets/cloudfront/private_key.pem"
+    CLOUDFRONT_KEY_ID: "{{- .Values.global.config.CLOUDFRONT_KEY_ID }}"
+    CLOUDFRONT_DNS: "{{- .Values.global.config.CLOUDFRONT_DNS }}"
+    CLOUDFRONT_COOKIE_EXPIRE_TIME: "{{- .Values.global.config.CLOUDFRONT_COOKIE_EXPIRE_TIME }}"
+    CLOUDFRONT_DNS_ROOT_DOMAIN: "{{- .Values.global.config.CLOUDFRONT_DNS_ROOT_DOMAIN }}"
+    MILVUS_HOST: "{{- .Values.global.config.MILVUS_HOST }}"
+    MILVUS_PORT: "{{- .Values.global.config.MILVUS_PORT }}"
+    MILVUS_USER: "{{- .Values.global.config.MILVUS_USER }}"
+    MILVUS_PASSWORD: "{{- .Values.global.config.MILVUS_PASSWORD }}"
+    MILVUS_COLLECTION: "{{- .Values.global.config.MILVUS_COLLECTION }}"
+    SCM_MCP_URL: "{{- .Values.global.config.SCM_MCP_URL }}"
+    DB_MCP_URL: "{{- .Values.global.config.DB_MCP_URL }}"
+    MILVUS_MCP_URL: "{{- .Values.global.config.MILVUS_MCP_URL }}"
+    STORAGE_MCP_URL: "{{- .Values.global.config.STORAGE_MCP_URL }}"
+    CLOUDFRONT_COOKIE_PATHS: "{{- .Values.global.config.CLOUDFRONT_COOKIE_PATHS }}"
+    SECRET_STORE_MCP_URL: "{{- .Values.global.config.SECRET_STORE_MCP_URL }}"
+    BASE_PATH: "{{- .Values.global.config.BASE_PATH }}"
+    LANG_AZURE_OPENAI_API_KEY: "{{- .Values.global.config.LANG_AZURE_OPENAI_API_KEY }}"
+    LANG_AZURE_OPENAI_API_VERSION: "{{- .Values.global.config.LANG_AZURE_OPENAI_API_VERSION }}"
+    LANG_AZURE_OPENAI_DEPLOYMENT: "{{- .Values.global.config.LANG_AZURE_OPENAI_DEPLOYMENT }}"
+    LANG_AZURE_OPENAI_ENDPOINT: "{{- .Values.global.config.LANG_AZURE_OPENAI_ENDPOINT }}"
+    REDIS_URL: "{{- .Values.global.config.REDIS_URL }}"
+    REDIS_PASSWORD: "{{- .Values.global.config.REDIS_PASSWORD }}"
+    IMAGE_GEN_URL: "{{- .Values.global.config.IMAGE_GEN_URL }}"
+    IMAGE_REGISTRY_HOST: "{{- .Values.global.config.IMAGE_REGISTRY_HOST }}"
+    IMAGE_REGISTRY_USERNAME: "{{- .Values.global.config.IMAGE_REGISTRY_USERNAME }}"
+    IMAGE_REGISTRY_PASSWORD: "{{- .Values.global.config.IMAGE_REGISTRY_PASSWORD }}"
+    HELMCHART_GEN_URL: "{{- .Values.global.config.HELMCHART_GEN_URL }}"
+
+
+
+#############RBAC Values###################
+
+serviceAccount:
+  create: true
+  name: neumpapi-sa
+  automount: true
+
+############HPA (HorizontalPodAutoscaler) Section##############
+
+hpa:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 10
+  # average total CPU usage per pod (1-100)
+  targetCPUUtilizationPercentage: 80
+  # average memory usage per pod (100Mi-1Gi)
+  # targetMemoryUtilizationPercentage: 80
+
+#####THE BELOW BLOCKS ARE FOR SERVICE.YAML FILES#####
+#Add the extra service ports from here or uncomment##
+
+service:
+  type: ClusterIP
+
+servicePorts:
+  - port: 8030
+    targetPort: 8030
+    protocol: TCP
+    name: "neumpapi"
+
+###########Ingress Values##############
+
+ingress:
+  enabled: true
+  ingressClassName: nginx
+  servicePort: 8030
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    #kubernetes.io/tls-acme: "true"
+    nginx.ingress.kubernetes.io/auth-response-headers: X-Auth-Request-Access-Token,X-Auth-Request-Email,
+      X-Auth-Request-User, Authorization, X-Forwarded-Groups,X-Forwarded-Roles
+    # nginx.ingress.kubernetes.io/auth-url: https://$host/oauth2/auth
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+    # nginx.ingress.kubernetes.io/limit-connections: "10"
+    # nginx.ingress.kubernetes.io/limit-rpm: "300"
+    # nginx.ingress.kubernetes.io/limit-rps: "5"
+
+    # ---- WebSocket REQUIRED ----
+    nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+    nginx.ingress.kubernetes.io/upgrade: "websocket"
+    nginx.ingress.kubernetes.io/connection: "Upgrade"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=120
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+  path: "/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)"
+  hosts:
+    - host: '{{ .Values.global.config.HOST | trimPrefix "https://" | trimPrefix "http://" }}'
+      paths:
+        - "{{- default `/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)` .Values.api_base_path }}" #/marketplaceapi(/|$)(.*)
