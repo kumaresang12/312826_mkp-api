@@ -37,12 +37,10 @@ async def fetch_stored_file(root, info, **kwargs):
             checks = content.get("checks", [])
 
             if checks:
-                # Translate all check names in batch
                 check_name_data = [{"name": c.get("name") or ""} for c in checks]
 
                 translated_check_names = await get_agents(check_name_data,lang,["name"])
 
-                # Apply translated check names
                 for i, check in enumerate(checks):
                     if i < len(translated_check_names):
                         check["name"] = translated_check_names[i].get(
@@ -50,7 +48,7 @@ async def fetch_stored_file(root, info, **kwargs):
                         )
 
                 all_issues = []
-                issue_map = []  # to map back results
+                issue_map = []
 
                 for check_index, check in enumerate(checks):
                     issues = check.get("details", {}).get("issues", [])
@@ -61,7 +59,6 @@ async def fetch_stored_file(root, info, **kwargs):
                 if all_issues:
                     translated_issues = await get_agents(all_issues,lang,["cause", "origin", "fix_recommendation"])
 
-                    # Map translated data back
                     for i, (check_idx, issue_idx) in enumerate(issue_map):
                         issue = checks[check_idx]["details"]["issues"][issue_idx]
                         translated_issue = translated_issues[i]
