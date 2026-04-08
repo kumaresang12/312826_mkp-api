@@ -181,7 +181,7 @@ from resolvers.mutation.addManifestToObjectStoreMutation import AddManifestToObj
 from resolvers.mutation.approveDeployedAgentMutation import ApproveDeployedAgentMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
-    fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
+    fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, lang=graphene.String() ,resolver=fetch_asset_types)
     fetchSolutions = graphene.Field(SolutionOutputSchema, resolver=fetch_solutions)
     fetchEcosystemPartner = graphene.Field(EcosystemOutputSchema, resolver=fetch_ecosystem_partner)
     fetchIndustry = graphene.Field(IndustryOutputSchema, resolver=fetch_industry)
@@ -210,7 +210,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchMethods = graphene.Field(FetchMethodOutput, asset_id=graphene.String(), resolver=fetch_methods_query)
     fetchProducts = graphene.Field(FetchProductOutput, asset_id=graphene.String(), resolver=fetch_products_query)
     fetchSkills = graphene.Field(FetchSkillOutput, asset_id=graphene.String(), resolver=fetch_skills_query)
-    fetchDomains = graphene.Field(DomainOutputSchema, resolver=fetch_domains)
+    fetchDomains = graphene.Field(DomainOutputSchema, lang=graphene.String(),resolver=fetch_domains)
     fetchDepartments = graphene.Field(DepartmentOutputSchema, lang=graphene.String(), resolver=fetch_departments)
     fetchObjectStoredata = graphene.Field(FetchObjectStoreOutputSchema, resolver=fetch_object_store_data)
     featuredAgents = graphene.Field(FeaturedAssetsOutput,resolver=featured_assets_query)

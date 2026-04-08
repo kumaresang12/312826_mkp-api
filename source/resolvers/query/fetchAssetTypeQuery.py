@@ -1,8 +1,9 @@
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchAssetTypeSchema import AssetTypeOutputSchema, AssetType
 from services.auth.graphql_auth import graphql_require_auth
+from services.languageTranslationService import get_agents
 
-async def fetch_asset_types(root,info):
+async def fetch_asset_types(root,info, **kwargs):
 
     try:
         db_pool = await get_db_pool()
@@ -13,21 +14,43 @@ async def fetch_asset_types(root,info):
         """
         async with db_pool.acquire() as connection:
             records = await connection.fetch(query)
-            asset_types = [AssetType(
-                asset_type_id=r["asset_type_id"],
-                asset_type_name=r["asset_type_name"],
-                description=r["description"],
-                is_active=r["is_active"],
-                image=r["image"],
-                reference_table_name=r["reference_table_name"],
-                label=r["label"]
+            asset_types = [
+                {
+                    "asset_type_id": r["asset_type_id"],
+                    "asset_type_name": r["asset_type_name"],
+                    "description": r["description"],
+                    "is_active": r["is_active"],
+                    "image": r["image"],
+                    "reference_table_name": r["reference_table_name"],
+                    "label": r["label"]
+                }
+                for r in records
+            ]
+            
+        lang = kwargs.get("lang", "en-English")
+
+        translating_fields = ["asset_type_name", "description"]
+
+        translated_data = await get_agents(asset_types, lang, translating_fields)
+
+        asset_type_objects = [
+            AssetType(
+                asset_type_id=item["asset_type_id"],
+                asset_type_name=item["asset_type_name"],
+                description=item["description"],
+                is_active=item["is_active"],
+                image=item["image"],
+                reference_table_name=item["reference_table_name"],
+                label=item["label"]
             )
-            for r in records
+            for item in translated_data
         ]
+        
+        
         return AssetTypeOutputSchema(
             status_code=200,
             status_message="Success",
-            data=asset_types
+            data=asset_type_objects
         )
     except Exception as e:
         print(f"ERROR while Fetching Asset Type Data: {str(e)}") 
