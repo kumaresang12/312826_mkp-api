@@ -9,7 +9,6 @@ from contextlib import asynccontextmanager
 from routes.router import router
 from graphqlSchema import schema
 from services.auth.dependencies import get_current_identity  
-from services.auth.token_service import extract_user_from_token
 from confluent_kafka import Producer
 from config.config import (
     KAFKA_BOOTSTRAP_SERVERS,
@@ -100,24 +99,14 @@ app.add_middleware(
 app.include_router(router)
 
 async def graphql_context(request: Request):
-    auth_header = request.headers.get("authorization")
-    token = None
-
-    if auth_header and auth_header.startswith("Bearer "):
-        token = auth_header.split(" ", 1)[1]
-
-    elif "access_token" in request.cookies:
-        token = request.cookies.get("access_token")
-    elif "id_token" in request.cookies:
-        token = request.cookies.get("id_token")
 
     user = None
 
-    if token:
-        try:
-            user = extract_user_from_token(token)
-        except Exception as e:
-            user = None
+    try:
+        identity = await get_current_identity(request)
+        user = identity
+    except Exception:
+        user = None
 
     return {
         "request": request,
