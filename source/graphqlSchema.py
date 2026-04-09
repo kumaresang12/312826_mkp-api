@@ -172,6 +172,11 @@ from resolvers.mutation.updateApproveStatusMutation import UpdateApproveStatusMu
 from resolvers.mutation.packageUpdateApproveStatusMutation import PackageUpdateApproveStatusMutation
 from resolvers.mutation.packageDeploymentMutation import PackageDeployment
 from resolvers.mutation.authAgentMutation import AuthAgentMutation
+from resolvers.mutation.containerRegistryMutation import (
+    TestRegistryConnectivityMutation,
+    TestImagePullMutation,
+    TestImagePushMutation,
+)
 from resolvers.mutation.uploadCatalogPolicies import UploadCatalogPoliciesMutation
 from resolvers.mutation.saveMcpContribution import SaveMcpContribution
 from resolvers.mutation.updateMcpStatusContribution import UpdateMcpStatusContribution
@@ -273,5 +278,8 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     packageUpdateDeployStatus = PackageUpdateDeployStatusMutation.Field()
     addManifestToObjectStore = AddManifestToObjectStore.Field()
     approveDeployedAgent = ApproveDeployedAgentMutation.Field()
+    testRegistryConnectivity = TestRegistryConnectivityMutation.Field()
+    testImagePull = TestImagePullMutation.Field()
+    testImagePush = TestImagePushMutation.Field()
 
-schema = graphene.Schema(query=Query, mutation=Mutation) 
+schema = graphene.Schema(query=Query, mutation=Mutation)
