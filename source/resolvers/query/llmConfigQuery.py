@@ -1,6 +1,6 @@
 import graphene
 from connector.database.postgresConnector import get_db_pool
-import services.llmconfigServicegraphql as service
+import services.llmconfigService as service
 from schemas.graphql.llmconfigTypeSchema import LlmConfigListResponseType
 from services.languageTranslationService import get_agents
 
@@ -10,12 +10,25 @@ class LlmConfigQuery(graphene.ObjectType):
 
     async def resolve_llm_configs(self, info, **kwargs):
         pool = await get_db_pool()
-        data = await service.get_all_llm_configs(pool)
-        translating_fields = ["provider", "model_description"]
-        translated_data = await get_agents(data, kwargs.get("lang", "en-English"), translating_fields)
+        try:
+            data = await service.get_llm_config(pool)
 
-        return LlmConfigListResponseType(
-            status_code=200,
-            status_message="Success",
-            data=translated_data
-        )
+            translating_fields = ["provider", "model_description"]
+            translated_data = await get_agents(
+                data,
+                kwargs.get("lang", "en-English"),
+                translating_fields
+            )
+
+            return LlmConfigListResponseType(
+                status_code=200,
+                status_message="Success",
+                data=translated_data
+            )
+
+        except Exception as e:
+            return LlmConfigListResponseType(
+                status_code=500,
+                status_message=f"Failed: {str(e)}",
+                data=[]   # ✅ must be iterable
+            )
