@@ -9,7 +9,6 @@ from contextlib import asynccontextmanager
 from starlette_graphene3 import GraphQLApp
 from routes.router import router
 from graphqlSchema import schema
-from services.auth.token_service import extract_user_from_token
 from confluent_kafka import Producer
 from config.config import (
     KAFKA_BOOTSTRAP_SERVERS,
@@ -94,10 +93,10 @@ app.add_middleware(
 # REST routes
 app.include_router(router)
 
-# Middleware: Token Validation for GraphQL
+# Middleware: Token Validation 
 @app.middleware("http")
 async def require_auth_for_graphql(request: Request, call_next):
-    if request.url.path.startswith(f"/{BASE_PATH}/marketplace-api/graphql"):
+    if request.url.path.startswith("/graphql"):
         auth_header = request.headers.get("authorization")
         if not auth_header or not auth_header.startswith("Bearer "):
             return JSONResponse(
@@ -116,6 +115,7 @@ async def require_auth_for_graphql(request: Request, call_next):
                 "client_id": os.getenv("KEYCLOAK_CLIENT_ID"),
                 "client_secret": os.getenv("KEYCLOAK_CLIENT_SECRET")
             }
+            print(data,"data")
 
             resp = requests.post(keycloak_url, data=data)
             resp.raise_for_status()
@@ -123,11 +123,12 @@ async def require_auth_for_graphql(request: Request, call_next):
 
             if not token_data.get("active"):
                 raise Exception("Inactive token")
-            
+
             # Check audience claim
             expected_aud = os.getenv("KEYCLOAK_CLIENT_ID")
             aud_claim = token_data.get("aud")
             if isinstance(aud_claim, list):
+                print(aud_claim, "########", expected_aud,"expectedaud")
                 if expected_aud not in aud_claim:
                     raise Exception("Token audience invalid")
             else:
@@ -147,6 +148,7 @@ async def require_auth_for_graphql(request: Request, call_next):
                 content={"detail": "Invalid or expired token"},
             )
     return await call_next(request)
+
 
 # GraphQL App
 graphql_app = GraphQLApp(schema)
