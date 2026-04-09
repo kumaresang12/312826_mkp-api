@@ -1,12 +1,14 @@
 from datetime import datetime
 import json
+import re
 from langchain_openai import AzureChatOpenAI
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchChatHistorySchema import ChatHistoryOutputSchema, ChatHistoryModel,ConversationMessage
 from resolvers.query.invokeAgentRuntime import fetch_chat_history as fetch_chat_history_helper
 from resolvers.query.invokeAgentRuntime import generate_next_prompt
+from services.languageTranslationService import get_agents
 
-async def fetch_chat_history(root,info,session_id,asset_id,username):
+async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
     try:
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
@@ -34,7 +36,6 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
                     )
             if not agent_details:
                 raise Exception(f"No agent details found for asset_id: {asset_id}")
-            print("agent table details : ",agent_details)
 
             agent_name = agent_details["name"]  # default response if name is not present
             agent_type = agent_details["capabilities"]
@@ -43,16 +44,24 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
                 intro_response, suggested_questions = await initial_chat_history(agent_name,agent_type,description)  # create initial chat history record
                 # intro_response = initial_chat.get("intro_message","Hey I am your assistant, how can I help you?")
                 # suggested_questions = initial_chat.get("suggested_questions", [])
-                print(intro_response)
-                print(suggested_questions)
                 
                 update_initial_chat_data_response = await update_initial_chat_history(session_id,username,asset_id,intro_response)  # update chat history with intro message
+                # language translation changes
+                translating_fields = ["content"]
+                translated_data = await get_agents(update_initial_chat_data_response, lang, translating_fields)
+                translating_data = [
+                    {"suggested_questions" : suggested_questions}
+                ]
+                translating_fields = ["suggested_questions"]
+                translated_suggested_questions = await get_agents(translating_data, lang, translating_fields)
+                suggested_questions = translated_suggested_questions[0]["suggested_questions"]
+                
                 conversation_messages = [
                     ConversationMessage(
                         role=msg.get("role"),
                         content=msg.get("content")
                     )
-                    for msg in update_initial_chat_data_response
+                    for msg in translated_data
                 ]
                 updated_at = datetime.now()  # get the current timestamp for updated_at field
                 return ChatHistoryOutputSchema(
@@ -73,6 +82,10 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
                 conversation = []
             elif isinstance(conversation, str):
                 conversation = json.loads(conversation)
+            
+            # language translation changes
+            translating_fields = ["content"]
+            translated_data = await get_agents(conversation, lang, translating_fields)
 
             conversation_messages = [
                 ConversationMessage(
@@ -83,7 +96,14 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
             ]
             chat_history = await fetch_chat_history_helper(session_id)
             generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=len(chat_history))
-            print(f"Next prompt generation response: {generate_next_prompt_response}")
+            
+            translating_data = [
+                {"suggested_questions" : generate_next_prompt_response}
+            ]
+            translating_fields = ["suggested_questions"]
+            translated_suggested_questions = await get_agents(translating_data, lang, translating_fields)
+            generate_next_prompt_response = translated_suggested_questions[0]["suggested_questions"]
+
             chat_history_data = [ChatHistoryModel(
                 session_id=record["session_id"],
                 user_name=record["user_name"],
@@ -99,7 +119,6 @@ async def fetch_chat_history(root,info,session_id,asset_id,username):
             data=chat_history_data
         )
     except Exception as e:
-        print(f"ERROR while Fetching Chat History: {str(e)}")
         return ChatHistoryOutputSchema(
             status_code=500,
             status_message="Failed",
@@ -142,9 +161,6 @@ async def initial_chat_history(agent_name,agent_type,description):
             temperature=0,
             max_retries=2,
         )
-
-        print("Initialized AzureChatOpenAI:", llm)
-
 
         # Build prompt with agent context
         # agent_name = agent_details.get("agent_name", "AI Assistant")
@@ -190,8 +206,6 @@ async def initial_chat_history(agent_name,agent_type,description):
             - What anomalies have you detected recently?
             - How can you help me with performance monitoring?
         """
-        print("prompt details : ", prompt)
-
         #Azure OpenAI API call
         messages = [
             (
@@ -201,17 +215,16 @@ async def initial_chat_history(agent_name,agent_type,description):
             ("human", prompt),
         ]
         result = llm.invoke(messages)
-        print("Raw AI response:", result)
-        
         #Extract response
         content = result.content
-        print("AI response content:", content)
+        # Strip markdown code block wrappers if present
+        cleaned_content = content.strip()
+        code_block_match = re.search(r'```(?:json)?\s*\n?(.*?)\n?\s*```', cleaned_content, re.DOTALL)
+        if code_block_match:
+            cleaned_content = code_block_match.group(1).strip()
 
-        #Try parsing JSON list
-        response = json.loads(content)
-        print("Parsed response:", response)
-        print(type(content))
-        print(type(response))
+        #Try parsing JSON
+        response = json.loads(cleaned_content)
         
         return response.get("intro_message"), response.get("suggested_questions")  # max 4 prompts
 
@@ -241,15 +254,11 @@ async def update_initial_chat_history(runtime_session_id,username,asset_id,agent
                 """,
                 runtime_session_id
             )
-            print(chat_history)
-            print(type(chat_history))
 
             if chat_history:
                 conversation = chat_history['conversation']
-                print(type(chat_history))
                 if isinstance(conversation, str):
                     conversation = json.loads(conversation)
-                print(type(chat_history))
                 # conversation.append({"role": "user", "content": user_prompt})
                 conversation.append({"role": "assistant", "content": agent_response})
                 await conn.execute(
