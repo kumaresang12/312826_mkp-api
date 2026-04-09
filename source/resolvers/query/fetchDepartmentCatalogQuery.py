@@ -1,13 +1,14 @@
 import graphene
 from connector.database.postgresConnector import get_db_pool
 import services.fetchDepartmentCatalogService as service
+from services.languageTranslationService import get_agents
 
 from schemas.graphql.fetchDepartmentCatalogSchema import (
     FetchDepartmentCatalogResponseType
 )
 
 
-async def fetch_department_catalog_resolver(root, info, department_id: int):
+async def fetch_department_catalog_resolver(root, info, department_id: int, **kwargs):
 
     try:
         pool = await get_db_pool()
@@ -20,6 +21,23 @@ async def fetch_department_catalog_resolver(root, info, department_id: int):
                 status_message="Department not found or no catalogs",
                 data=None
             )
+            
+        lang = kwargs.get("lang", "en-English")
+
+        if not lang.startswith("en"):
+
+            catalog_fields = ["catalogName", "catalogDescription"]
+
+            translated_catalogs = await get_agents(result.get("catalogs", []),lang,catalog_fields)
+
+            for catalog in translated_catalogs:
+                items = catalog.get("catalogItems", [])
+                if items:
+                    item_fields = ["catalogDataName"]
+                    translated_items = await get_agents(items,lang,item_fields) or items
+                    catalog["catalogItems"] = translated_items
+
+            result["catalogs"] = translated_catalogs
 
         return FetchDepartmentCatalogResponseType(
             status_code=200,

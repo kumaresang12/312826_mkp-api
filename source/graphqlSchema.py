@@ -223,7 +223,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchLeftNavCatalogData = graphene.Field(FetchLeftNavCatalogResponseType, lang=graphene.String(), resolver=fetch_left_nav_catalog_data_resolver)
     fetchDisplayCardItems = graphene.Field(FetchDisplayCardResponseType, lang=graphene.String(), resolver=fetch_display_card_resolver)
     fetchChatHistory = graphene.Field(ChatHistoryOutputSchema, session_id=graphene.String(required=True), asset_id=graphene.String(required=True), username=graphene.String(required=True), lang=graphene.String(), resolver=fetch_chat_history)
-    fetchDepartmentCatalog = graphene.Field(FetchDepartmentCatalogResponseType,department_id=graphene.Int(required=True), resolver=fetch_department_catalog_resolver)
+    fetchDepartmentCatalog = graphene.Field(FetchDepartmentCatalogResponseType,department_id=graphene.Int(required=True),lang=graphene.String(), resolver=fetch_department_catalog_resolver)
     mcpConnectContribution = graphene.Field( McpConnectContributionOutput, mcp_name=graphene.String(required=True), url=graphene.String(required=True), transport=graphene.String(required=True),lang=graphene.String(), authentication_type=graphene.String(required=True), auth_details=graphene.types.generic.GenericScalar(), resolver=mcp_connect_contribution )
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
