@@ -17,14 +17,20 @@ class AddAppConfig(graphene.Mutation):
     Output = AppConfigMutationResponseType
 
     async def mutate(self, info, input):
-        pool = await get_db_pool()
-        config_id = await service.create_app_config(pool, dict(input))
-
-        return AppConfigMutationResponseType(
-            status_code=200,
-            status_message="Success",
-            data=f"Config created with ID {config_id}"
-        )
+        try:
+            pool = await get_db_pool()
+            config_id = await service.create_app_config(pool, dict(input))
+            return AppConfigMutationResponseType(
+                status_code=200,
+                status_message="Success",
+                data=f"Config created with ID {config_id}"
+            )
+        except ValueError as e:
+            return AppConfigMutationResponseType(
+                status_code=500,
+                status_message=str(e),
+                data=None
+            )
 
 
 class UpdateAppConfig(graphene.Mutation):
@@ -35,26 +41,30 @@ class UpdateAppConfig(graphene.Mutation):
     Output = AppConfigMutationResponseType
 
     async def mutate(self, info, config_id, input):
-        pool = await get_db_pool()
-
-        updated = await service.update_app_config(
-            pool,
-            config_id,
-            dict(input)
-        )
-
-        if not updated:
+        try:
+            pool = await get_db_pool()
+            updated = await service.update_app_config(
+                pool,
+                config_id,
+                dict(input)
+            )
+            if not updated:
+                return AppConfigMutationResponseType(
+                    status_code=404,
+                    status_message="Config not found or no fields provided",
+                    data=None
+                )
             return AppConfigMutationResponseType(
-                status_code=404,
-                status_message="Config not found or no fields provided",
+                status_code=200,
+                status_message="Config updated successfully",
+                data=f"Updated ID {updated}"
+            )
+        except ValueError as e:
+            return AppConfigMutationResponseType(
+                status_code=500,
+                status_message=str(e),
                 data=None
             )
-
-        return AppConfigMutationResponseType(
-            status_code=200,
-            status_message="Config updated successfully",
-            data=f"Updated ID {updated}"
-        )
 
 
 class DeleteAppConfig(graphene.Mutation):
@@ -64,21 +74,26 @@ class DeleteAppConfig(graphene.Mutation):
     Output = AppConfigMutationResponseType
 
     async def mutate(self, info, config_id):
-        pool = await get_db_pool()
-        result = await service.delete_app_config(pool, config_id)
-
-        if result == "DELETE 0":
+        try:
+            pool = await get_db_pool()
+            result = await service.delete_app_config(pool, config_id)
+            if result == "DELETE 0":
+                return AppConfigMutationResponseType(
+                    status_code=404,
+                    status_message="Config not found",
+                    data=None
+                )
             return AppConfigMutationResponseType(
-                status_code=404,
-                status_message="Config not found",
+                status_code=200,
+                status_message="Config deleted successfully",
+                data=f"Deleted ID {config_id}"
+            )
+        except Exception as e:
+            return AppConfigMutationResponseType(
+                status_code=500,
+                status_message=str(e),
                 data=None
             )
-
-        return AppConfigMutationResponseType(
-            status_code=200,
-            status_message="Config deleted successfully",
-            data=f"Deleted ID {config_id}"
-        )
 
 
 class AppConfigMutation(graphene.ObjectType):
