@@ -29,7 +29,7 @@ async def fetch_asset_types(root,info, **kwargs):
             
         lang = kwargs.get("lang", "en-English")
 
-        translating_fields = ["asset_type_name", "description"]
+        translating_fields = ["description"]
 
         translated_data = await get_agents(asset_types, lang, translating_fields)
 
