@@ -35,10 +35,6 @@ class ObjectStoreConfiguration(Mutation):
             if not ok:
                 raise Exception(f"Encryption failed: {encrypted_secret_key}")
             
-
-            print(f"decrypted Keys: {decrypt_key(encrypted_access_key)}, {decrypt_key(encrypted_secret_key)}")
-            
-
             async with db_pool.acquire() as conn:
                 if kwargs["query_type"] == "insert":
                     await conn.execute(
