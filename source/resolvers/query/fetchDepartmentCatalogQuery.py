@@ -26,17 +26,16 @@ async def fetch_department_catalog_resolver(root, info, department_id: int, **kw
 
         if not lang.startswith("en"):
 
-            catalog_fields = ["catalogName", "catalogDescription"]
+            catalog_fields = ["catalog_name", "catalog_description"]
 
             translated_catalogs = await get_agents(result.get("catalogs", []),lang,catalog_fields)
 
             for catalog in translated_catalogs:
-                items = catalog.get("catalogItems", [])
+                items = catalog.get("catalog_items", [])
                 if items:
-                    item_fields = ["catalogDataName"]
+                    item_fields = ["catalog_data_name"]
                     translated_items = await get_agents(items,lang,item_fields) or items
-                    catalog["catalogItems"] = translated_items
-
+                    catalog["catalog_items"] = translated_items
             result["catalogs"] = translated_catalogs
 
         return FetchDepartmentCatalogResponseType(
