@@ -106,11 +106,6 @@ async def mcp_connect_contribution(root, info, **kwargs):
         async with Client(client_transport) as client:
             tools = await client.list_tools()
 
-        # =========================
-        # ✅ TRANSLATION START
-        # =========================
-
-        # Step 1: Convert to dict
         tools_dict = [
             {
                 "name": getattr(tool, "name", ""),
@@ -123,14 +118,11 @@ async def mcp_connect_contribution(root, info, **kwargs):
 
         lang = kwargs.get("lang", "en-English")
 
-        # Step 2: Translate only text fields
         translated_tools = await get_agents(
             tools_dict,
             lang,
             ["name", "description"]
         )
-
-        # Step 3: Convert to Graphene
         tool_details = [
             McpConnectToolItem(
                 name=item.get("name"),
@@ -140,10 +132,6 @@ async def mcp_connect_contribution(root, info, **kwargs):
             )
             for item in translated_tools
         ]
-
-        # =========================
-        # ✅ TRANSLATION END
-        # =========================
 
         return McpConnectContributionOutput(
             status="success",

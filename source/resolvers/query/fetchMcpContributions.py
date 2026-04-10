@@ -34,7 +34,6 @@ async def fetch_mcp_contributions(root, info, **kwargs):
                 data=[],
             )
 
-        # ✅ Step 1: Convert rows → dict (NO schema yet)
         contributions_dict = [
             {
                 "id": row["id"],
@@ -58,7 +57,6 @@ async def fetch_mcp_contributions(root, info, **kwargs):
 
         lang = kwargs.get("lang", "en-English")
 
-        # ✅ Step 2: Translation
         translating_fields = ["name", "department_name", "mcp_type", "publisher"]
 
         translated_data = await get_agents(
@@ -67,7 +65,6 @@ async def fetch_mcp_contributions(root, info, **kwargs):
             translating_fields
         )
 
-        # ✅ Step 3: Apply Graphene schema
         contributions = [
             McpContributionItemModel(
                 id=item["id"],

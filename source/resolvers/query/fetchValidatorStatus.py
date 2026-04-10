@@ -35,7 +35,6 @@ async def fetch_validator_status(root, info, **kwargs):
                 data=None
             )
 
-        # ✅ Step 1: Build dict (NO schema yet)
         data_dict = {
             "agent_id": rows[0]["agent_id"],
             "name": rows[0]["name"],
@@ -55,7 +54,6 @@ async def fetch_validator_status(root, info, **kwargs):
 
         lang = kwargs.get("lang", "en-English")
 
-        # ✅ Step 2: Translate top-level (name)
         top_payload = [{"name": data_dict["name"]}]
 
         translated_top = await get_agents(
@@ -67,7 +65,6 @@ async def fetch_validator_status(root, info, **kwargs):
         if translated_top:
             data_dict["name"] = translated_top[0].get("name", data_dict["name"])
 
-        # ✅ Step 3: Translate validator_name (nested)
         validator_payload = [
             {"validator_name": v.get("validator_name")}
             for v in data_dict.get("validators", [])
@@ -86,7 +83,6 @@ async def fetch_validator_status(root, info, **kwargs):
                     data_dict["validators"][i]["validator_name"]
                 )
 
-        # ✅ Step 4: Apply Graphene schema
         validators = [
             ValidatorStatusModel(
                 validation_id=v["validation_id"],

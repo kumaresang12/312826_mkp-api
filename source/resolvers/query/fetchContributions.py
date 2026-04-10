@@ -9,7 +9,6 @@ from services.languageTranslationService import get_agents
 @require_roles_with_response(FetchContributionsOutputSchema, ADMIN, CONTRIBUTOR)
 async def fetch_contributions(root, info, **kwargs):
     try:
-        # Access user details from context
         user = info.context.get("user")
 
         agent_name = kwargs.get("agentName")
@@ -70,12 +69,10 @@ async def fetch_contributions(root, info, **kwargs):
                     "validator_status": row["validator_status"]
                 })
 
-        # ✅ Convert to list of dict
         contributions_dict = list(meta.values())
 
         lang = kwargs.get("lang", "en-English")
 
-        # ✅ 1. Translate top-level fields
         top_payload = [
             {
                 "name": item["name"],
@@ -99,7 +96,6 @@ async def fetch_contributions(root, info, **kwargs):
         contributions_dict[i]["created_by"]
     )
 
-        # ✅ 2. Translate validator_name (nested)
         validator_payload = []
         index_map = []
 
@@ -123,7 +119,6 @@ async def fetch_contributions(root, info, **kwargs):
                     contributions_dict[i]["data"][j]["validator_name"]
                 )
 
-        # ✅ Now apply schema (Graphene)
         contributions = [
             ContributionItemModel(
                 agent_id=item["agent_id"],
