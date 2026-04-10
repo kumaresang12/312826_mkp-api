@@ -5,32 +5,24 @@ from schemas.graphql.authAgentInputSchema import AgentAuthenticationCreateInput,
 from schemas.graphql.authAgentTypeSchema import AgentAuthenticationMutationResponseType
 from services.encryption.encryptionData import encrypt_key
 
-
-# agent_type = graphene.String(required=True)
-# agent_id = graphene.Int()
-# agent_name = graphene.String()
-# auth_type = graphene.String(required=True)
-# username = graphene.String()
-# password = graphene.String()
-# client_id = graphene.String()
-# client_secret = graphene.String()
-# token_endpoint = graphene.String()
-# token = graphene.String()
-
 def encrypt_data(input_data):
     try:
-        print("the input data is", input_data)
         fields_to_encrypt = ["username", "password", "client_id", "client_secret", "token"]
-        for field in fields_to_encrypt:
-            value  = getattr(input_data, field, None)
-            if value is not None and value!="":
+        result = {}
+        for key, value in vars(input_data).items():
+            if key.startswith("_") or value is None:
+                continue  # skip missing fields always
+            if key in fields_to_encrypt and value != "":
                 encrypted_data, ok = encrypt_key(value)
                 if not ok:
-                    raise Exception(f"Encryption failed for field {field}")
-                setattr(input_data, field, encrypted_data)
-        return input_data
+                    raise Exception(f"Encryption failed for field {key}")
+                result[key] = encrypted_data
+            else:
+                result[key] = value
+        return result
     except Exception as e:
-        raise Exception(f"Error encrypting agent authentication data: {str(e)}")
+        raise Exception(f"Error encrypting agent authentication data: {str(e)}") from e
+
 class CreateAgentAuthentication(graphene.Mutation):
     class Arguments:
         input = AgentAuthenticationCreateInput(required=True)
