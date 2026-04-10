@@ -7,6 +7,8 @@ from schemas.graphql.fetchChatHistorySchema import ChatHistoryOutputSchema, Chat
 from resolvers.query.invokeAgentRuntime import fetch_chat_history as fetch_chat_history_helper
 from resolvers.query.invokeAgentRuntime import generate_next_prompt
 from services.languageTranslationService import get_agents
+from services.encryption.encryptionData import encrypt_key, decrypt_key
+ 
 
 async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
     try:
@@ -146,7 +148,7 @@ async def initial_chat_history(agent_name,agent_type,description):
         
 
         endpoint = llm_config.get("endpoint")
-        api_key = llm_config.get("token")
+        api_key = decrypt_key(str(llm_config.get("token"))) if llm_config.get("token") else None    
         deployment_name = llm_config.get("model")  # model deployment
         api_version = "2024-02-15-preview"
 
