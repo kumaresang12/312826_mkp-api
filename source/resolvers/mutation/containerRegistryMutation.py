@@ -9,6 +9,199 @@ from services.containerRegistryService import (
     call_test_image_pull,
     call_test_image_push,
 )
+from services.encryption.encryptionData import decrypt_key
+
+
+def _decrypt_credentials(username: str, password: str):
+    """
+    Decrypts the encrypted username and password received from the React UI.
+    Returns (decrypted_username, decrypted_password, error_output).
+    error_output is None on success, or a ContainerRegistryOutput on failure.
+    """
+    decrypted_username, ok = decrypt_key(username)
+    if not ok:
+        return None, None, ContainerRegistryOutput(
+            status_code=400,
+            status_message="Failed",
+            result=f"Failed to decrypt username: {decrypted_username}",
+        )
+
+    decrypted_password, ok = decrypt_key(password)
+    if not ok:
+        return None, None, ContainerRegistryOutput(
+            status_code=400,
+            status_message="Failed",
+            result=f"Failed to decrypt password: {decrypted_password}",
+        )
+
+    return decrypted_username, decrypted_password, None
+
+
+class TestRegistryConnectivityMutation(graphene.Mutation):
+    """
+    Tests connectivity and authentication with the external container registry.
+    Requires: registryServer, username (encrypted), password (encrypted).
+    """
+
+    class Arguments:
+        input = ContainerRegistryInput(required=True)
+
+    Output = ContainerRegistryOutput
+
+    async def mutate(self, info, input):
+        try:
+            username, password, err = _decrypt_credentials(input.username, input.password)
+            if err:
+                return err
+
+            result = await call_test_registry_connectivity(
+                registry_server=input.registry_server,
+                username=username,
+                password=password,
+            )
+            return ContainerRegistryOutput(
+                status_code=200,
+                status_message="Success",
+                result=result,
+            )
+        except Exception as e:
+            return ContainerRegistryOutput(
+                status_code=500,
+                status_message="Failed",
+                result=str(e),
+            )
+
+
+class TestImagePullMutation(graphene.Mutation):
+    """
+    Tests read (pull) access by fetching the image manifest from the registry.
+    Requires: registryServer, username (encrypted), password (encrypted), imageName, imageTag.
+    """
+
+    class Arguments:
+        input = ContainerRegistryInput(required=True)
+
+    Output = ContainerRegistryOutput
+
+    async def mutate(self, info, input):
+        try:
+            if not input.image_name or not input.image_tag:
+                return ContainerRegistryOutput(
+                    status_code=400,
+                    status_message="Failed",
+                    result="imageName and imageTag are required for pull test.",
+                )
+
+            username, password, err = _decrypt_credentials(input.username, input.password)
+            if err:
+                return err
+
+            result = await call_test_image_pull(
+                registry_server=input.registry_server,
+                username=username,
+                password=password,
+                image_name=input.image_name,
+                image_tag=input.image_tag,
+            )
+            return ContainerRegistryOutput(
+                status_code=200,
+                status_message="Success",
+                result=result,
+            )
+        except Exception as e:
+            return ContainerRegistryOutput(
+                status_code=500,
+                status_message="Failed",
+                result=str(e),
+            )
+
+
+class TestImagePushMutation(graphene.Mutation):
+    """
+    Tests write (push) access by copying a tiny image then deleting it.
+    Requires: registryServer, username (encrypted), password (encrypted), imageName, imageTag.
+    """
+
+    class Arguments:
+        input = ContainerRegistryInput(required=True)
+
+    Output = ContainerRegistryOutput
+
+    async def mutate(self, info, input):
+        try:
+            if not input.image_name or not input.image_tag:
+                return ContainerRegistryOutput(
+                    status_code=400,
+                    status_message="Failed",
+                    result="imageName and imageTag are required for push test.",
+                )
+
+            username, password, err = _decrypt_credentials(input.username, input.password)
+            if err:
+                return err
+
+            result = await call_test_image_push(
+                registry_server=input.registry_server,
+                username=username,
+                password=password,
+                image_name=input.image_name,
+                image_tag=input.image_tag,
+            )
+            return ContainerRegistryOutput(
+                status_code=200,
+                status_message="Success",
+                result=result,
+            )
+        except Exception as e:
+            return ContainerRegistryOutput(
+                status_code=500,
+                status_message="Failed",
+                result=str(e),
+            )
+
+
+'''
+mutation testRegistryConnectivity {
+    testRegistryConnectivity(input: {
+        registryServer: "<registry-server>"
+        username: "<encrypted-username>"
+        password: "<encrypted-password>"
+    }) {
+        statusCode
+        statusMessage
+        result
+    }
+}
+
+mutation testImagePull {
+    testImagePull(input: {
+        registryServer: "<registry-server>"
+        username: "<encrypted-username>"
+        password: "<encrypted-password>"
+        imageName: "<image-name>"
+        imageTag: "<image-tag>"
+    }) {
+        statusCode
+        statusMessage
+        result
+    }
+}
+
+mutation testImagePush {
+    testImagePush(input: {
+        registryServer: "<registry-server>"
+        username: "<encrypted-username>"
+        password: "<encrypted-password>"
+        imageName: "<image-name>"
+        imageTag: "<image-tag>"
+    }) {
+        statusCode
+        statusMessage
+        result
+    }
+}
+'''
+
 
 
 class TestRegistryConnectivityMutation(graphene.Mutation):
