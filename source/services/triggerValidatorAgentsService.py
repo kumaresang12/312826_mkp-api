@@ -15,7 +15,6 @@ from services.fetchSCMConfigService import fetch_scm_config
 from services.websocketManagerService import ws_manager
 from connector.database import postgresConnector
 import json
-from services.auth.token_service import decrypt_token_if_needed
 import logging
 import os
 from dotenv import load_dotenv
@@ -108,11 +107,11 @@ async def stream( validator_name: str, validation_id: int, *, validator_base_url
                         if not scheme:
                             continue
                 try:
-                    auth_token = decrypt_token_if_needed(access_token)
+                    auth_token = access_token
                 except Exception as e:
                     raise RuntimeError("Validator authentication failed") from e
                 auth_interceptor = BearerTokenAuthInterceptor(auth_token)
-
+                
                 # async with httpx.AsyncClient( timeout=60.0, event_hooks={ "request": [auth_interceptor.intercept] } ) as agent_http_client:
                 httpx_client.event_hooks = { "request": [auth_interceptor.intercept] }
                 client = A2AClient( agent_card=agent_card, httpx_client=httpx_client, )
