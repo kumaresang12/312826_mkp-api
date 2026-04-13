@@ -5,6 +5,7 @@ from connector.database.milvusConnector import connect_to_milvus
 from schemas.createAgentEmbeddingsSchema import create_agent_collection
 from connector.database import postgresConnector
 from services.llmconfigServicegraphql import get_all_llm_configs
+from services.encryption.encryptionData import encrypt_key, decrypt_key
 
 async def load_llm_config():
     db_pool = await postgresConnector.get_db_pool()
@@ -43,10 +44,11 @@ async def generate_query_embedding(text: str) -> list[float]:
         raise ValueError("Embedding input must be a non-empty string")
     
     llm_details = await load_llm_config()
+    Api_key = decrypt_key(str(llm_details[0]["token"]))[0]
     
     # Azure OpenAI
     client = AzureOpenAI(
-        api_key=llm_details[0]["token"],
+        api_key=Api_key,
         api_version=API_VERSION,
         azure_endpoint=llm_details[0]["endpoint"]
     )
