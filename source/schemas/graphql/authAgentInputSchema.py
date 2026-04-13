@@ -20,3 +20,4 @@ class AgentAuthenticationUpdateInput(graphene.InputObjectType):
     client_secret = graphene.String()
     token_endpoint = graphene.String()
     token = graphene.String()
+    agent_id = graphene.Int()
