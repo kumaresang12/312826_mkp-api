@@ -149,9 +149,16 @@ async def require_auth_for_graphql(request: Request, call_next):
             )
     return await call_next(request)
 
+async def graphql_context(request: Request):
+    return {
+        "request": request,
+        "user": getattr(request.state, "user", None),
+        "kafka_producer": getattr(request.app.state, "kafka_producer", None),
+    }
+
 
 # GraphQL App
-graphql_app = GraphQLApp(schema)
+graphql_app = GraphQLApp(schema, context_value=graphql_context)
 app.mount("/graphql", graphql_app)
 
 if __name__ == "__main__":
