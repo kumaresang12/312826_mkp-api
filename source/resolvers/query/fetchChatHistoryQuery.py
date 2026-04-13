@@ -148,7 +148,7 @@ async def initial_chat_history(agent_name,agent_type,description):
         
 
         endpoint = llm_config.get("endpoint")
-        api_key = decrypt_key(str(llm_config.get("token"))) if llm_config.get("token") else None    
+        api_key = decrypt_key(str(llm_config.get("token")))[0] if llm_config.get("token") else None
         deployment_name = llm_config.get("model")  # model deployment
         api_version = "2024-02-15-preview"
 
