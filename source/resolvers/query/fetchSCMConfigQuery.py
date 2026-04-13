@@ -1,6 +1,5 @@
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchSCMConfigSchema import SCMConfigModel, fetchSCMConfigOutputSchema
-from services.encryption.encryptionData import  decrypt_key,encrypt_key
 import base64
 
 async def fetch_scmConfig(root,info):
@@ -23,7 +22,7 @@ async def fetch_scmConfig(root,info):
                 scm_name = r['scm_name'],
                 repo_url = r['repo_url'],
                 organization = r['organization'],
-                token_name = decrypt_key(r['token_name'])[0]
+                token_name = base64.b64decode(r['token_name']).decode()
             )
             for r in records
         ]

@@ -2,7 +2,6 @@ from graphql import GraphQLError
 from graphene import Mutation, String, List, Field
 from schemas.graphql.scmConfigSchema import SCMConfigOutputSchema
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
-from services.encryption.encryptionData import decrypt_key, encrypt_key
 import base64
 
 class SCMConfigMutation(Mutation):
@@ -25,7 +24,7 @@ class SCMConfigMutation(Mutation):
             if kwargs:
                 async with db_pool.acquire() as conn:
                     token = kwargs['token_name']
-                    encoded_token = encrypt_key(token)[0]
+                    encoded_token = base64.b64encode(token.encode()).decode()
                     SCMConfigResult = await conn.execute(
                         """
                         INSERT INTO neump.scm_config (scm_name, repo_url, organization, token_name)
