@@ -11,7 +11,7 @@ def encrypt_data(input_data):
         result = {}
         for key, value in vars(input_data).items():
             if key.startswith("_") or value is None:
-                continue  # skip missing fields always
+                continue 
             if key in fields_to_encrypt and value != "":
                 encrypted_data, ok = encrypt_key(value)
                 if not ok:
@@ -21,7 +21,7 @@ def encrypt_data(input_data):
                 result[key] = value
         return result
     except Exception as e:
-        raise Exception(f"Error encrypting agent authentication data: {str(e)}") from e
+        raise Exception(str(e)) from e
 
 class CreateAgentAuthentication(graphene.Mutation):
     class Arguments:
