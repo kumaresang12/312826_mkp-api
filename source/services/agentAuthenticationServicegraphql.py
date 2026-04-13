@@ -48,7 +48,7 @@ async def update_agent_authentication(pool: Pool, agent_authentication_id: int, 
         values = []
         param_index = 1
 
-        for field in ["auth_type", "username", "password", "client_id", "client_secret", "token_endpoint", "token"]:
+        for field in ["auth_type", "username", "password", "client_id", "client_secret", "token_endpoint", "token", "agent_id"]:
             if field in data:
                 update_fields.append(f"{field} = ${param_index}")
                 values.append(data[field])
