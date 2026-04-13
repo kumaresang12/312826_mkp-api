@@ -177,6 +177,11 @@ from resolvers.mutation.containerRegistryMutation import (
     TestImagePullMutation,
     TestImagePushMutation,
 )
+from resolvers.mutation.saveRegistryConfigMutation import (
+    SaveRegistryConfigMutation,
+    fetch_registry_config_resolver,
+)
+from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 from resolvers.mutation.uploadCatalogPolicies import UploadCatalogPoliciesMutation
 from resolvers.mutation.saveMcpContribution import SaveMcpContribution
 from resolvers.mutation.updateMcpStatusContribution import UpdateMcpStatusContribution
@@ -201,6 +206,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchcatalog = graphene.Field(CatalogOutputSchema, resolver=fetch_catalog)
     validateSCMConf = graphene.Field(FetchToolsOutputSchema, url=graphene.String(required=True),token=graphene.String(required=True),organization=graphene.String(required=True), scmType=graphene.String(required=True), enterpriseId=graphene.String(required=True), resolver=validateSCM)
     fetchscmconfig = graphene.Field(fetchSCMConfigOutputSchema,resolver=fetch_scmConfig)
+    fetchRegistryConfig = graphene.Field(FetchRegistryConfigOutput, resolver=fetch_registry_config_resolver)
     fetchDataHubFileContent = graphene.Field(StoredFileOutputSchema, file_path=graphene.String(required=True), file_name=graphene.String(required=True), resolver=fetch_stored_file)
     catalogSearch = graphene.Field(CatalogSearchResponse,query=graphene.String(required=True),resolver=catalog_semantic_search)
     fetchK8sVersions = graphene.Field(K8sVersionOutputSchema, resolver=fetch_k8s_versions)
@@ -281,5 +287,7 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     testRegistryConnectivity = TestRegistryConnectivityMutation.Field()
     testImagePull = TestImagePullMutation.Field()
     testImagePush = TestImagePushMutation.Field()
+    saveRegistryConfig = SaveRegistryConfigMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation)
+

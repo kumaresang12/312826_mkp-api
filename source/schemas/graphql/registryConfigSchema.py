@@ -1,0 +1,26 @@
+import graphene
+
+
+class RegistryConfigInput(graphene.InputObjectType):
+    registry_server = graphene.String(required=True)
+    username = graphene.String(required=True)
+    password = graphene.String(required=True)
+
+
+class RegistryConfigOutput(graphene.ObjectType):
+    status_code = graphene.Int()
+    status_message = graphene.String()
+    data = graphene.String()
+
+
+class RegistryConfigModel(graphene.ObjectType):
+    id = graphene.Int()
+    registry_server = graphene.String()
+    username = graphene.String()
+
+
+class FetchRegistryConfigOutput(graphene.ObjectType):
+    status_code = graphene.Int()
+    status_message = graphene.String()
+    data = graphene.List(RegistryConfigModel)
+

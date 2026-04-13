@@ -1,4 +1,5 @@
 import os
+import json
 import logging
 from fastmcp import Client
 from services.encryption.encryptionData import decrypt_key
@@ -143,3 +144,70 @@ async def call_test_image_push(
             },
         )
         return _extract_text(result)
+
+
+async def save_registry_config(
+    db_pool,
+    registry_server: str,
+    encrypted_username: str,
+    encrypted_password: str,
+) -> None:
+    """
+    Upserts the container-registry credentials into neump.app_configurations.
+
+    Row shape (mirrors the existing DB convention):
+        config_type  = 'container registry'
+        config_name  = <registry_server>   e.g. 'my-registry.example.com'
+        config_data  = JSON string:
+                       {"registry_username": "<AES-GCM b64>",
+                        "registry_password": "<AES-GCM b64>"}
+        is_active    = TRUE
+
+    Credentials are stored in their already-encrypted form as received from
+    the React UI — no plain-text values are ever written to the database.
+    An existing row for the same config_type + config_name is updated;
+    otherwise a new row is inserted.
+    """
+    config_data = json.dumps({
+        "registry_username": encrypted_username,
+        "registry_password": encrypted_password,
+    })
+
+    async with db_pool.acquire() as conn:
+        existing = await conn.fetchrow(
+            """
+            SELECT id
+            FROM   neump.app_configurations
+            WHERE  config_type = $1
+            AND    config_name = $2
+            """,
+            "container registry",
+            registry_server,
+        )
+
+        if existing:
+            await conn.execute(
+                """
+                UPDATE neump.app_configurations
+                SET    config_data = $1,
+                       is_active   = TRUE,
+                       updated_at  = NOW()
+                WHERE  id = $2
+                """,
+                config_data,
+                existing["id"],
+            )
+            logger.info("Updated container registry config for: %s", registry_server)
+        else:
+            await conn.execute(
+                """
+                INSERT INTO neump.app_configurations
+                    (config_type, config_name, config_data, is_active, created_at, updated_at)
+                VALUES
+                    ($1, $2, $3, TRUE, NOW(), NOW())
+                """,
+                "container registry",
+                registry_server,
+                config_data,
+            )
+            logger.info("Inserted container registry config for: %s", registry_server)

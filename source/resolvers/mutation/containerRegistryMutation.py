@@ -1,5 +1,7 @@
 import graphene
+import logging
 
+from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.containerRegistrySchema import (
     ContainerRegistryInput,
     ContainerRegistryOutput,
@@ -8,7 +10,10 @@ from services.containerRegistryService import (
     call_test_registry_connectivity,
     call_test_image_pull,
     call_test_image_push,
+    save_registry_config,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _build_output(result: str) -> ContainerRegistryOutput:
@@ -33,6 +38,8 @@ def _build_output(result: str) -> ContainerRegistryOutput:
 class TestRegistryConnectivityMutation(graphene.Mutation):
     """
     Tests connectivity and authentication with the external container registry.
+    On success, persists the registry server name and encrypted credentials
+    into neump.app_configurations (config_type = 'container registry').
     Requires: registryServer, username, password.
     """
 
@@ -48,7 +55,35 @@ class TestRegistryConnectivityMutation(graphene.Mutation):
                 username=input.username,
                 password=input.password,
             )
-            return _build_output(result)
+            output = _build_output(result)
+
+            # ── Persist config only when connectivity test passed ──────────
+            if output.status_code == 200:
+                try:
+                    db_pool = await get_db_pool()
+                    if isinstance(db_pool, DBConnectionError):
+                        logger.warning(
+                            "DB unavailable; skipping registry config save: %s",
+                            db_pool.error,
+                        )
+                    else:
+                        # Store the encrypted credentials received from the UI.
+                        # config_type  = 'container registry'
+                        # config_name  = registry_server
+                        # config_data  = {"registry_username": <enc>, "registry_password": <enc>}
+                        await save_registry_config(
+                            db_pool=db_pool,
+                            registry_server=input.registry_server,
+                            encrypted_username=input.username,
+                            encrypted_password=input.password,
+                        )
+                except Exception as db_err:
+                    # DB save failure must NOT fail the connectivity result
+                    # returned to the caller.
+                    logger.error("Failed to save registry config to DB: %s", db_err)
+
+            return output
+
         except Exception as e:
             return ContainerRegistryOutput(
                 status_code=500,
@@ -420,11 +455,7 @@ class TestImagePullMutation(graphene.Mutation):
                 image_name=input.image_name,
                 image_tag=input.image_tag,
             )
-            return ContainerRegistryOutput(
-                status_code=200,
-                status_message="Success",
-                result=result,
-            )
+            return _build_output(result)
         except Exception as e:
             return ContainerRegistryOutput(
                 status_code=500,
@@ -459,11 +490,7 @@ class TestImagePushMutation(graphene.Mutation):
                 image_name=input.image_name,
                 image_tag=input.image_tag,
             )
-            return ContainerRegistryOutput(
-                status_code=200,
-                status_message="Success",
-                result=result,
-            )
+            return _build_output(result)
         except Exception as e:
             return ContainerRegistryOutput(
                 status_code=500,
