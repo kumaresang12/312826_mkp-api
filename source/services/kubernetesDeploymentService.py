@@ -18,6 +18,7 @@ from kubernetes.client.rest import ApiException
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from resolvers.query.fetchSCMConfigQuery import fetch_scmConfig
 from services.llmconfigService import get_llm_config
+from services.encryption.encryptionData import decrypt_key
 
 
 AZURE_OPENAI_API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-01")
@@ -61,6 +62,9 @@ def build_llm_secret_body(agent_name, llm_cfg, auth_value):
     if not auth_value:
         raise RuntimeError("auth_value is None - cannot create secret")
 
+    decrypted_api_key, ok2 = decrypt_key(auth_value)
+    if not ok2:
+        raise RuntimeError("Failed to decrypt API_KEY")
 
     return client.V1Secret(
         metadata=client.V1ObjectMeta(name=f"{agent_name}-secret"),
@@ -70,7 +74,7 @@ def build_llm_secret_body(agent_name, llm_cfg, auth_value):
             "AZURE_OPENAI_ENDPOINT": llm_cfg.endpoint,
             "AZURE_OPENAI_DEPLOYMENT_NAME": llm_cfg.model,
             "AZURE_OPENAI_API_VERSION": AZURE_OPENAI_API_VERSION,
-            "API_KEY": auth_value,
+            "API_KEY": decrypted_api_key,
         },
     )
 
