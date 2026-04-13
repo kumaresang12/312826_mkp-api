@@ -122,7 +122,7 @@ async def fetch_llm_config():
 def initialize_azure_llm(llm_config):
     print("Initializing llm with config")
     endpoint = llm_config.get("endpoint")
-    api_key = decrypt_key(str(llm_config.get("token"))) if llm_config.get("token") else None
+    api_key = decrypt_key(str(llm_config.get("token")))[0] if llm_config.get("token") else None
     deployment_name = llm_config.get("model")
 
     if not endpoint or not api_key or not deployment_name:
@@ -145,6 +145,7 @@ def invoke_custom_llm(llm, system_prompt, prompt):
     ]
 
     result = llm.invoke(messages)
+    
 
     content = result.content
 
@@ -520,7 +521,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                         "token_endpoint": auth_details['token_endpoint']
                     }
                     headers = {
-                    "Authorization": f"{auth_details['auth_type'].capitalize()} {decrypt_key(str(auth_details['client_id']))}:{decrypt_key(str(auth_details['client_secret']))}:{decrypt_key(str(auth_details['token_endpoint']))}",
+                    "Authorization": f"{auth_details['auth_type'].capitalize()} {decrypt_key(str(auth_details['client_id']))[0]}:{decrypt_key(str(auth_details['client_secret']))[0]}:{decrypt_key(str(auth_details['token_endpoint']))[0]}",
                     "Accept": "application/json",
                     }
 
@@ -530,7 +531,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                         "token": auth_details['token']
                     }
                     headers = {
-                        "Authorization": f"{auth_details['auth_type'].capitalize()} {decrypt_key(str(auth_details['token']))}",
+                        "Authorization": f"{auth_details['auth_type'].capitalize()} {decrypt_key(str(auth_details['token']))[0]}",
                         "Accept": "application/json",
                     }
                 elif auth_details['auth_type'] == 'basic':
@@ -540,7 +541,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                         "password": auth_details['password']
                     }
                     headers = {
-                    "Authorization": f"{auth_details['auth_type'].capitalize()} {decrypt_key(str(auth_details['username']))}:{decrypt_key(str(auth_details['password']))}",
+                    "Authorization": f"{auth_details['auth_type'].capitalize()} {decrypt_key(str(auth_details['username']))[0]}:{decrypt_key(str(auth_details['password']))[0]}",
                     "Accept": "application/json",
                     }                
                 
