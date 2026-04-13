@@ -45,13 +45,12 @@ async def generate_query_embedding(text: str) -> list[float]:
     
     llm_details = await load_llm_config()
     Api_key = decrypt_key(str(llm_details[0]["token"]))[0]
-    Azure_endpoint = decrypt_key(str(llm_details[0]["endpoint"]))[0]
     
     # Azure OpenAI
     client = AzureOpenAI(
         api_key=Api_key,
         api_version=API_VERSION,
-        azure_endpoint=Azure_endpoint
+        azure_endpoint=llm_details[0]["endpoint"]
     )
 
     response = client.embeddings.create(
