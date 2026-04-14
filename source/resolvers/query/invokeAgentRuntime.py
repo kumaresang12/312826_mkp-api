@@ -8,6 +8,7 @@ from services.invoke_hosted_agents import invoke_hosted_agent
 from services.VertexAIService import invoke_vertex_ai_runtime
 from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSchema,AgentRuntimeOutputDetails
 from config.config import FOUNDRY_API_KEY
+from services.agentAsMcpClient import agent_as_mcp_client
 from services.languageTranslationService import get_agents
 
 
@@ -171,6 +172,7 @@ async def update_chat_history(runtime_session_id,username,asset_id,user_prompt,a
             )
 
             if chat_history:
+                print("Existing chat history found, updating conversation.")
                 conversation = chat_history['conversation']
                 if isinstance(conversation, str):
                     conversation = json.loads(conversation)
@@ -348,7 +350,7 @@ async def generate_next_prompt(conversation_history, agent_details, turn_count):
 async def fetch_agent_authentication_details(agent_id,db_pool):
     # This function can be used to fetch the authentication details for a given agent from the database
     # based on the agent name or any other identifier available in the agent details
-    print("Fetching authentication details for agent_id: ", agent_id)
+    print("Fetching authentication details for agent_id: ")
     if isinstance(db_pool, DBConnectionError):
         raise Exception(str(db_pool.error))
     async with db_pool.acquire() as conn:
@@ -415,8 +417,8 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         input_data = json.dumps({"prompt": user_prompt})
         runtime_session_id = session_id
         agent_response = ""
-
-        print(f"Service type from DB: '{service}'")
+        mcp_input_required = None
+        print(f"Service type from DB: ")
 
 
         #check the agent runtime type and call the respective invocation function
@@ -455,7 +457,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             if not agent_response and isinstance(response, dict):
                 agent_response = json.dumps(response)
         
-        if service == 'Microsoft_Foundry':
+        elif service == 'Microsoft_Foundry':
             print("inside the Microsoft Foundry agent invocation logic")
             # Call the Microsoft Foundry agent invocation function
             agent_runtime_arn = agent_endpoint  # Assuming the ARN is stored in the agent_endpoint field    
@@ -477,7 +479,14 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             # Call the hosted agent invocation function here
             response = await invoke_hosted_agent(agent_endpoint, extra_variables)
             agent_response = response if isinstance(response, str) else json.dumps(response)
-            
+        
+        elif service == 'External' and  agent_as_mcp:
+            agent_auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
+            auth_details = dict(agent_auth_details)
+            agent_as_mcp_response = await agent_as_mcp_client(auth_details, agent_endpoint, session_id, user_prompt)
+            agent_response = agent_as_mcp_response.get("response", "") if isinstance(agent_as_mcp_response, dict) else str(agent_as_mcp_response)
+            mcp_input_required = agent_as_mcp_response.get("input_required") if isinstance(agent_as_mcp_response, dict) else None
+
         #this function is called when agent is deployed in same cluster so we have Below details for thsi type 
         elif service == 'Internal':
             print("inside the Internal agent invocation logic")
@@ -636,7 +645,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             #Azure OpenAI API call
             agent_response = invoke_custom_llm(llm,system_prompt, prompt)
             #call the function that will generate the next prompt based on the agentCore response 
-        
+
         if not agent_response:
             raise Exception(f"No response received. Service type '{service}' may be unsupported or the agent returned an empty response.")
 
@@ -649,8 +658,9 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             except Exception as prompt_err:
                 raise Exception(f"Failed to generate next prompts: {str(prompt_err)}")
 
-        #update the chat history with the user prompt and agent response
-        update_chat_history_response = await update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response)
+        if not agent_as_mcp:
+            #update the chat history with the user prompt and agent response
+            update_chat_history_response = await update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response)
         
         translating_data = [
             {
@@ -667,12 +677,12 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         return InvokeAgentRuntimeOutputSchema(
             status_code=200,
             status_message="Invocation successful",
-            data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt_response)
+            data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt_response, expected_format=json.dumps(mcp_input_required) if mcp_input_required else None)
         )
     except Exception as e:
         error_msg = str(e) or f"{type(e).__name__} - No details available"
         return InvokeAgentRuntimeOutputSchema(
             status_code=500,
             status_message="Invocation failed",
-            data=AgentRuntimeOutputDetails(agent_response=f"Failed to invoke agent runtime. Error: {error_msg}", next_prompt=[])
+            data=AgentRuntimeOutputDetails(agent_response=f"Failed to invoke agent runtime. Error: {error_msg}", next_prompt=[], expected_format=None)
         )
