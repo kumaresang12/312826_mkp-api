@@ -172,6 +172,12 @@ async def upload_artifact(event):
             f"/validations/{content['metadata']['validation_id']}"
             f"/report.json"
         ))
+
+    payload = json.loads(tool_response[0]["text"])
+    upload_status_code = payload.get("status_code")
+    if int(upload_status_code) >= 400:
+        raise Exception("Artifact upload failed")
+
     return tool_response
 
 
@@ -292,7 +298,7 @@ async def run_single_check( *, validator_name: str, validation_id: int, validato
                 )
 
                 if all_finished:
-                    await update_data_object_store(
+                    manifest_update_response = await update_data_object_store(
                         file_path=f"contribution/agent/{payload['contribution_id']}/manifest/manifest.json",
                         file_name="manifest.json",
                         updates={
@@ -301,6 +307,11 @@ async def run_single_check( *, validator_name: str, validation_id: int, validato
                         },
                         update_handler=compliance_check_status_update,
                     )
+                    
+                    manifest_payload = json.loads(manifest_update_response[0]["text"])
+                    manifest_status_code = manifest_payload.get("status_code")
+                    if manifest_status_code is not None and int(manifest_status_code) >= 400:
+                        raise Exception("Manifest update failed")
 
                     # Clear replay buffer
                     ws_manager.clear_user_buffer(user)

@@ -1,4 +1,5 @@
 from uuid import uuid4
+import json
 from graphene import Mutation, String, Int, Float, NonNull, List, Boolean, JSONString
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.saveContributionSchema import SaveContributionOutputSchema
@@ -129,7 +130,10 @@ class SaveContributionMutation(Mutation):
                 file_path= f"contribution/agent/{contribution_id}/manifest/manifest.json"
             )
 
-            if not tool_response:
+            payload = json.loads(tool_response[0]["text"])
+            upload_status_code = payload.get("status_code")
+
+            if int(upload_status_code) >= 400:
                 return SaveContributionOutputSchema(
                     status_code=500,
                     status_message="Failed",
