@@ -71,7 +71,7 @@ async def fetch_llm_config():
             """
             SELECT model,endpoint,token
             FROM neump.llm_config
-            WHERE llm_id = 3
+            WHERE model = 'gpt-5.2'
             """
         )
 
