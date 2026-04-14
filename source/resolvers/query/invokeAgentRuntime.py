@@ -30,6 +30,7 @@ def invoke_foundry_agent(agent_runtime_arn: str, agent_display_name: str, user_i
     Returns:
         Dict containing the agent response
     """
+    print(f"execution of founry agent logic")
     foundry_agent_url = agent_runtime_arn
 
     # Use provided api_key or fall back to module-level FOUNDRY_API_KEY
@@ -37,9 +38,6 @@ def invoke_foundry_agent(agent_runtime_arn: str, agent_display_name: str, user_i
         api_key = FOUNDRY_API_KEY
 
     foundry_agent_name = "".join(agent_display_name.lower().split()) if agent_display_name else agent_display_name
-
-
-    print(f"Invoking Foundry agent '{foundry_agent_name}' at {foundry_agent_url} with session_id: {session_id}","#####################################body input#########################")
 
     headers = {
         "api-key": api_key,
@@ -101,6 +99,7 @@ def invoke_foundry_agent(agent_runtime_arn: str, agent_display_name: str, user_i
 
 
 async def fetch_llm_config():
+    print("Fetching LLM configuration Details")
     db_pool = await get_db_pool()
     if isinstance(db_pool, DBConnectionError):
         raise Exception(str(db_pool.error))
@@ -121,6 +120,7 @@ async def fetch_llm_config():
 
 
 def initialize_azure_llm(llm_config):
+    print("Initializing llm with config")
     endpoint = llm_config.get("endpoint")
     api_key = llm_config.get("token")
     deployment_name = llm_config.get("model")
@@ -136,8 +136,6 @@ def initialize_azure_llm(llm_config):
         temperature=0
     )
 
-    print("Initialized AzureChatOpenAI:")
-
     return llm
 
 def invoke_custom_llm(llm, system_prompt, prompt):
@@ -147,10 +145,8 @@ def invoke_custom_llm(llm, system_prompt, prompt):
     ]
 
     result = llm.invoke(messages)
-    print("Raw AI response:")
 
     content = result.content
-    print("AI response content:")
 
     return content
 
@@ -174,7 +170,6 @@ async def update_chat_history(runtime_session_id,username,asset_id,user_prompt,a
                 """,
                 runtime_session_id
             )
-            print("Fetched chat history record:")
 
             if chat_history:
                 print("Existing chat history found, updating conversation.")
@@ -209,10 +204,10 @@ async def update_chat_history(runtime_session_id,username,asset_id,user_prompt,a
                 )  
         return conversation
     except Exception as e:
-        print(f"ERROR while updating chat history: {str(e)}")
         raise Exception("Failed to update chat history.")
 
 def format_conversation(history: list[dict]) -> str:
+    print("Formatting conversation history for prompt")
     """Format message history into a readable string."""
     if not history:
         return "(No prior conversation)"
@@ -230,6 +225,7 @@ def format_conversation(history: list[dict]) -> str:
 
 async def fetch_chat_history(session_id):
     try:
+        print("Fetching chat history")
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
             raise Exception(str(db_pool.error))
@@ -256,6 +252,7 @@ async def fetch_chat_history(session_id):
 
 
 def parse_json_response(response: str) -> list:
+    print("Parsing JSON response from LLM")
     """Parse JSON from LLM response, handling common quirks."""
     cleaned = response.strip()
 
@@ -268,30 +265,6 @@ def parse_json_response(response: str) -> list:
 
     return json.loads(cleaned)
 
-# def fallback_questions(turn_count: int) -> list[str]:
-#     """Stage-appropriate fallback questions when generation fails."""
-#     if turn_count <= 1:
-#         return [
-#             "What can you help me with?",
-#             "What are your key capabilities?",
-#             "Can you walk me through how you work?",
-#             "What should I know before we start?",
-#         ]
-#     elif turn_count <= 4:
-#         return [
-#             "Can you go deeper on that last point?",
-#             "Can you give me a concrete example?",
-#             "What are the common pitfalls here?",
-#             "How does this compare to alternatives?",
-#         ]
-#     else:
-#         return [
-#             "Can you build me a template for this?",
-#             "What would you recommend as next steps?",
-#             "Are there edge cases I should watch for?",
-#             "Can you summarize what we've covered so far?",
-#         ]
-
 async def generate_next_prompt(conversation_history, agent_details, turn_count):
     try:
         #Fetch Azure OpenAI credentials from Vault
@@ -300,7 +273,7 @@ async def generate_next_prompt(conversation_history, agent_details, turn_count):
         llm = initialize_azure_llm(llm_config)
         # Build prompt with agent context
         agent_name = agent_details.get("agent_name", "AI Assistant")
-        agent_type = agent_details.get("agent_type", "general assistant")
+        capabilities = agent_details.get("capabilities", "general assistant")
         description = agent_details.get("description", "No description available.")
 
 
@@ -325,7 +298,7 @@ async def generate_next_prompt(conversation_history, agent_details, turn_count):
         # --- Format conversation history ---
         formatted_history = format_conversation(conversation_history)
 
-        prompt = f"""You are {agent_name}, a {agent_type}.
+        prompt = f"""You are {agent_name}, a {capabilities}.
                 {description}
 
                 Below is the recent conversation (most recent at the bottom):
@@ -353,23 +326,19 @@ async def generate_next_prompt(conversation_history, agent_details, turn_count):
                 Example output:
                 ["Question 1", "Question 2", "Question 3", "Question 4"]"""
 
-        print("prompt details : ")
         system_prompt = (
                     "You are a question generator. You analyze conversations and produce "
                     "natural, context-aware follow-up questions. Respond with ONLY a JSON array."
                 )        #Azure OpenAI API call
         response = invoke_custom_llm(llm, system_prompt, prompt)
         parsed = parse_json_response(response)
-        print("Parsed response:")
         if (
             isinstance(parsed, list)
             and 3 <= len(parsed) <= 4
             and all(isinstance(q, str) for q in parsed)
         ):
-            print("Generated suggestions:")
             return parsed
 
-        print(f"Unexpected response shape, falling back. Got:")
         return []
 
     except Exception as e:
@@ -402,6 +371,8 @@ async def fetch_agent_authentication_details(agent_id,db_pool):
 
 async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,username,user_prompt,session_id,lang,extra_variables=None): 
     try:
+        print("Runtime invocation handler called")
+        generate_next_prompt_response = []
         if extra_variables is None:
             extra_variables = {}
         #fetch the agent runtime details from runtime registry based on asset id and agent runtime type
@@ -419,7 +390,6 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             )
             if not agent_details:
                 raise Exception(f"No agent details found for asset_id: {asset_id}")
-            print("runtime registry agent table details : ")
 
             #fetch runtime details from runtime registry based on runtine name
             result = await conn.fetchrow(
@@ -433,10 +403,9 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
 
             if not result:
                 raise Exception(f"No  runtime found for runtime: {agent_details.get('runtime')}")
-            print("runtime registry agent table details : ")
 
         agent_name = agent_details.get("name")
-        agent_type = agent_details.get("capabilities")
+        capabilities = agent_details.get("capabilities")
         description = agent_details.get("description")
         agent_endpoint = agent_details.get("agent_endpoint")
         agent_as_mcp = agent_details.get("agentasmcp")
@@ -454,9 +423,9 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
 
         #check the agent runtime type and call the respective invocation function
         if service == 'AWS_Bedrock_AgentCore':
+            print("inside the AWS bed Rock agentcore Execution logic")
             agent_runtime_arn = agent_endpoint
-            region = "eu-central-1" 
-            print("inside the AWS bed Rock agentcore function")
+            region = "eu-central-1"
             response = invoke_agentCore_runtime(
                 agent_runtime_arn=agent_runtime_arn,
                 input_data=input_data,
@@ -465,10 +434,10 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 qualifier="DEFAULT"
             )
             
-            print("AgentCore response : ")
             agent_response = response["response"]
             
         elif service == 'Google_Vertex_AI':
+            print("inside the Google Vertex AI agent invocation logic")
             agent_runtime_resource = agent_endpoint
             runtime_details = result.get("runtime_output_registration_details") or {}
             if isinstance(runtime_details, str):
@@ -477,7 +446,6 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             gcp_region = result.get("region") or runtime_details.get("region", "us-east4")
             if not gcp_project_id:
                 raise Exception("GCP project_id not found in runtime registry details for Google_Vertex_AI")
-            print(f"Invoking Vertex AI agent: ")
             response = invoke_vertex_ai_runtime(
                 agent_runtime_name=agent_runtime_resource,
                 input_data=input_data,
@@ -485,12 +453,12 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                 region=gcp_region,
                 runtime_session_id=runtime_session_id,
             )
-            print("Vertex AI response:")
             agent_response = response.get("output", "") if isinstance(response, dict) else str(response)
             if not agent_response and isinstance(response, dict):
                 agent_response = json.dumps(response)
         
         elif service == 'Microsoft_Foundry':
+            print("inside the Microsoft Foundry agent invocation logic")
             # Call the Microsoft Foundry agent invocation function
             agent_runtime_arn = agent_endpoint  # Assuming the ARN is stored in the agent_endpoint field    
 
@@ -506,7 +474,8 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             agent_response = foundry_response["response"]
 
 
-        elif service == 'External' and not agent_as_mcp:
+        elif service == 'External' and agent_as_mcp == False:
+            print("inside the External agent invocation logic")
             # Call the hosted agent invocation function here
             response = await invoke_hosted_agent(agent_endpoint, extra_variables)
             agent_response = response if isinstance(response, str) else json.dumps(response)
@@ -520,8 +489,9 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
 
         #this function is called when agent is deployed in same cluster so we have Below details for thsi type 
         elif service == 'Internal':
-            print("inside hosted agent invocation logic")
+            print("inside the Internal agent invocation logic")
             if agent_type == 'source_code':
+                print("Invoking source code agent with no authentication")
                 # For source code agents, we assume no authentication is needed and the payload is just the user prompt and session ID.
                 headers = {
                     "Content-Type": "application/json",
@@ -532,9 +502,24 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                     "session_id": session_id,
                     "reset_session": False
                 }
+                try:
+                    response = requests.post(
+                        agent_endpoint,
+                        headers=headers,
+                        json=payload
+                    )
+                    print("response details : ",response)
+                    response.raise_for_status()
+                except requests.RequestException as exc:
+                    return InvokeAgentRuntimeOutputSchema(
+                        status_code=500,
+                        status_message="Invocation failed",
+                        data=AgentRuntimeOutputDetails(agent_response="Failed to get the response from server", next_prompt=[])
+                    )
+
             else:
+                print("Fetching authentication details for internal agent invocation")
                 auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
-                print("Fetched authentication details from DB: ")
                 if auth_details['auth_type'] == 'oauth' or auth_details['auth_type'] == 'jwt':
                     auth_details = {
                         "auth_type": auth_details['auth_type'],
@@ -547,7 +532,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                     "Accept": "application/json",
                     }
 
-                if auth_details['auth_type'] == 'api_key' or auth_details['auth_type'] == 'bearer':
+                elif auth_details['auth_type'] == 'api_key' or auth_details['auth_type'] == 'bearer':
                     auth_details = {
                         "auth_type": auth_details['auth_type'],
                         "token": auth_details['token']
@@ -556,7 +541,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                         "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['token']}",
                         "Accept": "application/json",
                     }
-                if auth_details['auth_type'] == 'basic':
+                elif auth_details['auth_type'] == 'basic':
                     auth_details = {
                         "auth_type": auth_details['auth_type'],
                         "username": auth_details['username'],
@@ -565,40 +550,35 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
                     headers = {
                     "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['username']}:{auth_details['password']}",
                     "Accept": "application/json",
-                    }
-                print("Fetched authentication details: ")
-                
+                    }                
                 
                 # Using form-data style payload to match curl -F behavior.
                 payload = {
-                    "message": "Hello",
+                    "message": user_prompt,
                     "session_id": session_id
                 }
 
-            try:
-                response = requests.post(
-                    agent_endpoint,
-                    headers=headers,
-                    data=payload
-                )
-                print("response details : ")
-                response.raise_for_status()
-            except requests.RequestException as exc:
-                return InvokeAgentRuntimeOutputSchema(
-                    status_code=500,
-                    status_message="Invocation failed",
-                    data=AgentRuntimeOutputDetails(agent_response="Failed to get the response from server", next_prompt=[])
-                )
+                try:
+                    response = requests.post(
+                        agent_endpoint,
+                        headers=headers,
+                        data=payload
+                    )
+                    response.raise_for_status()
+                except requests.RequestException as exc:
+                    return InvokeAgentRuntimeOutputSchema(
+                        status_code=500,
+                        status_message="Invocation failed",
+                        data=AgentRuntimeOutputDetails(agent_response="Failed to get the response from server", next_prompt=[])
+                    )
 
             try:
-                print("Raw response text:")
                 if agent_type == 'source_code':
                     agent_response = response.json().get('output')
                     generate_next_prompt_response = response.json().get('suggested_questions')
                     user_input_needed = response.json().get('needs_user_input')
                 else:
                     agent_response = response.json().get('response')
-                print("agent response for the custom service:", agent_response)
             except ValueError:
                 return InvokeAgentRuntimeOutputSchema(
                     status_code=500,
@@ -610,13 +590,13 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             # pass
 
         elif service == 'Custom':
-            print("Custom agent invocation logic goes here")
+            print("Custom service invocation logic")
             llm_config = await fetch_llm_config()
             
             llm = initialize_azure_llm(llm_config)
             # Build prompt with agent context
             prompt = f"""
-                You are {agent_name}, a {agent_type}.
+                You are {agent_name}, a {capabilities}.
 
                 Your role is to respond to the user’s query based on your expertise and defined scope.
 
@@ -664,29 +644,24 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             system_prompt = "You are a helpful assistant that answers user queries with validation and relevance checks. Always ensure your response is accurate and based on the provided information. If the user's query is unclear, ask for clarification. If the query is outside your knowledge, politely decline to answer."
             #Azure OpenAI API call
             agent_response = invoke_custom_llm(llm,system_prompt, prompt)
-            print("Parsed response:")
             #call the function that will generate the next prompt based on the agentCore response 
 
         if not agent_response:
             raise Exception(f"No response received. Service type '{service}' may be unsupported or the agent returned an empty response.")
 
-        generate_next_prompt_response = []
 
         if agent_type != 'source_code':
             chat_history = await fetch_chat_history(runtime_session_id)
             turn_count = len(chat_history)
             try:
-                generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "agent_type": agent_type, "description": description}, turn_count=turn_count)
+                generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "capabilities": capabilities, "description": description}, turn_count=turn_count)
             except Exception as prompt_err:
-                print(f"Warning: next-prompt generation failed, using fallback. Error: {prompt_err}")
-            print(f"Next prompt generation response: {generate_next_prompt_response}")
+                raise Exception(f"Failed to generate next prompts: {str(prompt_err)}")
 
-        #update the chat history with the user prompt and agent response
         if not agent_as_mcp:
+            #update the chat history with the user prompt and agent response
             update_chat_history_response = await update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response)
-            print(f"Chat history after AI response update:")
-            print(f"Chat history after AI response update: {update_chat_history_response}")
-
+        
         translating_data = [
             {
                 "agent_response" : agent_response,
@@ -706,7 +681,6 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         )
     except Exception as e:
         error_msg = str(e) or f"{type(e).__name__} - No details available"
-        print(f"ERROR while invoking agent runtime: [{type(e).__name__}] {error_msg}")
         return InvokeAgentRuntimeOutputSchema(
             status_code=500,
             status_message="Invocation failed",
