@@ -58,9 +58,7 @@ class UpdateAgentAuthentication(graphene.Mutation):
         pool = await get_db_pool()
         try:
             input_data = encrypt_data(input)
-            print("input_data", input_data)
             updated = await service.update_agent_authentication(pool, agent_authentication_id, dict(input_data))
-            print("updated=", updated)
 
             if not updated:
                 return AgentAuthenticationMutationResponseType(
