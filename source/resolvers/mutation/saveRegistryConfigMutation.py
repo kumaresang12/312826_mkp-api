@@ -24,6 +24,7 @@ class SaveRegistryConfigMutation(graphene.Mutation):
         try:
             result = await save_registry_config(
                 registry_server=input.registry_server,
+                registry_type=input.registry_type,
                 username=input.username,
                 password=input.password,
             )
@@ -57,6 +58,7 @@ async def fetch_registry_config_resolver(root, info):
                 RegistryConfigModel(
                     id=r["id"],
                     registry_server=r["registry_server"],
+                    registry_type=r["registry_type"],
                     username=r["username"],
                 )
                 for r in rows
@@ -75,6 +77,7 @@ async def fetch_registry_config_resolver(root, info):
 mutation saveRegistryConfig {
     saveRegistryConfig(input: {
         registryServer: "<registry-server>"
+        registryType: "gitlab"
         username: "<username>"
         password: "<password>"
     }) {
@@ -92,6 +95,7 @@ query fetchRegistryConfig {
         data {
             id
             registryServer
+            registryType
             username
         }
     }

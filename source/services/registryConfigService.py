@@ -19,15 +19,21 @@ def _b64_decode(value: str) -> str:
     return base64.b64decode(value).decode()
 
 
-async def save_registry_config(registry_server: str, username: str, password: str) -> dict:
+async def save_registry_config(
+    registry_server: str,
+    registry_type: str,
+    username: str,
+    password: str,
+) -> dict:
     """
     Upsert container-registry credentials into neump.app_configurations.
 
-    Row mapping (matches existing DB convention):
+    Row mapping:
         config_type  = 'container registry'
-        config_name  = <registry_server>        e.g. 'my-registry.example.com'
+        config_name  = <registry_type>   e.g. 'gitlab', 'Azure', 'AWS'
         config_data  = JSON string:
                        {
+                         "registry":          "<registry_server>",
                          "registry username": "<base64-encoded username>",
                          "registry password": "<base64-encoded password>"
                        }
@@ -43,6 +49,7 @@ async def save_registry_config(registry_server: str, username: str, password: st
         raise Exception(str(db_pool.error))
 
     config_data = json.dumps({
+        "registry": registry_server,
         "registry username": username,
         "registry password": password,
     })
@@ -56,7 +63,7 @@ async def save_registry_config(registry_server: str, username: str, password: st
             AND    config_name = $2
             """,
             _CONFIG_TYPE,
-            registry_server,
+            registry_type,
         )
 
         if existing:
@@ -71,7 +78,7 @@ async def save_registry_config(registry_server: str, username: str, password: st
                 config_data,
                 existing["id"],
             )
-            logger.info("Updated container registry config for: %s", registry_server)
+            logger.info("Updated container registry config for: %s (%s)", registry_type, registry_server)
         else:
             result = await conn.execute(
                 """
@@ -81,10 +88,10 @@ async def save_registry_config(registry_server: str, username: str, password: st
                     ($1, $2, $3, TRUE, NOW(), NOW())
                 """,
                 _CONFIG_TYPE,
-                registry_server,
+                registry_type,
                 config_data,
             )
-            logger.info("Inserted container registry config for: %s", registry_server)
+            logger.info("Inserted container registry config for: %s (%s)", registry_type, registry_server)
 
     success = result is not None and ("INSERT" in result or "UPDATE" in result)
     return {"success": success, "message": result}
@@ -116,12 +123,15 @@ async def fetch_registry_config() -> list:
     for r in rows:
         try:
             data = json.loads(r["config_data"])
+            registry_server = data.get("registry", "")
             username = data.get("registry username", "")
         except Exception:
+            registry_server = ""
             username = ""
         result.append({
             "id": r["id"],
-            "registry_server": r["config_name"],
+            "registry_server": registry_server,
+            "registry_type": r["config_name"],
             "username": username,
         })
     return result
