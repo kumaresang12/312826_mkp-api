@@ -31,6 +31,7 @@ global:
     SCM_MCP_URL: "###SCM_MCP_URL###"
     DB_MCP_URL: "###DB_MCP_URL###"
     MILVUS_MCP_URL: "###MILVUS_MCP_URL###"
+    ENCRYPTION_KEY: "###ENCRYPTION_KEY###"
     STORAGE_MCP_URL: "###STORAGE_MCP_URL###"
     CLOUDFRONT_COOKIE_PATHS: "###CLOUDFRONT_COOKIE_PATHS###"    #comma separated list of paths eg: "/contribution,/assets"
     SECRET_STORE_MCP_URL: "###SECRET_STORE_MCP_URL###"

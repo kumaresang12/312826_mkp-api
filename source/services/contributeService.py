@@ -11,6 +11,7 @@ import re
 from typing import Callable
 from dotenv import load_dotenv
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
+from services.encryption.encryptionData import decrypt_key
 
 if os.path.exists(".env"):
     load_dotenv()
@@ -669,20 +670,34 @@ async def fetch_object_storage_config():
     async with db_pool.acquire() as connection:
         records = await connection.fetch(query)
 
-    return [
-        ObjectStorageConfigModel(
-            object_storage_id=r["object_storage_id"],
-            storage_type=r["storage_type"],
-            bucket_name=r["bucket_name"],
-            region=r["region"],
-            access_key=base64.b64decode(r["access_key"]).decode()
-                if r["access_key"] else None,
-            secret_key=base64.b64decode(r["secret_key"]).decode()
-                if r["secret_key"] else None,
-            is_active=r["is_active"]
+    object_storage_config = []
+    for r in records:
+        access_key = None
+        secret_key = None
+
+        if r["access_key"]:
+            access_key, ok = decrypt_key(r["access_key"])
+            if not ok:
+                raise Exception("Decryption failed for access_key")
+
+        if r["secret_key"]:
+            secret_key, ok = decrypt_key(r["secret_key"])
+            if not ok:
+                raise Exception("Decryption failed for secret_key")
+
+        object_storage_config.append(
+            ObjectStorageConfigModel(
+                object_storage_id=r["object_storage_id"],
+                storage_type=r["storage_type"],
+                bucket_name=r["bucket_name"],
+                region=r["region"],
+                access_key=access_key,
+                secret_key=secret_key,
+                is_active=r["is_active"]
+            )
         )
-        for r in records
-    ]
+
+    return object_storage_config
 
 
 async def get_active_object_storage_context():
