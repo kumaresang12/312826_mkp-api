@@ -23,7 +23,7 @@ async def fetch_scmConfig(root,info):
                 scm_name = r['scm_name'],
                 repo_url = r['repo_url'],
                 organization = r['organization'],
-                token_name = decrypt_key(r['token_name'])
+                token_name = decrypt_key(r['token_name'])[0]
             )
             for r in records
         ]
