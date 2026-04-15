@@ -40,6 +40,8 @@ COPY --from=builder /build/resolvers ./resolvers
 COPY --from=builder /build/main.pyc ./main.pyc
 COPY --from=builder /build/graphqlSchema.pyc ./graphqlSchema.pyc
 
+ENV PYTHONUNBUFFERED=1
+
 # Make sure your main script entry is compiled
 EXPOSE 8030
 
