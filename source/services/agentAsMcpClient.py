@@ -6,6 +6,7 @@ from fastmcp.client.transports import StreamableHttpTransport
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from langchain_core.messages import ToolMessage
 from langchain_openai import AzureChatOpenAI
+from services.encryption.encryptionData import decrypt_key
 
 class MCPClient:
     def __init__(self, agent_url, auth_details):
@@ -82,7 +83,7 @@ async def fetch_llm_config():
 
 def initialize_azure_llm(llm_config):
     endpoint = llm_config.get("endpoint")
-    api_key = llm_config.get("token")
+    api_key = decrypt_key(str(llm_config.get("token")))[0] if llm_config.get("token") else None
     deployment_name = llm_config.get("model")
 
     if not endpoint or not api_key or not deployment_name:
@@ -228,7 +229,7 @@ def parse_input_required(response_content):
 async def agent_as_mcp_client(auth_details, agent_url, session_id, user_prompt):
     transport = StreamableHttpTransport(
         url=agent_url,
-        auth=BearerAuth(auth_details['token']),
+        auth=BearerAuth(decrypt_key(auth_details['token'])[0]),
         httpx_client_factory=lambda **kwargs: httpx.AsyncClient(
             **kwargs,
             timeout=httpx.Timeout(60, read=120),  # 60s default, 120s for read (SSE stream)
