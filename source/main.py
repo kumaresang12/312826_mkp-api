@@ -139,7 +139,7 @@ async def require_auth_for_graphql(request: Request, call_next):
             request.state.user = {
                 "username": token_data.get("username"),
                 "email": token_data.get("email"),
-                "roles": token_data.get("realm_access", {}).get("roles", [])
+                "roles": token_data.get("resource_access", {}).get("marketplace-backend-core", {}).get("roles", [])
             }
 
         except Exception:
