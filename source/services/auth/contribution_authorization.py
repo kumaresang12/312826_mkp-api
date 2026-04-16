@@ -1,15 +1,7 @@
 from functools import wraps
-import re
 from services.auth.contibution_roles import USER
 from schemas.graphql.saveContributionSchema import SaveContributionOutputSchema
 from schemas.graphql.saveMcpContributionSchema import SaveMcpContributionOutput, SaveMcpContributionData
-
-
-def _match_role_pattern(user_roles, role_pattern: str) -> bool:
-    return any(
-        isinstance(user_role, str) and re.search(role_pattern, user_role)
-        for user_role in (user_roles or [])
-    )
 
 def require_roles_with_response(response_model, *allowed_roles):
     """
@@ -34,7 +26,7 @@ def require_roles_with_response(response_model, *allowed_roles):
 
             # Role not allowed
             role_patterns = allowed_roles or (USER,)
-            if not any(_match_role_pattern(user_roles, pattern) for pattern in role_patterns):
+            if not any(role in user_roles for role in role_patterns):
                 return response_model(
                     status_code=401,
                     status_message="Unauthorized",
@@ -55,7 +47,7 @@ def require_save_contribution_roles(*allowed_roles):
             user_roles = user.get("roles", []) if user else []
 
             role_patterns = allowed_roles or (USER,)
-            if not user or not any(_match_role_pattern(user_roles, pattern) for pattern in role_patterns):
+            if not user or not any(role in user_roles for role in role_patterns):
                 return SaveContributionOutputSchema(
                     status_code=401,
                     status_message="Unauthorized",
@@ -82,7 +74,7 @@ def require_save_mcp_contribution_roles(*allowed_roles):
             user_roles = user.get("roles", []) if user else []
 
             role_patterns = allowed_roles or (USER,)
-            if not user or not any(_match_role_pattern(user_roles, pattern) for pattern in role_patterns):
+            if not user or not any(role in user_roles for role in role_patterns):
                 return SaveMcpContributionOutput(
                     status="failed",
                     status_message="Unauthorized",
@@ -95,3 +87,4 @@ def require_save_mcp_contribution_roles(*allowed_roles):
 
     return decorator
 
+ 

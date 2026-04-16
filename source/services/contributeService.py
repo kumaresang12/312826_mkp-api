@@ -7,7 +7,6 @@ from langchain_mcp_adapters.client import MultiServerMCPClient
 from fastmcp import Client
 import json
 import os
-import re
 from typing import Callable
 from dotenv import load_dotenv
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
@@ -15,9 +14,6 @@ from services.encryption.encryptionData import decrypt_key
 
 if os.path.exists(".env"):
     load_dotenv()
-
-def _has_role_pattern(roles: list[str], pattern: str) -> bool:
-    return any(isinstance(role, str) and re.search(re.escape(pattern), role) for role in roles)
 
 async def create_agent(db_pool, **data):
     try:
@@ -285,11 +281,10 @@ async def fetch_combined_status_counts(db_pool, user: dict, statuses: list[str] 
     roles = user.get("roles", []) if isinstance(user, dict) else []
     email = user.get("email") if isinstance(user, dict) else None
 
-    is_admin = _has_role_pattern(roles, ADMIN)
-    is_contributor = _has_role_pattern(roles, CONTRIBUTOR)
-    is_reviewer = _has_role_pattern(roles, REVIEWER)
+    is_admin = ADMIN in roles
+    is_contributor = CONTRIBUTOR in roles
+    is_reviewer = REVIEWER in roles
 
-    print(is_admin, is_contributor, is_reviewer)
     enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
 
     if not (is_admin or is_reviewer or (is_contributor and enterprise_mail_name)):
@@ -354,9 +349,9 @@ async def fetch_combined_department_status_counts(db_pool, user: dict):
     roles = user.get("roles", []) if isinstance(user, dict) else []
     email = user.get("email") if isinstance(user, dict) else None
 
-    is_admin = _has_role_pattern(roles, ADMIN)
-    is_contributor = _has_role_pattern(roles, CONTRIBUTOR)
-    is_reviewer = _has_role_pattern(roles, REVIEWER)
+    is_admin = ADMIN in roles
+    is_contributor = CONTRIBUTOR in roles
+    is_reviewer = REVIEWER in roles
     enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
 
     if not (is_admin or is_reviewer or (is_contributor and enterprise_mail_name)):
@@ -457,8 +452,8 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
         if d["department_name"] in set(groups)
     ]
 
-    is_admin = _has_role_pattern(roles, ADMIN)
-    is_reviewer = _has_role_pattern(roles, REVIEWER)
+    is_admin = ADMIN in roles
+    is_reviewer = REVIEWER in roles
 
     # Extract username
     enterprise_mail_name = None
@@ -567,8 +562,8 @@ async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None
         if d["department_name"] in set(groups)
     ]
 
-    is_admin = _has_role_pattern(roles, ADMIN)
-    is_reviewer = _has_role_pattern(roles, REVIEWER)
+    is_admin = ADMIN in roles
+    is_reviewer = REVIEWER in roles
     enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
 
     department_name_to_id = {
@@ -647,8 +642,7 @@ async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None
         result.append(row_dict)
 
     return result
-
-
+ 
 async def fetch_object_storage_config():
     db_pool = await get_db_pool()
     if isinstance(db_pool, DBConnectionError):
