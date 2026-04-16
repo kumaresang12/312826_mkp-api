@@ -22,7 +22,13 @@ def require_roles_with_response(response_model, *allowed_roles):
                     data=[]
                 )
 
-            user_roles = user.get("roles", [])
+            print(user, "user in auth")
+
+            #user_roles = user.get("roles", [])
+            # Extract roles from the 'marketplace-web-core' client inside resource_access
+            resource_access = user.get("resource_access", {})
+            web_core_access = resource_access.get("marketplace-web-core", {})
+            user_roles = web_core_access.get("roles", [])
 
             # Role not allowed
             role_patterns = allowed_roles or (USER,)
