@@ -2,9 +2,10 @@
 
 import requests
 from services.mcpValidatorService import validate_mcp_async
+from services.a2aValidatorService import validate_a2a_async
 from connector.database.postgresConnector import get_db_pool
 
-async def validate_agent_service(manifest, mcp_config=None):
+async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
 
     errors = []
     warnings = []
@@ -26,18 +27,35 @@ async def validate_agent_service(manifest, mcp_config=None):
         raise Exception("deployment.service_endpoint.base_url is required")
 
     route = deployment.get("invocation_endpoint", {}).get("route")
-
     if route and not route.startswith("/"):
         route = "/" + route
 
-    full_url = f"{base_url.rstrip('/')}{route}" if route else None
-
     has_ui_raw = deployment.get("hasUI", {}).get("enabled", False)
     has_ui_enabled = str(has_ui_raw).lower() == "true"
+   
+    has_mcp = mcp_config is not None
+    has_a2a = a2a_config is not None
+
+    if not has_ui_enabled:
+        if has_mcp and has_a2a:
+            raise Exception("Only one of mcpConfig or a2aConfig must be provided")
+
+        if not has_mcp and not has_a2a:
+            raise Exception("Either mcpConfig or a2aConfig must be provided")
+
+    full_url = None
+    if not has_a2a and route:
+        full_url = f"{base_url.rstrip('/')}{route}"
+    elif has_a2a and route:
+        warnings.append("invocation_endpoint.route is ignored for A2A agents")
+
+
+    if has_ui_enabled and (has_mcp or has_a2a):
+        raise Exception("UI agents cannot have mcpConfig or a2aConfig")
     
     if has_ui_enabled:
     
-        if not full_url:
+        if not route:
             raise Exception("invocation_endpoint.route is required when hasUI is true")
 
         try:
@@ -57,7 +75,7 @@ async def validate_agent_service(manifest, mcp_config=None):
                     "runtime_context": {
                         "base_url": base_url,
                         "route": route,
-                        "full_url": full_url
+                        "full_url": full_url,
                     }
                 }
 
@@ -67,18 +85,20 @@ async def validate_agent_service(manifest, mcp_config=None):
         except requests.exceptions.RequestException as e:
             raise Exception(f"UI not reachable: {str(e)}") 
 
-    else:
+    runtime_context = {
+        "base_url": base_url,
+        "route": route,
+        "full_url": full_url,
+        "agent_name": agent_name
+    }
 
-        if not mcp_config:
-            raise Exception("mcp_config is required when hasUI is false")
+    pool = await get_db_pool()
 
-        runtime_context = {
-            "base_url": base_url,
-            "route": route,
-            "full_url": full_url
-        }
+    if has_mcp:
 
-        pool = await get_db_pool()
+        if not full_url:
+            raise Exception("invocation_endpoint.route is required for MCP agents")
+
         mcp_result = await validate_mcp_async(mcp_config, runtime_context, pool)
 
         return {
@@ -97,3 +117,30 @@ async def validate_agent_service(manifest, mcp_config=None):
                 "tools": mcp_result.get("tools")
             }
         }
+
+    if has_a2a:
+
+        a2a_result = await validate_a2a_async(
+            a2a_config,
+            runtime_context,
+            pool
+        )
+
+        return {
+            "valid_manifest": True,
+            "errors": errors + a2a_result.get("errors", []),
+            "warnings": warnings + a2a_result.get("warnings", []),
+            "agent_name": agent_name,
+            "agent_mode": "A2A",
+            "health_status": None,
+            "chat_status": a2a_result.get("chat_status"),
+            "chat_response": a2a_result.get("chat_response"),
+            "runtime_context": runtime_context,
+            "a2a_details": {
+                "rpc_endpoint": a2a_result.get("rpc_endpoint"),
+                "agent_card": a2a_result.get("agent_card"),
+                "capabilities": a2a_result.get("capabilities")
+            }
+        }
+
+    raise Exception("Invalid configuration")

@@ -1,3 +1,5 @@
+# mcpValidatorService.py
+
 import asyncio
 from typing import Dict, Any, List
 import httpx
@@ -5,16 +7,15 @@ import traceback
 
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
+from services.agentAuthenticationServicegraphql import get_auth_by_agent_name
 
-from services.agentAuthenticationServicegraphql import get_agent_authentication_by_id
 
-
+# -------------------- ENDPOINT CHECK --------------------
 async def check_endpoint_accessibility(
     url: str,
     headers: Dict[str, str],
     timeout: int = 5
 ):
-
     try:
         async with httpx.AsyncClient(timeout=timeout, verify=False) as client:
             try:
@@ -39,10 +40,89 @@ async def check_endpoint_accessibility(
         raise Exception(f"Accessibility check failed: {str(e)}")
 
 
+# -------------------- OAUTH TOKEN --------------------
+async def fetch_oauth_token(auth_record):
+    token_url = auth_record.get("token_endpoint")
+    client_id = auth_record.get("client_id")
+    client_secret = auth_record.get("client_secret")
+    scope = auth_record.get("client_scope")
+
+    if not token_url or not client_id or not client_secret:
+        raise Exception("OAuth config must include token_url, client_id, client_secret")
+
+    payload = {
+        "grant_type": "client_credentials"
+    }
+
+    if scope:
+        payload["scope"] = scope
+
+    async with httpx.AsyncClient(timeout=10, verify=False) as client:
+        response = await client.post(
+            token_url,
+            data=payload,
+            auth=(client_id, client_secret),
+            headers={"Content-Type": "application/x-www-form-urlencoded"}
+        )
+
+        if response.status_code != 200:
+            raise Exception(f"OAuth token fetch failed: {response.text}")
+
+        try:
+            token_data = response.json()
+        except Exception:
+            raise Exception(f"Invalid OAuth response format: {response.text}")
+
+        access_token = token_data.get("access_token")
+        if not access_token:
+            raise Exception("OAuth response missing access_token")
+
+        return access_token
+
+
+# -------------------- AUTH HEADERS --------------------
+async def build_mcp_auth_headers(auth_type, auth_record):
+    headers = {}
+
+    if auth_type in ["jwt", "bearer"]:
+        token = auth_record.get("token")
+        if not token:
+            raise Exception("JWT/Bearer token missing")
+        headers["Authorization"] = f"Bearer {token}"
+
+    elif auth_type == "apikey":
+        token = auth_record.get("token")
+        if not token:
+            raise Exception("API key missing")
+        header_name = auth_record.get("header_name", "x-api-key")
+        headers[header_name] = token
+
+    elif auth_type == "oauth":
+        access_token = await fetch_oauth_token(auth_record)
+        headers["Authorization"] = f"Bearer {access_token}"
+
+    else:
+        raise Exception(f"Unsupported authentication type: {auth_type}")
+
+    extra_headers = auth_record.get("headers")
+
+    if extra_headers:
+        if isinstance(extra_headers, dict):
+            headers.update(extra_headers)
+        else:
+            try:
+                import json
+                headers.update(json.loads(extra_headers))
+            except Exception:
+                raise Exception("Invalid headers format in DB")
+    return headers
+
+
+# -------------------- MAIN VALIDATION --------------------
 async def validate_mcp_async(
     mcp_config: Dict[str, Any],
     runtime_context: Dict[str, Any],
-    db_pool 
+    db_pool
 ):
 
     errors = []
@@ -64,7 +144,7 @@ async def validate_mcp_async(
 
     auth_enabled = auth_config.get("enabled", False)
     auth_type = auth_config.get("type")
-    auth_ref_id = auth_config.get("auth_ref_id")
+    agent_name = runtime_context.get("agent_name")
 
     headers = {}
 
@@ -72,26 +152,19 @@ async def validate_mcp_async(
         if not auth_type:
             raise Exception("authentication.type is required when authentication is enabled")
 
-        if auth_type not in ["jwt", "apiKey", "oauth", "basic"]:
+        auth_type = auth_type.lower()
+
+        if auth_type not in ["jwt", "apikey", "oauth", "bearer"]:
             raise Exception(f"Unsupported authentication type: {auth_type}")
 
-        if not auth_ref_id:
-            raise Exception("auth_ref_id is required when authentication is enabled")
 
-        auth_record = await get_agent_authentication_by_id(db_pool, auth_ref_id)
-
+        auth_record = await get_auth_by_agent_name(db_pool, agent_name)
         if not auth_record:
-            raise Exception(f"Authentication config not found for id {auth_ref_id}")
+            warnings.append(f"No auth config found for agent: {agent_name}")
+            headers = {}
+        else:
 
-        token = auth_record.get("token")
-
-        if not token:
-            raise Exception("Authentication record missing token")
-
-        headers = {
-            "Authorization": f"Bearer {token}"
-        }
-
+            headers = await build_mcp_auth_headers(auth_type, auth_record)
 
     timeout_config = server.get("timeout", {})
     connect_timeout = timeout_config.get("connect_seconds", 5)
@@ -114,8 +187,8 @@ async def validate_mcp_async(
         def client_factory(**kwargs):
             return httpx.AsyncClient(
                 headers={
-                    **headers,
-                    "Accept": "text/event-stream"
+                    "Accept": "text/event-stream",
+                    **headers
                 },
                 timeout=timeout,
                 verify=False
@@ -157,6 +230,7 @@ async def validate_mcp_async(
         raise Exception(f"MCP validation failed: {str(e)}")
 
 
+# -------------------- SYNC WRAPPER --------------------
 def validate_mcp_service(
     mcp_config: Dict[str, Any],
     runtime_context: Dict[str, Any]

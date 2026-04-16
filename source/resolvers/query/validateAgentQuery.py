@@ -6,15 +6,16 @@ async def validate_agent(parent, info, input):
     try:
         manifest = input.get("manifest")
         mcp_config = input.get("mcpConfig")
+        a2a_config = input.get("a2aConfig")
 
         if not manifest:
             raise Exception("manifest is required in input")
 
-        result = await validate_agent_service(manifest, mcp_config)
+        result = await validate_agent_service(manifest, mcp_config, a2a_config)
 
         return {
             "data": {
-                 "validManifest": result.get("valid_manifest"),
+                "validManifest": result.get("valid_manifest"),
                 "errors": result.get("errors"),
                 "warnings": result.get("warnings"),
                 "agentName": result.get("agent_name"),
@@ -23,7 +24,8 @@ async def validate_agent(parent, info, input):
                 "chatStatus": result.get("chat_status"),
                 "chatResponse": result.get("chat_response"),
                 "runtimeContext": result.get("runtime_context"),
-                "mcpDetails": result.get("mcp_details")
+                "mcpDetails": result.get("mcp_details"),
+                "a2aDetails": result.get("a2a_details")
             },
             "statusCode": 200,
             "statusMessage": "Validated successfully"
