@@ -126,6 +126,22 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
             pool
         )
 
+        # Build a2a_details based on whether it's a gateway or single agent
+        a2a_details = {
+            "valid_a2a": a2a_result.get("valid_a2a"),
+            "rpc_endpoint": a2a_result.get("rpc_endpoint"),
+            "is_gateway": a2a_result.get("is_gateway", False)
+        }
+
+        # Add gateway-specific fields
+        if a2a_result.get("is_gateway"):
+            a2a_details["gateway_info"] = a2a_result.get("gateway_info")
+            a2a_details["agent_validations"] = a2a_result.get("agent_validations")
+        else:
+            # Add single-agent fields
+            a2a_details["agent_card"] = a2a_result.get("agent_card")
+            a2a_details["capabilities"] = a2a_result.get("capabilities")
+
         return {
             "valid_manifest": True,
             "errors": errors + a2a_result.get("errors", []),
@@ -136,11 +152,7 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
             "chat_status": a2a_result.get("chat_status"),
             "chat_response": a2a_result.get("chat_response"),
             "runtime_context": runtime_context,
-            "a2a_details": {
-                "rpc_endpoint": a2a_result.get("rpc_endpoint"),
-                "agent_card": a2a_result.get("agent_card"),
-                "capabilities": a2a_result.get("capabilities")
-            }
+            "a2a_details": a2a_details
         }
 
     raise Exception("Invalid configuration")

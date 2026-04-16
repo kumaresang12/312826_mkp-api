@@ -1,12 +1,11 @@
 import httpx
 import traceback
-from typing import Dict, Any
+from typing import Dict, Any, List
 
 from services.mcpValidatorService import build_mcp_auth_headers
 from services.agentAuthenticationServicegraphql import get_auth_by_agent_name
 
 
-# -------------------- AUTH EXTRACTION --------------------
 def extract_auth(agent_card: Dict[str, Any]):
     security = agent_card.get("security", [])
     schemes = agent_card.get("securitySchemes", {})
@@ -25,7 +24,6 @@ def extract_auth(agent_card: Dict[str, Any]):
     }
 
 
-# -------------------- AUTH HEADER BUILDER --------------------
 async def build_auth_headers(agent_card, agent_name, db_pool):
 
     auth_info = extract_auth(agent_card)
@@ -47,7 +45,6 @@ async def build_auth_headers(agent_card, agent_name, db_pool):
 
     db_auth_type = db_auth_type.lower()
 
-    # Validate compatibility
     if auth_info.get("scheme") == "bearer":
         if db_auth_type not in ["jwt", "oauth"]:
             raise Exception("Bearer scheme must map to jwt or oauth")
@@ -63,7 +60,6 @@ async def build_auth_headers(agent_card, agent_name, db_pool):
     return headers
 
 
-# -------------------- BUILD HEADERS FROM DB (NEW) --------------------
 async def build_headers_from_db(agent_name, db_pool):
     if not agent_name:
         return {}
@@ -78,27 +74,126 @@ async def build_headers_from_db(agent_name, db_pool):
     headers = await build_mcp_auth_headers(db_auth_type, auth_record)
     return headers
 
-# -------------------- SAFE RESPONSE PARSER --------------------
 def parse_response(res, warnings):
     content_type = res.headers.get("content-type", "")
 
-    # HTTP errors
     if res.status_code >= 400:
         raise Exception(f"HTTP error {res.status_code}: {res.text}")
 
-    # Streaming response (SSE)
     if "text/event-stream" in content_type:
         warnings.append("Streaming (SSE) agent detected")
         return {"type": "stream"}
 
-    # Try JSON
     try:
         return {"type": "json", "data": res.json()}
     except Exception:
         return {"type": "text", "data": res.text}
 
 
-# -------------------- MAIN VALIDATION --------------------
+def validate_single_agent_card(agent_card: Dict[str, Any], agent_id: str = None) -> Dict[str, Any]:
+    errors = []
+    warnings = []
+    
+    agent_identifier = agent_id or agent_card.get("name", "unknown")
+    
+    if not agent_card.get("name"):
+        errors.append(f"Agent '{agent_identifier}' missing 'name' field")
+    
+    if not agent_card.get("capabilities"):
+        errors.append(f"Agent '{agent_identifier}' missing 'capabilities' field")
+    
+    if not agent_card.get("skills"):
+        errors.append(f"Agent '{agent_identifier}' missing 'skills' field")
+    
+    capabilities = agent_card.get("capabilities", {})
+    if capabilities and not isinstance(capabilities, dict):
+        warnings.append(f"Agent '{agent_identifier}' capabilities should be an object")
+    
+    skills = agent_card.get("skills", [])
+    if skills and not isinstance(skills, list):
+        errors.append(f"Agent '{agent_identifier}' skills should be an array")
+    
+    return {
+        "valid": len(errors) == 0,
+        "errors": errors,
+        "warnings": warnings
+    }
+
+
+async def fetch_and_validate_agent(
+    client: httpx.AsyncClient,
+    agent_info: Dict[str, Any],
+    headers: Dict[str, str]
+) -> Dict[str, Any]:
+    
+    agent_id = agent_info.get("agent_id")
+    agent_card_url = agent_info.get("agent_card_url")
+    
+    if not agent_card_url:
+        return {
+            "agent_id": agent_id,
+            "agent_name": agent_info.get("name"),
+            "valid": False,
+            "errors": ["Missing agent_card_url"],
+            "warnings": []
+        }
+    
+    try:
+        res = await client.get(agent_card_url, headers=headers)
+        
+        if res.status_code == 401:
+            return {
+                "agent_id": agent_id,
+                "agent_name": agent_info.get("name"),
+                "valid": False,
+                "errors": ["Unauthorized while fetching agent card"],
+                "warnings": []
+            }
+        
+        if res.status_code != 200:
+            return {
+                "agent_id": agent_id,
+                "agent_name": agent_info.get("name"),
+                "valid": False,
+                "errors": [f"Agent card fetch failed: HTTP {res.status_code}"],
+                "warnings": []
+            }
+        
+        try:
+            individual_card = res.json()
+        except Exception as e:
+            return {
+                "agent_id": agent_id,
+                "agent_name": agent_info.get("name"),
+                "valid": False,
+                "errors": [f"Agent card is not valid JSON: {str(e)}"],
+                "warnings": []
+            }
+        
+        
+        validation_result = validate_single_agent_card(individual_card, agent_id)
+        
+        return {
+            "agent_id": agent_id,
+            "agent_name": individual_card.get("name") or agent_info.get("name"),
+            "valid": validation_result["valid"],
+            "errors": validation_result["errors"],
+            "warnings": validation_result["warnings"],
+            "agent_card": individual_card,
+            "capabilities": individual_card.get("capabilities"),
+            "skills": individual_card.get("skills")
+        }
+        
+    except Exception as e:
+        return {
+            "agent_id": agent_id,
+            "agent_name": agent_info.get("name"),
+            "valid": False,
+            "errors": [f"Exception while validating agent: {str(e)}"],
+            "warnings": []
+        }
+
+
 async def validate_a2a_async(
     a2a_config: Dict[str, Any],
     runtime_context: Dict[str, Any],
@@ -149,10 +244,8 @@ async def validate_a2a_async(
 
         headers = await build_headers_from_db(agent_name, db_pool)
 
-        # -------------------- FETCH AGENT CARD --------------------
         async with httpx.AsyncClient(timeout=timeout, verify=False) as client:
             res = await client.get(agent_card_url, headers=headers)
-            print("[DEBUG] Agent Card RAW response:", res.text)
             if res.status_code == 401:
                 raise Exception("Unauthorized while fetching agent card")
 
@@ -164,23 +257,77 @@ async def validate_a2a_async(
             except Exception:
                 raise Exception(f"Agent card is not valid JSON: {res.text}")
 
-            print("[DEBUG] Parsed Agent Card:", agent_card)
 
-        if not agent_card.get("name"):
-            raise Exception("Agent card missing 'name'")
+            is_gateway = agent_card.get("gateway") and agent_card.get("agents")
+            
+            if is_gateway:
+                warnings.append("Gateway response detected with multiple agents")
+                
+                if not isinstance(agent_card.get("agents"), list):
+                    raise Exception("Gateway 'agents' field must be an array")
+                
+                total_agents = len(agent_card.get("agents", []))
+                
+                agent_validations = []
+                
+                for agent_info in agent_card.get("agents", []):
+                    validation_result = await fetch_and_validate_agent(
+                        client, agent_info, headers
+                    )
+                    agent_validations.append(validation_result)
+                
+                total_valid = sum(1 for av in agent_validations if av["valid"])
+                total_invalid = total_agents - total_valid
+                
+                all_errors = []
+                all_warnings = []
+                for av in agent_validations:
+                    for err in av.get("errors", []):
+                        all_errors.append(f"[{av['agent_id']}] {err}")
+                    for warn in av.get("warnings", []):
+                        all_warnings.append(f"[{av['agent_id']}] {warn}")
+                
+                errors.extend(all_errors)
+                warnings.extend(all_warnings)
+                
+                all_agents_valid = total_valid == total_agents
+                
+                if not all_agents_valid:
+                    warnings.append(f"{total_invalid} out of {total_agents} agents failed validation")
+                
+                return {
+                    "valid_a2a": all_agents_valid,
+                    "is_gateway": True,
+                    "errors": errors,
+                    "warnings": warnings,
+                    "gateway_info": {
+                        "name": agent_card.get("gateway"),
+                        "description": agent_card.get("description"),
+                        "version": agent_card.get("version"),
+                        "total_agents": total_agents,
+                        "valid_agents": total_valid,
+                        "invalid_agents": total_invalid
+                    },
+                    "agent_validations": agent_validations,
+                    "rpc_endpoint": rpc_url
+                }
+            
+            else:
+                validation_result = validate_single_agent_card(agent_card)
+                
+                if not validation_result["valid"]:
+                    errors.extend(validation_result["errors"])
+                
+                warnings.extend(validation_result["warnings"])
+                
+                if errors:
+                    raise Exception("; ".join(errors))
 
-        if not agent_card.get("capabilities"):
-            raise Exception("Agent card missing 'capabilities'")
-
-        if not agent_card.get("skills"):
-            raise Exception("Agent card missing 'skills'")
-
-        # -------------------- AUTH --------------------
         rpc_headers = headers.copy()
         rpc_headers["Content-Type"] = "application/json"
+        
         async with httpx.AsyncClient(timeout=timeout, verify=False) as client:
 
-            # -------------------- DESCRIBE AGENT --------------------
             describe_payload = {
                 "jsonrpc": "2.0",
                 "id": 1,
@@ -190,12 +337,10 @@ async def validate_a2a_async(
             try:
                 res = await client.post(rpc_url, json=describe_payload, headers=headers)
 
-                # fallback if 404
                 if res.status_code == 404:
                     warnings.append("RPC path failed, trying base URL")
                     res = await client.post(fallback_rpc_url, json=describe_payload, headers=rpc_headers)
 
-                print("[DEBUG] describe_agent raw response:", res.text)
 
                 parsed = parse_response(res, warnings)
 
@@ -211,12 +356,10 @@ async def validate_a2a_async(
                         else:
                             raise Exception(f"JSON-RPC error: {resp_json['error']}")
 
-                # streaming → OK, skip validation
 
             except Exception as e:
                 raise Exception(f"describe_agent failed: {str(e)}")
 
-            # -------------------- EXECUTE SKILL --------------------
             chat_status = None
             chat_response = None
 
@@ -265,6 +408,7 @@ async def validate_a2a_async(
 
         return {
             "valid_a2a": True,
+            "is_gateway": False,
             "errors": errors,
             "warnings": warnings,
             "rpc_endpoint": rpc_url,
