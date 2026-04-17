@@ -147,6 +147,9 @@ async def validate_mcp_async(
     agent_name = runtime_context.get("agent_name")
 
     headers = {}
+    config_headers = auth_config.get("headers", {})
+    if config_headers and isinstance(config_headers, dict):
+        headers.update(config_headers)
 
     if auth_enabled:
         if not auth_type:
@@ -161,10 +164,11 @@ async def validate_mcp_async(
         auth_record = await get_auth_by_agent_name(db_pool, agent_name)
         if not auth_record:
             warnings.append(f"No auth config found for agent: {agent_name}")
-            headers = {}
         else:
 
-            headers = await build_mcp_auth_headers(auth_type, auth_record)
+            db_headers = await build_mcp_auth_headers(auth_type, auth_record)
+            headers.update(db_headers)
+
 
     timeout_config = server.get("timeout", {})
     connect_timeout = timeout_config.get("connect_seconds", 5)
