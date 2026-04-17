@@ -22,9 +22,6 @@ def require_roles_with_response(response_model, *allowed_roles):
                     data=[]
                 )
 
-            print(user, "user in auth")
-
-
             user_roles = user.get("roles", [])
 
             # Role not allowed

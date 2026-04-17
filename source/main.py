@@ -137,7 +137,7 @@ async def require_auth_for_graphql(request: Request, call_next):
 
             # attach user info to request.state
             request.state.user = {
-                "username": token_data.get("username"),
+                "username": token_data.get("username").split("@")[0],
                 "email": token_data.get("email"),
                 "roles": token_data.get("resource_access", {}).get("marketplace-backend-core", {}).get("roles", [])
             }
