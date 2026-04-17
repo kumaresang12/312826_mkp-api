@@ -26,8 +26,8 @@ async def create_agent_authentication(pool: Pool, data: dict):
     async with pool.acquire() as conn:
         return await conn.fetchval("""
             INSERT INTO neump.agent_authentication
-            (agent_type, agent_id, agent_name, auth_type, username, password, client_id, client_secret, token_endpoint, token)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            (agent_type, agent_id, agent_name, auth_type, username, password, client_id, client_secret, token_endpoint, token, client_scope, headers)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             RETURNING agent_authentication_id
         """,
         data["agent_type"],
@@ -40,6 +40,8 @@ async def create_agent_authentication(pool: Pool, data: dict):
         data.get("client_secret"),
         data.get("token_endpoint"),
         data.get("token"),
+        data.get("client_scope"),
+        data.get("headers"),
         )
 
 async def update_agent_authentication(pool: Pool, agent_authentication_id: int, data: dict):
@@ -72,3 +74,15 @@ async def delete_agent_authentication(pool: Pool, agent_authentication_id: int):
             "DELETE FROM neump.agent_authentication WHERE agent_authentication_id = $1",
             agent_authentication_id
         )
+
+async def get_auth_by_agent_name(db_pool, agent_name):
+    async with db_pool.acquire() as conn:
+        row = await conn.fetchrow("""
+            SELECT *
+            FROM neump.agent_authentication
+            WHERE agent_name = $1
+            ORDER BY updated_at DESC
+            LIMIT 1
+        """, agent_name)
+
+        return dict(row) if row else None
