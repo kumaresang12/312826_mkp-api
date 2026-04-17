@@ -115,7 +115,6 @@ async def require_auth_for_graphql(request: Request, call_next):
                 "client_id": os.getenv("KEYCLOAK_CLIENT_ID"),
                 "client_secret": os.getenv("KEYCLOAK_CLIENT_SECRET")
             }
-            print(data,"data")
 
             resp = requests.post(keycloak_url, data=data)
             resp.raise_for_status()
