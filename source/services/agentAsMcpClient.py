@@ -225,15 +225,76 @@ def parse_input_required(response_content):
         pass
     return {"response": response_content, "input_required": None}
 
-async def agent_as_mcp_client(auth_details, agent_url, session_id, user_prompt):
-    transport = StreamableHttpTransport(
-        url=agent_url,
-        auth=BearerAuth(auth_details['token']),
-        httpx_client_factory=lambda **kwargs: httpx.AsyncClient(
-            **kwargs,
-            timeout=httpx.Timeout(60, read=120),  # 60s default, 120s for read (SSE stream)
-        ),
+async def _build_mcp_transport(auth_details: dict, agent_url: str) -> StreamableHttpTransport:
+    """Build a FastMCP StreamableHttpTransport with the correct auth per auth_type.
+
+    Bearer/JWT  : auth=BearerAuth(token)           — RFC 6750
+    OAuth       : client_credentials grant → BearerAuth(access_token) — RFC 6749 §4.4
+    API Key     : headers={"X-API-Key": token}     — de-facto custom header
+    Basic       : auth=httpx.BasicAuth(user, pass) — RFC 7617 via httpx.Auth interface
+    """
+    auth_type = (auth_details.get("auth_type") or "").lower()
+    httpx_factory = lambda **kwargs: httpx.AsyncClient(
+        **kwargs,
+        timeout=httpx.Timeout(60, read=120),
     )
+
+    if auth_type in ("bearer", "jwt") and auth_details.get("token"):
+        # RFC 6750 / RFC 7519+6750: token already stored — send as Bearer
+        return StreamableHttpTransport(
+            url=agent_url,
+            auth=BearerAuth(token=auth_details["token"]),
+            httpx_client_factory=httpx_factory,
+        )
+
+    elif auth_type in ("oauth", "jwt"):
+        # RFC 6749 §4.4: Client Credentials Grant — exchange for access_token first
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.post(
+                auth_details["token_endpoint"],
+                data={
+                    "grant_type": "client_credentials",
+                    "client_id": auth_details["client_id"],
+                    "client_secret": auth_details["client_secret"],
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            resp.raise_for_status()
+            access_token = resp.json()["access_token"]
+        return StreamableHttpTransport(
+            url=agent_url,
+            auth=BearerAuth(token=access_token),
+            httpx_client_factory=httpx_factory,
+        )
+
+    elif auth_type == "api_key":
+        # FastMCP docs: use headers= for custom header schemes (no Authorization header)
+        return StreamableHttpTransport(
+            url=agent_url,
+            headers={"X-API-Key": auth_details["token"]},
+            httpx_client_factory=httpx_factory,
+        )
+
+    elif auth_type == "basic":
+        # httpx.BasicAuth implements httpx.Auth — FastMCP accepts it via auth=
+        return StreamableHttpTransport(
+            url=agent_url,
+            auth=httpx.BasicAuth(
+                username=auth_details["username"],
+                password=auth_details["password"],
+            ),
+            httpx_client_factory=httpx_factory,
+        )
+
+    # No auth type recognised — connect without credentials
+    return StreamableHttpTransport(
+        url=agent_url,
+        httpx_client_factory=httpx_factory,
+    )
+
+async def agent_as_mcp_client(auth_details, agent_url, session_id, user_prompt):
+    transport = await _build_mcp_transport(auth_details, agent_url)
+    print(f"Built transport for auth_type: {auth_details.get('auth_type')}, connecting to MCP server at {agent_url}...")
 
     async with Client(transport=transport) as client:
         tools = await client.list_tools()

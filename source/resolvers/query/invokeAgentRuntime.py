@@ -1,3 +1,5 @@
+import base64
+import httpx
 import json
 import os
 import requests
@@ -369,6 +371,91 @@ async def fetch_agent_authentication_details(agent_id,db_pool):
 
         return auth_details
 
+async def build_auth_header(auth_details: dict) -> dict:
+    """Build the Authorization header dict from a neump.agent_authentication record.
+
+    Follows official HTTP authentication standards:
+    - bearer  : RFC 6750  — Authorization: Bearer <token>
+    - api_key : de-facto  — X-API-Key: <token>
+    - basic   : RFC 7617  — Authorization: Basic base64(username:password)
+    - oauth   : RFC 6749 §4.4 — client_credentials grant → Authorization: Bearer <access_token>
+    - jwt     : RFC 7519 + RFC 6750 — Authorization: Bearer <jwt_token> (or exchange if no token stored)
+    """
+    auth_type = (auth_details.get("auth_type") or "").lower()
+    print(f"Building auth header for auth_type: {auth_type}")
+
+    if auth_type == "bearer":
+        # RFC 6750: Bearer Token
+        return {
+            "Authorization": f"Bearer {auth_details['token']}",
+            "Accept": "application/json",
+        }
+
+    elif auth_type == "api_key":
+        # De-facto standard: X-API-Key header (no RFC; widely adopted convention)
+        return {
+            "X-API-Key": auth_details["token"],
+            "Accept": "application/json",
+        }
+
+    elif auth_type == "basic":
+        # RFC 7617: HTTP Basic Authentication — credentials MUST be base64-encoded
+        credentials = base64.b64encode(
+            f"{auth_details['username']}:{auth_details['password']}".encode()
+        ).decode()
+        return {
+            "Authorization": f"Basic {credentials}",
+            "Accept": "application/json",
+        }
+
+    elif auth_type == "oauth":
+        # RFC 6749 §4.4: Client Credentials Grant
+        # POST client_id + client_secret to token_endpoint, receive access_token, send as Bearer
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.post(
+                auth_details["token_endpoint"],
+                data={
+                    "grant_type": "client_credentials",
+                    "client_id": auth_details["client_id"],
+                    "client_secret": auth_details["client_secret"],
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            resp.raise_for_status()
+            access_token = resp.json()["access_token"]
+        return {
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/json",
+        }
+
+    elif auth_type == "jwt":
+        # RFC 7519 + RFC 6750: JWT is a token format, transmitted as a Bearer token
+        # If the token is already stored in DB, use it directly
+        if auth_details.get("token"):
+            return {
+                "Authorization": f"Bearer {auth_details['token']}",
+                "Accept": "application/json",
+            }
+        # Otherwise exchange client credentials at the token endpoint (same as OAuth)
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.post(
+                auth_details["token_endpoint"],
+                data={
+                    "grant_type": "client_credentials",
+                    "client_id": auth_details["client_id"],
+                    "client_secret": auth_details["client_secret"],
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            resp.raise_for_status()
+            access_token = resp.json()["access_token"]
+        return {
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/json",
+        }
+
+    return {"Accept": "application/json"}
+
 async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,username,user_prompt,session_id,lang,extra_variables=None): 
     try:
         print("Runtime invocation handler called")
@@ -476,8 +563,14 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
 
         elif service == 'External' and agent_as_mcp == False:
             print("inside the External agent invocation logic")
-            # Call the hosted agent invocation function here
-            response = await invoke_hosted_agent(agent_endpoint, extra_variables)
+            # Fetch auth from DB; agent may not require it so failures are non-fatal
+            ext_auth_headers = {}
+            try:
+                ext_auth = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
+                ext_auth_headers = await build_auth_header(dict(ext_auth))
+            except Exception:
+                pass
+            response = await invoke_hosted_agent(agent_endpoint, extra_variables, auth_headers=ext_auth_headers)
             agent_response = response if isinstance(response, str) else json.dumps(response)
         
         elif service == 'External' and  agent_as_mcp:
@@ -520,37 +613,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             else:
                 print("Fetching authentication details for internal agent invocation")
                 auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
-                if auth_details['auth_type'] == 'oauth' or auth_details['auth_type'] == 'jwt':
-                    auth_details = {
-                        "auth_type": auth_details['auth_type'],
-                        "client_id": auth_details['client_id'],
-                        "client_secret": auth_details['client_secret'],
-                        "token_endpoint": auth_details['token_endpoint']
-                    }
-                    headers = {
-                    "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['client_id']}:{auth_details['client_secret']}:{auth_details['token_endpoint']}",
-                    "Accept": "application/json",
-                    }
-
-                elif auth_details['auth_type'] == 'api_key' or auth_details['auth_type'] == 'bearer':
-                    auth_details = {
-                        "auth_type": auth_details['auth_type'],
-                        "token": auth_details['token']
-                    }
-                    headers = {
-                        "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['token']}",
-                        "Accept": "application/json",
-                    }
-                elif auth_details['auth_type'] == 'basic':
-                    auth_details = {
-                        "auth_type": auth_details['auth_type'],
-                        "username": auth_details['username'],
-                        "password": auth_details['password']
-                    }
-                    headers = {
-                    "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['username']}:{auth_details['password']}",
-                    "Accept": "application/json",
-                    }                
+                headers = await build_auth_header(dict(auth_details))
                 
                 # Using form-data style payload to match curl -F behavior.
                 payload = {
