@@ -6,6 +6,7 @@ from fastmcp.client.transports import StreamableHttpTransport
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from langchain_core.messages import ToolMessage
 from langchain_openai import AzureChatOpenAI
+from services.encryption.encryptionData import decrypt_key
 
 class MCPClient:
     def __init__(self, agent_url, auth_details):
@@ -233,17 +234,27 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
     API Key     : headers={"X-API-Key": token}     — de-facto custom header
     Basic       : auth=httpx.BasicAuth(user, pass) — RFC 7617 via httpx.Auth interface
     """
+    def _safe_decrypt(value: str) -> str:
+        if not value:
+            return value
+        decrypted, ok = decrypt_key(value)
+        return decrypted if ok else value
+
     auth_type = (auth_details.get("auth_type") or "").lower()
+    # Decrypt sensitive fields — falls back to raw value if decryption fails (plain-text)
+    token = _safe_decrypt(auth_details.get("token") or "")
+    password = _safe_decrypt(auth_details.get("password") or "")
+    client_secret = _safe_decrypt(auth_details.get("client_secret") or "")
     httpx_factory = lambda **kwargs: httpx.AsyncClient(
         **kwargs,
         timeout=httpx.Timeout(60, read=120),
     )
 
-    if auth_type in ("bearer", "jwt") and auth_details.get("token"):
+    if auth_type in ("bearer", "jwt") and token:
         # RFC 6750 / RFC 7519+6750: token already stored — send as Bearer
         return StreamableHttpTransport(
             url=agent_url,
-            auth=BearerAuth(token=auth_details["token"]),
+            auth=BearerAuth(token=token),
             httpx_client_factory=httpx_factory,
         )
 
@@ -255,7 +266,7 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
                 data={
                     "grant_type": "client_credentials",
                     "client_id": auth_details["client_id"],
-                    "client_secret": auth_details["client_secret"],
+                    "client_secret": client_secret,
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
@@ -271,7 +282,7 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
         # FastMCP docs: use headers= for custom header schemes (no Authorization header)
         return StreamableHttpTransport(
             url=agent_url,
-            headers={"X-API-Key": auth_details["token"]},
+            headers={"X-API-Key": token},
             httpx_client_factory=httpx_factory,
         )
 
@@ -281,7 +292,7 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
             url=agent_url,
             auth=httpx.BasicAuth(
                 username=auth_details["username"],
-                password=auth_details["password"],
+                password=password,
             ),
             httpx_client_factory=httpx_factory,
         )
