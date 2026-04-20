@@ -83,11 +83,15 @@ async def fetch_llm_config():
 
 def initialize_azure_llm(llm_config):
     endpoint = llm_config.get("endpoint")
-    api_key = llm_config.get("token")
+    api_key_raw = llm_config.get("token")
     deployment_name = llm_config.get("model")
 
-    if not endpoint or not api_key or not deployment_name:
+    if not endpoint or not api_key_raw or not deployment_name:
         raise Exception("Missing Azure OpenAI credentials")
+
+    # Decrypt the token — falls back to raw value if decryption fails (plain-text)
+    decrypted, ok = decrypt_key(api_key_raw)
+    api_key = decrypted if ok else api_key_raw
 
     llm = AzureChatOpenAI(
         azure_endpoint=endpoint,
