@@ -10,7 +10,6 @@ from fastmcp.client.transports import StreamableHttpTransport
 from services.agentAuthenticationServicegraphql import get_auth_by_agent_name
 
 
-# -------------------- ENDPOINT CHECK --------------------
 async def check_endpoint_accessibility(
     url: str,
     headers: Dict[str, str],
@@ -20,16 +19,12 @@ async def check_endpoint_accessibility(
         async with httpx.AsyncClient(timeout=timeout, verify=False) as client:
             try:
                 response = await client.head(url, headers=headers)
-                print(f"[DEBUG] HEAD status: {response.status_code}")
             except Exception as e:
-                print(f"[DEBUG] HEAD failed, trying GET... Reason: {str(e)}")
                 response = await client.get(url, headers=headers)
-                print(f"[DEBUG] GET status: {response.status_code}")
 
         if response.status_code in [401, 403]:
             raise Exception("Authentication failed (401/403)")
 
-        print("[SUCCESS] Endpoint is reachable")
         return True
 
     except httpx.ConnectError:
@@ -40,7 +35,6 @@ async def check_endpoint_accessibility(
         raise Exception(f"Accessibility check failed: {str(e)}")
 
 
-# -------------------- OAUTH TOKEN --------------------
 async def fetch_oauth_token(auth_record):
     token_url = auth_record.get("token_endpoint")
     client_id = auth_record.get("client_id")
@@ -80,7 +74,6 @@ async def fetch_oauth_token(auth_record):
         return access_token
 
 
-# -------------------- AUTH HEADERS --------------------
 async def build_mcp_auth_headers(auth_type, auth_record):
     headers = {}
 
@@ -118,7 +111,6 @@ async def build_mcp_auth_headers(auth_type, auth_record):
     return headers
 
 
-# -------------------- MAIN VALIDATION --------------------
 async def validate_mcp_async(
     mcp_config: Dict[str, Any],
     runtime_context: Dict[str, Any],
@@ -234,7 +226,6 @@ async def validate_mcp_async(
         raise Exception(f"MCP validation failed: {str(e)}")
 
 
-# -------------------- SYNC WRAPPER --------------------
 def validate_mcp_service(
     mcp_config: Dict[str, Any],
     runtime_context: Dict[str, Any]
