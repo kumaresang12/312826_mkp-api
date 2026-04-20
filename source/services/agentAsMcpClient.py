@@ -241,10 +241,12 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
         return decrypted if ok else value
 
     auth_type = (auth_details.get("auth_type") or "").lower()
-    # Decrypt sensitive fields — falls back to raw value if decryption fails (plain-text)
+    # Decrypt all sensitive fields except token_endpoint — falls back to raw value if decryption fails (plain-text)
     token = _safe_decrypt(auth_details.get("token") or "")
     password = _safe_decrypt(auth_details.get("password") or "")
     client_secret = _safe_decrypt(auth_details.get("client_secret") or "")
+    username = _safe_decrypt(auth_details.get("username") or "")
+    client_id = _safe_decrypt(auth_details.get("client_id") or "")
     httpx_factory = lambda **kwargs: httpx.AsyncClient(
         **kwargs,
         timeout=httpx.Timeout(60, read=120),
@@ -252,9 +254,11 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
 
     if auth_type in ("bearer", "jwt") and token:
         # RFC 6750 / RFC 7519+6750: token already stored — send as Bearer
+        # Also include Ocp-Apim-Subscription-Key for Azure API Management endpoints
         return StreamableHttpTransport(
             url=agent_url,
             auth=BearerAuth(token=token),
+            headers={"Ocp-Apim-Subscription-Key": token},
             httpx_client_factory=httpx_factory,
         )
 
@@ -265,7 +269,7 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
                 auth_details["token_endpoint"],
                 data={
                     "grant_type": "client_credentials",
-                    "client_id": auth_details["client_id"],
+                    "client_id": client_id,
                     "client_secret": client_secret,
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
@@ -291,7 +295,7 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
         return StreamableHttpTransport(
             url=agent_url,
             auth=httpx.BasicAuth(
-                username=auth_details["username"],
+                username=username,
                 password=password,
             ),
             httpx_client_factory=httpx_factory,

@@ -400,8 +400,10 @@ async def build_auth_header(auth_details: dict) -> dict:
 
     if auth_type == "bearer":
         # RFC 6750: Bearer Token
+        # Also include Ocp-Apim-Subscription-Key for Azure API Management endpoints
         return {
             "Authorization": f"Bearer {token}",
+            "Ocp-Apim-Subscription-Key": token,
             "Accept": "application/json",
         }
 
