@@ -391,10 +391,12 @@ async def build_auth_header(auth_details: dict) -> dict:
 
     auth_type = (auth_details.get("auth_type") or "").lower()
     print(f"Building auth header for auth_type: {auth_type}")
-    # Decrypt sensitive fields — falls back to raw value if decryption fails (plain-text)
+    # Decrypt all sensitive fields except token_endpoint — falls back to raw value if decryption fails (plain-text)
     token = _safe_decrypt(auth_details.get("token") or "")
     password = _safe_decrypt(auth_details.get("password") or "")
     client_secret = _safe_decrypt(auth_details.get("client_secret") or "")
+    username = _safe_decrypt(auth_details.get("username") or "")
+    client_id = _safe_decrypt(auth_details.get("client_id") or "")
 
     if auth_type == "bearer":
         # RFC 6750: Bearer Token
@@ -413,7 +415,7 @@ async def build_auth_header(auth_details: dict) -> dict:
     elif auth_type == "basic":
         # RFC 7617: HTTP Basic Authentication — credentials MUST be base64-encoded
         credentials = base64.b64encode(
-            f"{auth_details['username']}:{password}".encode()
+            f"{username}:{password}".encode()
         ).decode()
         return {
             "Authorization": f"Basic {credentials}",
@@ -428,7 +430,7 @@ async def build_auth_header(auth_details: dict) -> dict:
                 auth_details["token_endpoint"],
                 data={
                     "grant_type": "client_credentials",
-                    "client_id": auth_details["client_id"],
+                    "client_id": client_id,
                     "client_secret": client_secret,
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
@@ -454,7 +456,7 @@ async def build_auth_header(auth_details: dict) -> dict:
                 auth_details["token_endpoint"],
                 data={
                     "grant_type": "client_credentials",
-                    "client_id": auth_details["client_id"],
+                    "client_id": client_id,
                     "client_secret": client_secret,
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
