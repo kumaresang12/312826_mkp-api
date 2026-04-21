@@ -28,7 +28,7 @@ async def create_agent_authentication(pool: Pool, data: dict):
         return await conn.fetchval("""
             INSERT INTO neump.agent_authentication
             (agent_type, agent_id, agent_name, auth_type, username, password, client_id, client_secret, token_endpoint, token, client_scope, headers, agentcard_endpoint)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             RETURNING agent_authentication_id
         """,
         data["agent_type"],

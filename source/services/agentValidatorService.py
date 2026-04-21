@@ -69,7 +69,7 @@ async def call_jsonrpc(client, url, method, params, headers):
             "params": params
         }
 
-        
+
         response = await client.post(url, json=rpc_body, headers=headers)
 
         try:
@@ -144,7 +144,7 @@ async def execute_chat_test(
         endpoint = chat_test.get("endpoint")
         method = chat_test.get("method", "POST").upper()
         request_body = chat_test.get("request_body", {})
-        
+
         missing_params = validate_input_parameters(manifest, request_body)
 
         if missing_params:
@@ -188,20 +188,20 @@ async def execute_chat_test(
                 print(f"[DEBUG] Auth fetch failed: {str(e)}")
 
         if agent_mode == "A2A":
-            
+
             supports_streaming = (capabilities or {}).get("streaming", False)
 
             async with httpx.AsyncClient(timeout=30, verify=False) as client:
 
                 if skill_id:
-                    
+
                     skill_params = {**request_body, "skill": skill_id}
-                    
+
                     result = await call_jsonrpc(
                         client,
                         test_url,
-                        skill_id,  
-                        skill_params,  
+                        skill_id,
+                        skill_params,
                         headers
                     )
 
@@ -213,16 +213,16 @@ async def execute_chat_test(
                     else:
                         return result
 
-                
+
                 params = build_message_params(request_body, skill_id)
-                
+
                 if supports_streaming:
                     order = ["send_stream", "send_message"]
                 else:
                     order = ["send_message", "send_stream"]
 
                 for method_name in order:
-                    
+
                     result = await call_jsonrpc(
                         client,
                         test_url,
@@ -405,9 +405,10 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
 
     if has_a2a:
         runtime_context["input_output"] = manifest.get("input_output", {})
+
         a2a_result = await validate_a2a_async(a2a_config, runtime_context, pool)
 
-        errors += (a2a_result.get("errors") or [])
+        warnings += (a2a_result.get("errors") or [])
         warnings += (a2a_result.get("warnings") or [])
 
         compliance_issues = list(a2a_result.get("compliance_issues", []))
@@ -431,7 +432,6 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
         skills = agent_card.get("skills", [])
         skill_id = skills[0].get("id") if skills else None
 
-        chat_status_int = a2a_result.get("chat_status")
         chat_test = await execute_chat_test(
             manifest,
             base_url,
@@ -444,34 +444,30 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
         if chat_test.get("status") == "error":
             error_code = chat_test.get("error_code")
             protocol = chat_test.get("protocol")
-            
-            
+
             if error_code == -32601 or protocol == "a2a-all-failed":
-                
-                compliance_issues.append(
-                    " Agent execution is not A2A compliant"
+                compliance_issues.append("Agent execution is not A2A compliant")
+
+                attempted_methods = (
+                    [skill_id, "send_message", "send_stream"]
+                    if skill_id else ["send_message", "send_stream"]
                 )
-                
-                attempted_methods = [skill_id, "send_message", "send_stream"] if skill_id else ["send_message", "send_stream"]
+
                 compliance_issues.append(
-                    f"Attempted methods returned -32601 (not found): {', '.join(str(m) for m in attempted_methods)}"
+                    f"Attempted methods not supported: {', '.join(str(m) for m in attempted_methods)}"
                 )
-                
+
                 compliance_issues.append(
                     "Agent does not support standard A2A patterns (send_message, send_stream)"
                 )
-                
+
                 a2a_details["a2a_execution_compliant"] = False
-                a2a_details["recommendation"] = (
-                    "Ensure agent implements at least one standard A2A JSON-RPC method: "
-                    "1) send_message, or "
-                    "2) send_stream. "
-                )
+
             else:
                 warnings.append(
-                    f" Execution test failed: {chat_test.get('message', 'Unknown error')}"
+                    f"Execution test issue: {chat_test.get('message', 'Unknown error')}"
                 )
-                a2a_details["a2a_execution_compliant"] = None 
+                a2a_details["a2a_execution_compliant"] = None
         else:
             a2a_details["a2a_execution_compliant"] = True
 
@@ -485,40 +481,23 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
             a2a_result.get("chat_status"),
             a2a_result.get("chat_response"),
         )
-        is_valid_a2a = a2a_result.get("valid_a2a", False)
+
         is_chat_success = chat_status == 200
-        has_no_errors = len(errors) == 0
-        valid_manifest = (
-            is_valid_a2a and
-            is_chat_success and
-            has_no_errors 
-        )
-        chat_status_str = str(chat_status) if chat_status is not None else None
-        if not valid_manifest:
-            error_details = []
 
-            if not is_valid_a2a:
-                error_details.append("Agent card validation failed")
+        if not is_chat_success:
+            raise Exception(f"A2A validation failed: Agent endpoint returned HTTP {chat_status}")
 
-            if not is_chat_success:
-                error_details.append(f"Agent returned HTTP {chat_status} (expected 200)")
-
-            if errors:
-                error_details.append(f"Validation errors: {len(errors)}")
-
-            error_message = "A2A validation failed: " + "; ".join(error_details)
-
-            raise Exception(error_message)
+        if not a2a_result.get("valid_a2a", False):
+            warnings.append("Agent card validation failed (schema issues)")
 
         return {
             "valid_manifest": True,
-            "errors": [],
+            "errors": [],  
             "warnings": warnings,
             "agent_name": agent_name,
             "agent_mode": "A2A",
-            "chat_status": chat_status_str,  
+            "chat_status": str(chat_status) if chat_status else None,
             "chat_response": chat_response,
             "runtime_context": runtime_context,
             "a2a_details": a2a_details,
         }
-
