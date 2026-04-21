@@ -245,12 +245,13 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
         return decrypted if ok else value
 
     auth_type = (auth_details.get("auth_type") or "").lower()
-    # Decrypt all sensitive fields except token_endpoint — falls back to raw value if decryption fails (plain-text)
+    # Decrypt all sensitive fields except token_endpoint and client_scope — falls back to raw value if decryption fails (plain-text)
     token = _safe_decrypt(auth_details.get("token") or "")
     password = _safe_decrypt(auth_details.get("password") or "")
     client_secret = _safe_decrypt(auth_details.get("client_secret") or "")
     username = _safe_decrypt(auth_details.get("username") or "")
     client_id = _safe_decrypt(auth_details.get("client_id") or "")
+    scope = auth_details.get("client_scope") or ""
     httpx_factory = lambda **kwargs: httpx.AsyncClient(
         **kwargs,
         timeout=httpx.Timeout(60, read=120),
@@ -268,14 +269,17 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
 
     elif auth_type in ("oauth", "jwt"):
         # RFC 6749 §4.4: Client Credentials Grant — exchange for access_token first
+        token_data = {
+            "grant_type": "client_credentials",
+            "client_id": client_id,
+            "client_secret": client_secret,
+        }
+        if scope:
+            token_data["scope"] = scope
         async with httpx.AsyncClient(timeout=30) as client:
             resp = await client.post(
                 auth_details["token_endpoint"],
-                data={
-                    "grant_type": "client_credentials",
-                    "client_id": client_id,
-                    "client_secret": client_secret,
-                },
+                data=token_data,
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
             resp.raise_for_status()

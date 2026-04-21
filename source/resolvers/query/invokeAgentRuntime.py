@@ -363,7 +363,7 @@ async def fetch_agent_authentication_details(agent_id,db_pool):
     async with db_pool.acquire() as conn:
         auth_details = await conn.fetchrow(
             """
-            SELECT auth_type, username, password, client_id, client_secret, token_endpoint, token
+            SELECT auth_type, username, password, client_id, client_secret, token_endpoint, token, client_scope
             FROM neump.agent_authentication
             WHERE agent_id   = $1
             """,
@@ -394,12 +394,13 @@ async def build_auth_header(auth_details: dict) -> dict:
 
     auth_type = (auth_details.get("auth_type") or "").lower()
     print(f"Building auth header for auth_type: {auth_type}")
-    # Decrypt all sensitive fields except token_endpoint — falls back to raw value if decryption fails (plain-text)
+    # Decrypt all sensitive fields except token_endpoint and client_scope — falls back to raw value if decryption fails (plain-text)
     token = _safe_decrypt(auth_details.get("token") or "")
     password = _safe_decrypt(auth_details.get("password") or "")
     client_secret = _safe_decrypt(auth_details.get("client_secret") or "")
     username = _safe_decrypt(auth_details.get("username") or "")
     client_id = _safe_decrypt(auth_details.get("client_id") or "")
+    scope = auth_details.get("client_scope") or ""
 
     if auth_type == "bearer":
         # RFC 6750: Bearer Token
@@ -430,14 +431,17 @@ async def build_auth_header(auth_details: dict) -> dict:
     elif auth_type == "oauth":
         # RFC 6749 §4.4: Client Credentials Grant
         # POST client_id + client_secret to token_endpoint, receive access_token, send as Bearer
+        token_data = {
+            "grant_type": "client_credentials",
+            "client_id": client_id,
+            "client_secret": client_secret,
+        }
+        if scope:
+            token_data["scope"] = scope
         async with httpx.AsyncClient(timeout=30) as client:
             resp = await client.post(
                 auth_details["token_endpoint"],
-                data={
-                    "grant_type": "client_credentials",
-                    "client_id": client_id,
-                    "client_secret": client_secret,
-                },
+                data=token_data,
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
             resp.raise_for_status()
@@ -456,14 +460,17 @@ async def build_auth_header(auth_details: dict) -> dict:
                 "Accept": "application/json",
             }
         # Otherwise exchange client credentials at the token endpoint (same as OAuth)
+        token_data = {
+            "grant_type": "client_credentials",
+            "client_id": client_id,
+            "client_secret": client_secret,
+        }
+        if scope:
+            token_data["scope"] = scope
         async with httpx.AsyncClient(timeout=30) as client:
             resp = await client.post(
                 auth_details["token_endpoint"],
-                data={
-                    "grant_type": "client_credentials",
-                    "client_id": client_id,
-                    "client_secret": client_secret,
-                },
+                data=token_data,
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
             resp.raise_for_status()
@@ -582,14 +589,14 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
 
         elif service == 'External' and agent_as_mcp == False:
             print("inside the External agent invocation logic")
-            # Fetch auth from DB; agent may not require it so failures are non-fatal
             ext_auth_headers = {}
             try:
                 ext_auth = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
                 ext_auth_headers = await build_auth_header(dict(ext_auth))
                 print(f"Built auth headers for external agent: {ext_auth_headers}")
-            except Exception:
-                pass
+            except Exception as auth_err:
+                print(f"Warning: failed to build auth headers for external agent: {auth_err}")
+                raise Exception(f"Authentication failed for external agent: {auth_err}")
             response = await invoke_hosted_agent(agent_endpoint, extra_variables, auth_headers=ext_auth_headers)
             agent_response = response if isinstance(response, str) else json.dumps(response)
         
