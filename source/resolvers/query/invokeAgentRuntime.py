@@ -610,10 +610,12 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             mcp_input_required = agent_as_mcp_response.get("input_required") if isinstance(agent_as_mcp_response, dict) else None
         
         #a2a compliant agent invocation !!
-        elif service == 'External' and agent_as_mcp and a2a_compliant:
+        elif service == 'External' and a2a_compliant:
+            print("inside the External A2A compliant agent invocation logic")
             agent_auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
             auth_details = dict(agent_auth_details)
-            a2a_response = await a2a_agent_client(auth_details, agent_endpoint, session_id, user_prompt)
+            print(f"Auth details for A2A agent invocation: {auth_details}")
+            a2a_response = await a2a_agent_client(auth_details, agent_endpoint, session_id, user_prompt, agent_id)
             agent_response = a2a_response.get("response", "") if isinstance(a2a_response, dict) else str(a2a_response)
             mcp_input_required = a2a_response.get("input_required") if isinstance(a2a_response, dict) else None
 

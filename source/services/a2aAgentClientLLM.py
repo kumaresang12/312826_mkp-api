@@ -3,6 +3,7 @@ from typing import List, Optional, Literal, Any, Dict
 from pydantic import BaseModel, Field
 from langchain_openai import AzureChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
+import json
 
 SYSTEM_PROMPT = """You are a preparation assistant for an A2A (Agent-to-Agent) protocol client.
 Your ONLY job is to decide what this client should do next on behalf of the user,
@@ -182,12 +183,13 @@ class AgentDecision(BaseModel):
     )
 
 def decide(agent_card: dict, chat_history: list[dict], llm: AzureChatOpenAI) -> AgentDecision:
+    print("inside decide function")
     llm =llm.with_structured_output(AgentDecision, method="function_calling")
-
-    import json
+    print(llm)
     system = SystemMessage(
         content=SYSTEM_PROMPT.format(agent_card=json.dumps(agent_card, indent=2))
     )
+    print("system prompt created",system)
 
     # chat_history items: [{"role": "user"|"assistant", "content": "..."}]
     history_msgs = [

@@ -181,12 +181,12 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
         "content-type": "application/json"
     }
 
-async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt):
+async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agent_id):
+    print("Starting A2A agent client...")
     headers = await _build_mcp_transport(auth_details, agent_url)
     print(headers)
     #call db and get the agent card input here 
     db_pool = await get_db_pool()
-    agent_id = "your_agent_id"  # Replace with actual agent_id
     if isinstance(db_pool, DBConnectionError):
         raise Exception(str(db_pool.error))
     async with db_pool.acquire() as conn:
@@ -206,10 +206,13 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt):
             """,
             agent_id
         )
+    print("agent details ",agent_details)
     base_url = agent_details["agent_endpoint"]
     agentcard_endpoint = auth_details.get("agentcard_endpoint") or AGENT_CARD_WELL_KNOWN_PATH
+    print(f"Fetching agent card from {base_url}{agentcard_endpoint} with headers: {headers}")
     async with httpx.AsyncClient(headers=headers) as httpx_client:
         try:
+            print("inside the httpx client session")
             agent_card = (await httpx_client.get(agentcard_endpoint))
             # Fetches from default public path
             print('\nSuccessfully fetched public agent card:')
@@ -217,11 +220,14 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt):
 
         except Exception as e:
             raise RuntimeError('Failed to fetch the public agent card. Cannot continue.') from e
-
+        print("before fetch chat history")
         chat_history = await fetch_chat_history(session_id)
+        print("after fetch chat histpory")
         chat_history.append({"role": "user", "content": user_prompt})
         llmconfig = await fetch_llm_config()
+        print("LLM config fetched from DB: ")
         llm = initialize_azure_llm(llmconfig)
+        print("after llm config details and initialization")
         decide_response = decide(agent_card=agent_card, chat_history=chat_history, llm=llm)
         print('\nLLM decision on next action:')
         print(decide_response)
