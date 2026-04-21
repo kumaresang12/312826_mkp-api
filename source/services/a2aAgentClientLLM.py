@@ -200,7 +200,17 @@ def decide(agent_card: dict, chat_history: list[dict], llm: AzureChatOpenAI) -> 
         ]
 
         llm_response = llm.invoke([system, *history_msgs])
+        print(type(llm_response))
         print("LLM response received in decide function", llm_response)
+        print("LLM response dict", llm_response.dict())
+        print("LLM response JSON", llm_response.json())
+        print("LLM response action", llm_response.action)
+        print("LLM response reasoning", llm_response.reasoning)
+        print("LLM response parts", llm_response.parts)
+        print("LLM response text_response", llm_response.text_response)
+        print("LLM response required_inputs", llm_response.required_inputs)
+        print("LLM response prompt_to_user", llm_response.prompt_to_user)
+
 
         return llm_response
     except Exception as e:

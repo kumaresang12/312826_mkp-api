@@ -233,26 +233,27 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
         decide_response = decide(agent_card=agent_card, chat_history=chat_history, llm=llm)
         print('\nLLM decision on next action:')
         print(decide_response)
-        if decide_response.action == "call_agent":      
+        if decide_response.action == "call_agent" and decide_response.parts:
             print('\n--- Non-Streaming Call ---')
-            part = decide_response.parts
+            # part = decide_response.parts
+            part = [p.dict() if hasattr(p, 'dict') else p for p in decide_response.parts]
             message = Message(
                 role='user',
                 parts=part,
                 message_id=uuid4().hex,
             )
-            print("Message : ",message)
+            print("Message : ", message)
             request = SendMessageRequest(
                 id=uuid4().hex,  # or any unique string/int
                 params=MessageSendParams(message=message)
             )
             print('\n--- Streaming Call ---')
-            client_factory = ClientFactory(config=ClientConfig(streaming=True,httpx_client=httpx_client))
+            client_factory = ClientFactory(config=ClientConfig(streaming=True, httpx_client=httpx_client))
             streaming_client = client_factory.create(agent_card)
             logger.info('\nStreaming A2AClient initialized.')
 
             streaming_response = streaming_client.send_message(request=message)
-            print("stream response ",streaming_response)
+            print("stream response ", streaming_response)
             # print(streaming_response.json())
 
             result = ""
@@ -266,7 +267,6 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
             await save_chat_history(session_id, chat_history + [{"role": "agent", "content": result}])
             await streaming_client.close()
             return {"response": result, "input_required": None}
-        
         elif decide_response.action == "respond_text":
             print('\nLLM decided to respond with text directly in the UI:')
             print(decide_response.text_response)
