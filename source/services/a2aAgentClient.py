@@ -125,6 +125,7 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
     username = _safe_decrypt(auth_details.get("username") or "")
     client_id = _safe_decrypt(auth_details.get("client_id") or "")
     scope = auth_details.get("client_scope") or ""
+    print("scope details ", scope)
     httpx_factory = lambda **kwargs: httpx.AsyncClient(
         **kwargs,
         timeout=httpx.Timeout(60, read=120),
@@ -215,6 +216,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
             print("inside the httpx client session")
             agent_card = (await httpx_client.get(agentcard_endpoint))
             # Fetches from default public path
+            agent_card= agent_card.json()
             print('\nSuccessfully fetched public agent card:')
             print(agent_card)
 
