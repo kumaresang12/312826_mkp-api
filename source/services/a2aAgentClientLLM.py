@@ -33,14 +33,14 @@ Use when the user's intent matches something this agent can do AND every
 required input is available (from the latest message or earlier in the
 history).
  
-Populate `parts` with A2A parts. Each part has `kind` ∈ {"text","data","file"}:
+Populate `parts` with A2A parts. Each part has `kind` ∈ {{"text","data","file"}}:
   • kind="text" → set `text` to a string. Use for free-form natural language
     content when the agent card shows the skill accepts text input.
   • kind="data" → set `data` to an object whose keys match EXACTLY what the
     agent card declares (under skills[].examples, skills[].inputModes, or
     the card description). Do not rename, pluralize, or invent keys.
-  • kind="file" → set `file` to {"name","mimeType","bytes"} or
-    {"name","mimeType","uri"}. You will rarely produce this yourself because
+  • kind="file" → set `file` to {{"name","mimeType","bytes"}} or
+    {{"name","mimeType","uri"}}. You will rarely produce this yourself because
     the UI handles file uploads separately; only emit it if the file is
     clearly referenced in the history with all required attributes.
  
@@ -183,20 +183,27 @@ class AgentDecision(BaseModel):
     )
 
 def decide(agent_card: dict, chat_history: list[dict], llm: AzureChatOpenAI) -> AgentDecision:
-    print("inside decide function")
-    llm =llm.with_structured_output(AgentDecision, method="function_calling")
-    print(llm)
-    system = SystemMessage(
-        content=SYSTEM_PROMPT.format(agent_card=json.dumps(agent_card, indent=2))
-    )
-    print("system prompt created",system)
+    try:
+        print("inside decide function")
+        llm =llm.with_structured_output(AgentDecision, method="function_calling")
+        print(llm)
+        system = SystemMessage(
+            content=SYSTEM_PROMPT.format(agent_card=json.dumps(agent_card, indent=2))
+        )
+        print("system prompt created",system)
 
-    # chat_history items: [{"role": "user"|"assistant", "content": "..."}]
-    history_msgs = [
-        HumanMessage(content=m["content"]) if m["role"] == "user"
-        else AIMessage(content=m["content"])
-        for m in chat_history
-    ]
+        # chat_history items: [{"role": "user"|"assistant", "content": "..."}]
+        history_msgs = [
+            HumanMessage(content=m["content"]) if m["role"] == "user"
+            else AIMessage(content=m["content"])
+            for m in chat_history
+        ]
 
-    return llm.invoke([system, *history_msgs])
- 
+        llm_response = llm.invoke([system, *history_msgs])
+        print("LLM response received in decide function", llm_response)
+
+        return llm_response
+    except Exception as e:
+        print("Error in decide function:", str(e))
+        raise RuntimeError("Failed to get a decision from the LLM.") from e
+    
