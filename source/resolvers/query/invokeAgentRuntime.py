@@ -13,7 +13,7 @@ from config.config import FOUNDRY_API_KEY
 from services.agentAsMcpClient import agent_as_mcp_client
 from services.languageTranslationService import get_agents
 from services.encryption.encryptionData import decrypt_key
-
+from services.a2aAgentClient import a2a_agent_client
 
 # =========================================
 # COMMON HELPERS
@@ -495,7 +495,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         async with db_pool.acquire() as conn:
             agent_details = await conn.fetchrow(
                 """
-                SELECT agent_id, name, capabilities, description,agent_endpoint,runtime,agentasmcp,agent_type
+                SELECT agent_id, name, capabilities, description,agent_endpoint,runtime,agentasmcp,agent_type,a2a_compliant
                 FROM neump.agent
                 WHERE asset_id = $1
                 """,
@@ -526,11 +526,13 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         service = result.get("runtime_service")
         agent_type = agent_details.get("agent_type")
         agent_runtime = agent_details.get("runtime")
+        a2a_compliant = agent_details.get("a2a_compliant")
 
         input_data = json.dumps({"prompt": user_prompt})
         runtime_session_id = session_id
         agent_response = ""
         mcp_input_required = None
+        agent_input_required = None
         print(f"Service type from DB: ")
 
 
@@ -587,7 +589,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             agent_response = foundry_response["response"]
 
 
-        elif service == 'External' and agent_as_mcp == False:
+        elif service == 'External' and agent_as_mcp == False and a2a_compliant == False:
             print("inside the External agent invocation logic")
             ext_auth_headers = {}
             try:
@@ -606,6 +608,14 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             agent_as_mcp_response = await agent_as_mcp_client(auth_details, agent_endpoint, session_id, user_prompt)
             agent_response = agent_as_mcp_response.get("response", "") if isinstance(agent_as_mcp_response, dict) else str(agent_as_mcp_response)
             mcp_input_required = agent_as_mcp_response.get("input_required") if isinstance(agent_as_mcp_response, dict) else None
+        
+        #a2a compliant agent invocation !!
+        elif service == 'External' and agent_as_mcp and a2a_compliant:
+            agent_auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
+            auth_details = dict(agent_auth_details)
+            a2a_response = await a2a_agent_client(auth_details, agent_endpoint, session_id, user_prompt)
+            agent_response = a2a_response.get("response", "") if isinstance(a2a_response, dict) else str(a2a_response)
+            mcp_input_required = a2a_response.get("input_required") if isinstance(a2a_response, dict) else None
 
         #this function is called when agent is deployed in same cluster so we have Below details for thsi type 
         elif service == 'Internal':
@@ -749,7 +759,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             except Exception as prompt_err:
                 raise Exception(f"Failed to generate next prompts: {str(prompt_err)}")
 
-        if not agent_as_mcp:
+        if not (agent_as_mcp or a2a_compliant):
             #update the chat history with the user prompt and agent response
             update_chat_history_response = await update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response)
         
