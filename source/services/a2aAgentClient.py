@@ -2,7 +2,6 @@ import logging
 from uuid import uuid4
 from fastapi import logger
 import httpx
-from streamlit import json
 from a2a.client import A2ACardResolver
 from a2a.client.client import ClientConfig
 from a2a.client.client_factory import ClientFactory
@@ -13,6 +12,7 @@ from services.encryption.encryptionData import decrypt_key
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from services.a2aAgentClientLLM import decide
 from langchain_openai import AzureChatOpenAI
+import json
 
 
 async def fetch_chat_history(session_id):
