@@ -159,6 +159,10 @@ async def execute_chat_test(
         test_url = endpoint if endpoint.startswith("http") else f"{base_url.rstrip('/')}{endpoint}"
 
         headers = {"Content-Type": "application/json"}
+        
+        if agent_mode == "MCP":
+            headers["Accept"] = "application/json, text/event-stream"
+        
         agent_name = manifest.get("stepName")
 
         from services.agentAuthenticationServicegraphql import get_auth_by_agent_name
