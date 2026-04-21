@@ -127,7 +127,6 @@ async def require_auth_for_graphql(request: Request, call_next):
             expected_aud = os.getenv("KEYCLOAK_CLIENT_ID")
             aud_claim = token_data.get("aud")
             if isinstance(aud_claim, list):
-                print(aud_claim, "########", expected_aud,"expectedaud")
                 if expected_aud not in aud_claim:
                     raise Exception("Token audience invalid")
             else:
