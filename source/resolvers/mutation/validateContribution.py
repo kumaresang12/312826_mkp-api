@@ -31,7 +31,15 @@ class ValidateContributionMutation(Mutation):
             department_id = kwargs["department_id"]
 
             # Get access token from cookies (if required)
-            access_token = info.context.get("request").cookies.get("access_token")
+            auth_header = info.context.get("request").headers.get("authorization")
+            if not auth_header or not auth_header.startswith("Bearer "):
+                return ValidateContributionResponseSchema(
+                    status_code=401,
+                    status_message="Authorization Bearer token required",
+                    contribution_id=contribution_id,
+                    compliance_checks=[]
+                )
+            access_token = auth_header.split(" ", 1)[1]
 
             # Get DB pool
             db_pool = await get_db_pool()
