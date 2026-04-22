@@ -179,6 +179,16 @@ from resolvers.mutation.activateMcpContribution import ActivateMcpContribution
 from resolvers.mutation.packageUpdateDeployStatusMutation import PackageUpdateDeployStatusMutation
 from resolvers.mutation.addManifestToObjectStoreMutation import AddManifestToObjectStore
 from resolvers.mutation.approveDeployedAgentMutation import ApproveDeployedAgentMutation
+from resolvers.mutation.containerRegistryMutation import (
+    TestRegistryConnectivityMutation,
+    TestImagePullMutation,
+    TestImagePushMutation,
+)
+from resolvers.mutation.saveRegistryConfigMutation import (
+    SaveRegistryConfigMutation,
+    fetch_registry_config_resolver,
+)
+from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -225,6 +235,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchChatHistory = graphene.Field(ChatHistoryOutputSchema, session_id=graphene.String(required=True), asset_id=graphene.String(required=True), username=graphene.String(required=True), lang=graphene.String(), resolver=fetch_chat_history)
     fetchDepartmentCatalog = graphene.Field(FetchDepartmentCatalogResponseType,department_id=graphene.Int(required=True), resolver=fetch_department_catalog_resolver)
     mcpConnectContribution = graphene.Field( McpConnectContributionOutput, mcp_name=graphene.String(required=True), url=graphene.String(required=True), transport=graphene.String(required=True), authentication_type=graphene.String(required=True), auth_details=graphene.types.generic.GenericScalar(), resolver=mcp_connect_contribution, )
+    fetchRegistryConfig = graphene.Field(FetchRegistryConfigOutput, resolver=fetch_registry_config_resolver)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
@@ -273,5 +284,9 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     packageUpdateDeployStatus = PackageUpdateDeployStatusMutation.Field()
     addManifestToObjectStore = AddManifestToObjectStore.Field()
     approveDeployedAgent = ApproveDeployedAgentMutation.Field()
+    testRegistryConnectivity = TestRegistryConnectivityMutation.Field()
+    testImagePull = TestImagePullMutation.Field()
+    testImagePush = TestImagePushMutation.Field()
+    saveRegistryConfig = SaveRegistryConfigMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
