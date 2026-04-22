@@ -221,9 +221,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                 agent_card_path = agentcard_endpoint,
             )
             # Fetches from default public path
-            agent_card = (
-                await resolver.get_agent_card()
-            )
+            agent_card = await resolver.get_agent_card()
             # agent_card= agent_card.json()
             print('\nSuccessfully fetched public agent card:')
             print(agent_card)
@@ -240,7 +238,8 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
         print("LLM config fetched from DB: ")
         llm = initialize_azure_llm(llmconfig)
         print("after llm config details and initialization")
-        decide_response = decide(agent_card=agent_card, chat_history=chat_history, llm=llm)
+        agent_card_json_details = json.loads(agent_card.model_dump_json())
+        decide_response = decide(agent_card=agent_card_json_details, chat_history=chat_history, llm=llm)
         print('\nLLM decision on next action:')
         print(decide_response)
         if decide_response.action == "call_agent" and decide_response.parts:
