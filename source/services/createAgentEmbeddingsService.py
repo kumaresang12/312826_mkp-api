@@ -25,7 +25,7 @@ async def generate_text_embedding(data: str) -> list[float]:
     
     # Azure OpenAI
     client = AzureOpenAI(
-        api_key=llm_details[0]["token"],
+        api_key=decrypt_key(str(llm_details[0]["token"]))[0],
         api_version=API_VERSION,
         azure_endpoint=llm_details[0]["endpoint"]
     )
