@@ -96,7 +96,8 @@ app.include_router(router)
 # Middleware: Token Validation 
 @app.middleware("http")
 async def require_auth_for_graphql(request: Request, call_next):
-    if request.url.path.startswith("/graphql"):
+    protected_paths = ("/graphql", "/getcookies")
+    if request.url.path.startswith(protected_paths):
         auth_header = request.headers.get("authorization")
         if not auth_header or not auth_header.startswith("Bearer "):
             return JSONResponse(
