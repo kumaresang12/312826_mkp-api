@@ -13,7 +13,7 @@ from config.config import FOUNDRY_API_KEY
 from services.agentAsMcpClient import agent_as_mcp_client
 from services.languageTranslationService import get_agents
 from services.a2aAgentClient import a2a_agent_client
-from services.encryption.encryptionData import encrypt_key, decrypt_key
+from services.encryption.encryptionData import decrypt_key
  
 
 # =========================================
@@ -126,7 +126,7 @@ async def fetch_llm_config():
 def initialize_azure_llm(llm_config):
     print("Initializing llm with config")
     endpoint = llm_config.get("endpoint")
-    api_key = decrypt_key(str(llm_config.get("token")))[0] if llm_config.get("token") else None
+    api_key_raw = llm_config.get("token")
     deployment_name = llm_config.get("model")
 
     if not endpoint or not api_key_raw or not deployment_name:
@@ -534,7 +534,6 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         runtime_session_id = session_id
         agent_response = ""
         mcp_input_required = None
-        agent_input_required = None
         print(f"Service type from DB: ")
 
 

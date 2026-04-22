@@ -83,7 +83,7 @@ async def fetch_llm_config():
 
 def initialize_azure_llm(llm_config):
     endpoint = llm_config.get("endpoint")
-    api_key = decrypt_key(str(llm_config.get("token")))[0] if llm_config.get("token") else None
+    api_key_raw = llm_config.get("token")
     deployment_name = llm_config.get("model")
 
     if not endpoint or not api_key_raw or not deployment_name:
@@ -181,6 +181,8 @@ async def fetch_chat_history(session_id):
         """
         async with db_pool.acquire() as connection:
             record = await connection.fetchrow(query,session_id)
+        if record is None:
+            return []
         conversation = record["conversation"]
         if conversation is None:
             conversation = []
@@ -200,12 +202,14 @@ async def save_chat_history(session_id, conversation):
         async with db_pool.acquire() as connection:
             await connection.execute(
                 """
-                UPDATE neump.chat_history
-                SET conversation = $1, updated_at = CURRENT_TIMESTAMP
-                WHERE session_id = $2
+                INSERT INTO neump.chat_history (session_id, conversation)
+                VALUES ($1, $2)
+                ON CONFLICT (session_id) DO UPDATE
+                    SET conversation = EXCLUDED.conversation,
+                        updated_at = CURRENT_TIMESTAMP
                 """,
+                session_id,
                 json.dumps(conversation),
-                session_id
             )
         return "chat history saved successfully"
     except Exception as e:
