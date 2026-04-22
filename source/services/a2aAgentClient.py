@@ -211,7 +211,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
     base_url = agent_details["agent_endpoint"]
     agentcard_endpoint = auth_details.get("agentcard_endpoint") or AGENT_CARD_WELL_KNOWN_PATH
     print(f"Fetching agent card from {base_url}{agentcard_endpoint} with headers: {headers}")
-    async with httpx.AsyncClient(headers=headers) as httpx_client:
+    async with httpx.AsyncClient(headers=headers,timeout=httpx.Timeout(connect=10.0,read=120.0,write=30,pool=10)) as httpx_client:
         try:
             print("inside the httpx client session")
             agent_card = (await httpx_client.get(agentcard_endpoint))
@@ -222,6 +222,8 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
 
         except Exception as e:
             raise RuntimeError('Failed to fetch the public agent card. Cannot continue.') from e
+        # streaming_capability = agent_details['capabilities'].get('streaming', False)
+        # print(f"Agent streaming capability: {streaming_capability}")
         print("before fetch chat history")
         chat_history = await fetch_chat_history(session_id)
         print("after fetch chat histpory")
@@ -234,34 +236,31 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
         print('\nLLM decision on next action:')
         print(decide_response)
         if decide_response.action == "call_agent" and decide_response.parts:
-            print('\n--- Non-Streaming Call ---')
+            print('\n--- inside agent Call ---')
             # part = decide_response.parts
             part = [p.dict() if hasattr(p, 'dict') else p for p in decide_response.parts]
+            print("Parts to send to agent:", part)
+            print(type(part))
             message = Message(
                 role='user',
                 parts=part,
                 message_id=uuid4().hex,
             )
             print("Message : ", message)
-            request = SendMessageRequest(
-                id=uuid4().hex,  # or any unique string/int
-                params=MessageSendParams(message=message)
-            )
             print('\n--- Streaming Call ---')
-            client_factory = ClientFactory(config=ClientConfig(streaming=True, httpx_client=httpx_client))
+            client_factory = ClientFactory(config=ClientConfig(streaming=False, httpx_client=httpx_client))
             streaming_client = client_factory.create(agent_card)
-            logger.info('\nStreaming A2AClient initialized.')
+            print('\nStreaming A2AClient initialized.')
 
             streaming_response = streaming_client.send_message(request=message)
             print("stream response ", streaming_response)
             # print(streaming_response.json())
-
+            agentresponse = [chunk async for chunk in streaming_response]
+            streaming_response_results =agentresponse[0][0].artifacts[0].parts
             result = ""
-            async for chunk in streaming_response:
-                print('Response chunk:')
-                task, _ = chunk
-                print(task)
-                result += task.text
+            for text in streaming_response_results:
+                text = getattr(text.root, "text", str(text))
+                result += text
             print('\nFull response from agent:')
             print(result)
             await save_chat_history(session_id, chat_history + [{"role": "agent", "content": result}])
