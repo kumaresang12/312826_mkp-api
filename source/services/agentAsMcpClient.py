@@ -202,14 +202,12 @@ async def save_chat_history(session_id, conversation):
         async with db_pool.acquire() as connection:
             await connection.execute(
                 """
-                INSERT INTO neump.chat_history (session_id, conversation)
-                VALUES ($1, $2)
-                ON CONFLICT (session_id) DO UPDATE
-                    SET conversation = EXCLUDED.conversation,
-                        updated_at = CURRENT_TIMESTAMP
+                UPDATE neump.chat_history
+                SET conversation = $1, updated_at = CURRENT_TIMESTAMP
+                WHERE session_id = $2
                 """,
-                session_id,
                 json.dumps(conversation),
+                session_id,
             )
         return "chat history saved successfully"
     except Exception as e:
