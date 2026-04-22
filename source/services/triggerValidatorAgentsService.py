@@ -308,7 +308,7 @@ async def run_single_check( *, validator_name: str, validation_id: int, validato
                         update_handler=compliance_check_status_update,
                     )
                     
-                    manifest_payload = json.loads(manifest_update_response[0]["text"])
+                    manifest_payload = json.loads(manifest_update_response["upload_response"][0]["text"])
                     manifest_status_code = manifest_payload.get("status_code")
                     if manifest_status_code is not None and int(manifest_status_code) >= 400:
                         raise Exception("Manifest update failed")

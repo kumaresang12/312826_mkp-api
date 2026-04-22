@@ -110,7 +110,7 @@ async def execute_image_gen(*, repo_url, branch, token, image_name, image_tag, r
                                 }
                             )
 
-                            image_manifest_payload = json.loads(image_manifest_update_response[0]["text"])
+                            image_manifest_payload = json.loads(image_manifest_update_response["upload_response"][0]["text"])
                             image_manifest_status_code = image_manifest_payload.get("status_code")
                             if image_manifest_status_code is not None and int(image_manifest_status_code) >= 400:
                                 raise Exception("Runtime manifest update failed")

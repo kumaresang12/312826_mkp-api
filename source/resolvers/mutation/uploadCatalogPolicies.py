@@ -52,7 +52,7 @@ class UploadCatalogPoliciesMutation(Mutation):
                 update_handler=catalog_policies_manifest_update,
             )
 
-            manifest_update_payload = json.loads(manifest_update_response[0]["text"])
+            manifest_update_payload = json.loads(manifest_update_response["upload_response"][0]["text"])
             manifest_update_status_code = manifest_update_payload.get("status_code")
 
             if int(manifest_update_status_code) >= 400:
