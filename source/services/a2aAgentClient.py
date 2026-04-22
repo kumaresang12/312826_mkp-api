@@ -218,7 +218,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
             resolver = A2ACardResolver(
                 httpx_client=httpx_client,
                 base_url=base_url,
-                agent_card_path = AGENT_CARD_WELL_KNOWN_PATH,
+                agent_card_path = agentcard_endpoint,
             )
             # Fetches from default public path
             agent_card = (
