@@ -210,6 +210,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
     print("agent details ",agent_details)
     base_url = agent_details["agent_endpoint"]
     agentcard_endpoint = auth_details.get("agentcard_endpoint") or AGENT_CARD_WELL_KNOWN_PATH
+    agent_card_route = agentcard_endpoint.replace(base_url, "")
     print(f"Fetching agent card from {base_url}{agentcard_endpoint} with headers: {headers}")
     async with httpx.AsyncClient(headers=headers,timeout=httpx.Timeout(connect=10.0,read=120.0,write=30,pool=10)) as httpx_client:
         try:
@@ -218,7 +219,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
             resolver = A2ACardResolver(
                 httpx_client=httpx_client,
                 base_url=base_url,
-                agent_card_path = agentcard_endpoint,
+                agent_card_path = agent_card_route,
             )
             # Fetches from default public path
             agent_card = await resolver.get_agent_card()
