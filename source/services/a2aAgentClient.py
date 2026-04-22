@@ -214,9 +214,17 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
     async with httpx.AsyncClient(headers=headers,timeout=httpx.Timeout(connect=10.0,read=120.0,write=30,pool=10)) as httpx_client:
         try:
             print("inside the httpx client session")
-            agent_card = (await httpx_client.get(agentcard_endpoint))
+            # agent_card = (await httpx_client.get(agentcard_endpoint))
+            resolver = A2ACardResolver(
+                httpx_client=httpx_client,
+                base_url=base_url,
+                agent_card_path = AGENT_CARD_WELL_KNOWN_PATH,
+            )
             # Fetches from default public path
-            agent_card= agent_card.json()
+            agent_card = (
+                await resolver.get_agent_card()
+            )
+            # agent_card= agent_card.json()
             print('\nSuccessfully fetched public agent card:')
             print(agent_card)
 
