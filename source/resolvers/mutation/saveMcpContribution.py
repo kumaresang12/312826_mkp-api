@@ -227,7 +227,10 @@ class SaveMcpContribution(graphene.Mutation):
                         file_path=f"contribution/mcp/{manifest_path_id}/manifest/manifest.json",
                     )
 
-                    if not tool_response:
+                    payload = json.loads(tool_response[0]["text"])
+                    upload_status_code = payload.get("status_code")
+
+                    if int(upload_status_code) >= 400:
                         raise Exception("Manifest upload failed")
 
             mcp_details = [

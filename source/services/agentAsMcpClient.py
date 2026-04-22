@@ -83,7 +83,7 @@ async def fetch_llm_config():
 
 def initialize_azure_llm(llm_config):
     endpoint = llm_config.get("endpoint")
-    api_key_raw = llm_config.get("token")
+    api_key = decrypt_key(str(llm_config.get("token")))[0] if llm_config.get("token") else None
     deployment_name = llm_config.get("model")
 
     if not endpoint or not api_key_raw or not deployment_name:

@@ -37,6 +37,7 @@ global:
     STORAGE_MCP_URL: ""
     DB_MCP_URL: ""
     MILVUS_MCP_URL: ""
+    ENCRYPTION_KEY: ""
     CLOUDFRONT_COOKIE_PATHS: ""
     SECRET_STORE_MCP_URL: ""
     BASE_PATH: ""
@@ -162,10 +163,10 @@ resources:
   # resources, such as Minikube. If you do want to specify resources, uncomment the following
   # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
   requests:
-    cpu: 1
-    memory: 1024Mi
+    cpu: 100m
+    memory: 1Gi
   limits:
-    cpu: 2
+    cpu: 200m
     memory: 2Gi
 
 ###########Configmap File Values###############
@@ -212,6 +213,7 @@ configmap:
     SCM_MCP_URL: "{{- .Values.global.config.SCM_MCP_URL }}"
     DB_MCP_URL: "{{- .Values.global.config.DB_MCP_URL }}"
     MILVUS_MCP_URL: "{{- .Values.global.config.MILVUS_MCP_URL }}"
+    ENCRYPTION_KEY: "{{- .Values.global.config.ENCRYPTION_KEY }}"
     STORAGE_MCP_URL: "{{- .Values.global.config.STORAGE_MCP_URL }}"
     CLOUDFRONT_COOKIE_PATHS: "{{- .Values.global.config.CLOUDFRONT_COOKIE_PATHS }}"
     SECRET_STORE_MCP_URL: "{{- .Values.global.config.SECRET_STORE_MCP_URL }}"

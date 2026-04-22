@@ -7,16 +7,13 @@ from langchain_mcp_adapters.client import MultiServerMCPClient
 from fastmcp import Client
 import json
 import os
-import re
 from typing import Callable
 from dotenv import load_dotenv
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
+from services.encryption.encryptionData import decrypt_key
 
 if os.path.exists(".env"):
     load_dotenv()
-
-def _has_role_pattern(roles: list[str], pattern: str) -> bool:
-    return any(isinstance(role, str) and re.search(re.escape(pattern), role) for role in roles)
 
 async def create_agent(db_pool, **data):
     try:
@@ -284,11 +281,10 @@ async def fetch_combined_status_counts(db_pool, user: dict, statuses: list[str] 
     roles = user.get("roles", []) if isinstance(user, dict) else []
     email = user.get("email") if isinstance(user, dict) else None
 
-    is_admin = _has_role_pattern(roles, ADMIN)
-    is_contributor = _has_role_pattern(roles, CONTRIBUTOR)
-    is_reviewer = _has_role_pattern(roles, REVIEWER)
+    is_admin = ADMIN in roles
+    is_contributor = CONTRIBUTOR in roles
+    is_reviewer = REVIEWER in roles
 
-    print(is_admin, is_contributor, is_reviewer)
     enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
 
     if not (is_admin or is_reviewer or (is_contributor and enterprise_mail_name)):
@@ -353,9 +349,9 @@ async def fetch_combined_department_status_counts(db_pool, user: dict):
     roles = user.get("roles", []) if isinstance(user, dict) else []
     email = user.get("email") if isinstance(user, dict) else None
 
-    is_admin = _has_role_pattern(roles, ADMIN)
-    is_contributor = _has_role_pattern(roles, CONTRIBUTOR)
-    is_reviewer = _has_role_pattern(roles, REVIEWER)
+    is_admin = ADMIN in roles
+    is_contributor = CONTRIBUTOR in roles
+    is_reviewer = REVIEWER in roles
     enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
 
     if not (is_admin or is_reviewer or (is_contributor and enterprise_mail_name)):
@@ -442,22 +438,22 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
     
     roles = user.get("roles", [])
     email = user.get("email")
-    groups = user.get("groups", [])
-    groups = [
-        g.lstrip("/")
-        for g in user.get("groups", [])
-        if g.lstrip("/") not in {"DefaultProject", "cloveui-group"}
-    ]
-    all_departments = await fetchDepartmentService(db_pool)
+    # groups = user.get("groups", [])
+    # groups = [
+    #     g.lstrip("/")
+    #     for g in user.get("groups", [])
+    #     if g.lstrip("/") not in {"DefaultProject", "cloveui-group"}
+    # ]
+    # all_departments = await fetchDepartmentService(db_pool)
 
-    user_department_ids = [
-        d["department_id"]
-        for d in all_departments
-        if d["department_name"] in set(groups)
-    ]
+    # user_department_ids = [
+    #     d["department_id"]
+    #     for d in all_departments
+    #     if d["department_name"] in set(groups)
+    # ]
 
-    is_admin = _has_role_pattern(roles, ADMIN)
-    is_reviewer = _has_role_pattern(roles, REVIEWER)
+    is_admin = ADMIN in roles
+    is_reviewer = REVIEWER in roles
 
     # Extract username
     enterprise_mail_name = None
@@ -502,13 +498,13 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
     idx = 1
 
     # Non-admin → restrict by department IDs
-    if not (is_admin or is_reviewer):
-        if not user_department_ids:
-            return []
+    # if not (is_admin or is_reviewer):
+    #     if not user_department_ids:
+    #         return []
 
-        conditions.append(f"a.department_id = ANY(${idx})")
-        values.append(user_department_ids)
-        idx += 1
+    #     conditions.append(f"a.department_id = ANY(${idx})")
+    #     values.append(user_department_ids)
+    #     idx += 1
 
     # Optional filters
     if agent_name:
@@ -545,109 +541,116 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
             row_dict["enabled_for_user"] = (
                 row_dict["created_by"] == enterprise_mail_name
             )
-
+        
         result.append(row_dict)
 
     return result
 
+
 async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None = None, departments: list[str] | None = None, statuses: list[str] | None = None):
     roles = user.get("roles", []) if isinstance(user, dict) else []
     email = user.get("email") if isinstance(user, dict) else None
-    groups = [
-        g.lstrip("/")
-        for g in (user.get("groups", []) if isinstance(user, dict) else [])
-        if g.lstrip("/") not in {"DefaultProject", "cloveui-group"}
-    ]
+    # groups = user.get("groups", [])
+    # groups = [
+    #     g.lstrip("/")
+    #     for g in user.get("groups", [])
+    #     if g.lstrip("/") not in {"DefaultProject", "cloveui-group"}
+    # ]
+    # all_departments = await fetchDepartmentService(db_pool)
 
-    all_departments = await fetchDepartmentService(db_pool)
-    user_department_ids = [
-        d["department_id"]
-        for d in all_departments
-        if d["department_name"] in set(groups)
-    ]
+    # user_department_ids = [
+    #     d["department_id"]
+    #     for d in all_departments
+    #     if d["department_name"] in set(groups)
+    # ]
 
-    is_admin = _has_role_pattern(roles, ADMIN)
-    is_reviewer = _has_role_pattern(roles, REVIEWER)
-    enterprise_mail_name = email.split("@")[0] if email and isinstance(email, str) else None
+    is_admin = ADMIN in roles
+    is_reviewer = REVIEWER in roles
 
-    department_name_to_id = {
-        d["department_name"]: d["department_id"]
-        for d in all_departments
-    }
-    department_id_to_name = {
-        d["department_id"]: d["department_name"]
-        for d in all_departments
-    }
+    enterprise_mail_name = None
+    if email and isinstance(email, str):
+        enterprise_mail_name = email.split("@")[0]
 
-    selected_department_ids = None
+    query = """
+        SELECT
+            m.id,
+            m.name,
+            m.type AS mcp_type,
+            m.version,
+            m.status AS contribution_status,
+            m.merge_ref,
+            m.publisher,
+            m.department,
+            m.published,
+            m.deployed,
+            m.created_at,
+            m.last_updated,
+            d.department_name,
+            CONCAT(
+                FLOOR(EXTRACT(EPOCH FROM (m.last_updated - m.created_at)) / 86400),
+                ' days ',
+                FLOOR((EXTRACT(EPOCH FROM (m.last_updated - m.created_at)) % 86400) / 3600),
+                ' hours'
+            ) AS duration
+        FROM neump.mcp m
+        LEFT JOIN neump.department d
+            ON m.department = d.department_id
+        WHERE m.active = TRUE
+    """
+
+    conditions = []
+    values = []
+    idx = 1
+
+    # Non-admin → restrict by department IDs
+    # if not (is_admin or is_reviewer):
+    #     if not user_department_ids:
+    #         return []
+
+    #     conditions.append(f"m.department = ANY(${idx})")
+    #     values.append(user_department_ids)
+    #     idx += 1
+
+    # Optional filters
+    if mcp_name:
+        conditions.append(f"m.name ILIKE ${idx}")
+        values.append(f"%{mcp_name}%")
+        idx += 1
+
     if departments:
-        selected_department_ids = [
-            department_name_to_id[d]
-            for d in departments
-            if d in department_name_to_id
-        ]
-        if not selected_department_ids:
-            return []
+        conditions.append(f"d.department_name = ANY(${idx})")
+        values.append(departments)
+        idx += 1
+
+    if statuses:
+        conditions.append(f"m.status = ANY(${idx})")
+        values.append(statuses)
+        idx += 1
+
+    if conditions:
+        query += " AND " + " AND ".join(conditions)
+
+    query += " ORDER BY m.last_updated DESC"
 
     async with db_pool.acquire() as conn:
-        rows = await conn.fetch(
-            """
-            SELECT *
-            FROM neump.list_mcps(
-                p_type => $1,
-                p_publisher => $2,
-                p_department => $3,
-                p_published => $4,
-                p_status => $5
-            )
-            """,
-            None,
-            None,
-            None,
-            None,
-            None,
-        )
+        rows = await conn.fetch(query, *values)
 
     result = []
     for row in rows:
         row_dict = dict(row)
 
-        if not (is_admin or is_reviewer) and row_dict.get("department") not in user_department_ids:
-            continue
-
-        if selected_department_ids and row_dict.get("department") not in selected_department_ids:
-            continue
-
-        if mcp_name and mcp_name.lower() not in (row_dict.get("name") or "").lower():
-            continue
-
-        if statuses and row_dict.get("status") not in statuses:
-            continue
-
-        created_at = row_dict.get("created_at")
-        last_updated = row_dict.get("last_updated")
-        duration = None
-        if created_at and last_updated:
-            diff_seconds = int((last_updated - created_at).total_seconds())
-            days = diff_seconds // 86400
-            hours = (diff_seconds % 86400) // 3600
-            duration = f"{days} days {hours} hours"
-
-        row_dict["mcp_type"] = row_dict.get("type")
-        row_dict["contribution_status"] = row_dict.get("status")
-        row_dict["department_name"] = department_id_to_name.get(row_dict.get("department"))
-        row_dict["duration"] = duration
-
         if is_admin or is_reviewer:
             row_dict["enabled_for_user"] = True
         else:
-            row_dict["enabled_for_user"] = (row_dict["publisher"] == enterprise_mail_name)
+            row_dict["enabled_for_user"] = (
+                row_dict["publisher"] == enterprise_mail_name
+            )
+
+        row_dict["asset_id"] = f"mcp_{row_dict['id']}"
 
         result.append(row_dict)
 
     return result
-
-
 async def fetch_object_storage_config():
     db_pool = await get_db_pool()
     if isinstance(db_pool, DBConnectionError):
@@ -669,20 +672,34 @@ async def fetch_object_storage_config():
     async with db_pool.acquire() as connection:
         records = await connection.fetch(query)
 
-    return [
-        ObjectStorageConfigModel(
-            object_storage_id=r["object_storage_id"],
-            storage_type=r["storage_type"],
-            bucket_name=r["bucket_name"],
-            region=r["region"],
-            access_key=base64.b64decode(r["access_key"]).decode()
-                if r["access_key"] else None,
-            secret_key=base64.b64decode(r["secret_key"]).decode()
-                if r["secret_key"] else None,
-            is_active=r["is_active"]
+    object_storage_config = []
+    for r in records:
+        access_key = None
+        secret_key = None
+
+        if r["access_key"]:
+            access_key, ok = decrypt_key(r["access_key"])
+            if not ok:
+                raise Exception("Decryption failed for access_key")
+
+        if r["secret_key"]:
+            secret_key, ok = decrypt_key(r["secret_key"])
+            if not ok:
+                raise Exception("Decryption failed for secret_key")
+
+        object_storage_config.append(
+            ObjectStorageConfigModel(
+                object_storage_id=r["object_storage_id"],
+                storage_type=r["storage_type"],
+                bucket_name=r["bucket_name"],
+                region=r["region"],
+                access_key=access_key,
+                secret_key=secret_key,
+                is_active=r["is_active"]
+            )
         )
-        for r in records
-    ]
+
+    return object_storage_config
 
 
 async def get_active_object_storage_context():
