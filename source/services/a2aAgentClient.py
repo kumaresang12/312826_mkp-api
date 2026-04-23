@@ -295,11 +295,17 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
             if decision.action == SynopsActionType.CALL_AGENT:
                 print("All required fields are present. Calling agent with input structure: ", decision.input_structure)
                 # payload["input_structure"] = input_structure
-                response = await httpx_client.post(base_url, json=decision.input_structure)
+                payload = None
+                print(type(decision.input_structure))
+                if isinstance(decision.input_structure, str):
+                    payload = json.loads(decision.input_structure)
+                else:
+                    payload = decision.input_structure    
+                response = await httpx_client.post(base_url, json=payload)
                 print("Response status code: ", response.status_code)
                 #we have to iterate the result and append that value logic will write here 
                 print("Response content: ", response.text)
-                agent_response = ['result']['artifacts'][0]['parts'][0]['text']
+                agent_response = response.text['result']['artifacts'][0]['parts'][0]['text']
                 if agent_response['success'] == True:
                     print(" succeeded: ", agent_response['data'])
                     #send this data to llm to frame this response
