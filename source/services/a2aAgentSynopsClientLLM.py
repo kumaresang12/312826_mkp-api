@@ -51,6 +51,9 @@ def decide_synops_agent(
     # 1. Extract required fields from input_schema
     print("inside the synops agent decider function")
     print("type of input schema ", type(input_schema))
+    if isinstance(input_schema, str):
+        input_schema = json.loads(input_schema)
+    print("type of input schema ", type(input_schema))
     required_key = input_schema['params']['metadata']['params']
     required_fields = list(required_key.keys())
     # required_fields = list(input_schema.keys())
