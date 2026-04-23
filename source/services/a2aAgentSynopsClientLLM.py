@@ -1,7 +1,8 @@
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel, Field
 from enum import Enum
-
+import copy
+import json
 class SynopsActionType(str, Enum):
     CALL_AGENT = "call_agent"
     RESPOND_TEXT = "respond_text"
@@ -78,14 +79,16 @@ def decide_synops_agent(
         llm_response= llm_response.content if hasattr(llm_response, "content") else llm_response
         print("LLM response content for field extraction: ", llm_response)
         if isinstance(llm_response, str):
-            import json
             try:
+                print("inside if ")
                 extracted_values = json.loads(llm_response.replace("'", '"'))
             except Exception:
                 extracted_values = {}
         elif isinstance(llm_response, dict):
+            print("inside elif ")
             extracted_values = llm_response
         else:
+            print("inside else ")
             extracted_values = {}
         print("Extracted values from LLM response: ", extracted_values)
     except Exception as e:
@@ -97,11 +100,22 @@ def decide_synops_agent(
     print("Missing fields after extraction: ", missing_fields)
     if not missing_fields:
         # All required fields present
+        # Deep copy the original input schema to avoid mutating the template
+        final_input_schema = copy.deepcopy(input_schema)
+        # Replace only the values in the deepest params dict
+        for k in required_fields:
+            final_input_schema['params']['metadata']['params'][k] = extracted_values[k]
         return SynopsAgentDecision(
             action=SynopsActionType.CALL_AGENT,
             reasoning="All required fields are present in the user input.",
-            input_structure={k: extracted_values[k] for k in required_fields}
+            input_structure=final_input_schema
         )
+        # All required fields present
+        # return SynopsAgentDecision(
+        #     action=SynopsActionType.CALL_AGENT,
+        #     reasoning="All required fields are present in the user input.",
+        #     input_structure={k: extracted_values[k] for k in required_fields}
+        # )
     elif len(missing_fields) < len(required_fields):
         # Some fields missing
         required_inputs = [
