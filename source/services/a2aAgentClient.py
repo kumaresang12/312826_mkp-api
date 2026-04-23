@@ -11,6 +11,7 @@ from fastmcp.client.transports import StreamableHttpTransport
 from services.encryption.encryptionData import decrypt_key
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from services.a2aAgentClientLLM import decide
+from services.a2aAgentSynopsClientLLM import SynopsActionType, decide_synops_agent,frame_synops_agent_response
 from langchain_openai import AzureChatOpenAI
 import json
 
@@ -205,6 +206,14 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
             """,
             agent_id
         )
+        non_compliant_agent = await conn.fetchrow(
+            """
+            SELECT agent_id, name, input_schema
+            FROM neump.non_compliant_agent
+            WHERE agent_id = $1
+            """,
+            agent_id
+        )
     base_url = agent_details["agent_endpoint"]
     agentcard_endpoint = auth_details.get("agentcard_endpoint") or AGENT_CARD_WELL_KNOWN_PATH
     agent_card_route = agentcard_endpoint.replace(base_url, "")
@@ -232,43 +241,79 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
         llm = initialize_azure_llm(llmconfig)
         print("after llm config details and initialization")
         agent_card_json_details = json.loads(agent_card.model_dump_json())
-        decide_response = decide(agent_card=agent_card_json_details, chat_history=chat_history, llm=llm)
-        print('LLM decision on next action:')
-        if decide_response.action == "call_agent" and decide_response.parts:
-            print('--- inside agent Call ---')
-            # part = decide_response.parts
-            part = [p.dict() if hasattr(p, 'dict') else p for p in decide_response.parts]
-            message = Message(
-                role='user',
-                parts=part,
-                message_id=uuid4().hex,
-            )
-            client_factory = ClientFactory(config=ClientConfig(streaming=False, httpx_client=httpx_client))
-            streaming_client = client_factory.create(agent_card)
-            print('A2AClient initialized.')
+        #check synops 
+        if not non_compliant_agent:
+            decide_response = decide(agent_card=agent_card_json_details, chat_history=chat_history, llm=llm)
+            print('LLM decision on next action:')
+            if decide_response.action == "call_agent" and decide_response.parts:
+                print('--- inside agent Call ---')
+                # part = decide_response.parts
+                part = [p.dict() if hasattr(p, 'dict') else p for p in decide_response.parts]
+                message = Message(
+                    role='user',
+                    parts=part,
+                    message_id=uuid4().hex,
+                )
+                client_factory = ClientFactory(config=ClientConfig(streaming=False, httpx_client=httpx_client))
+                streaming_client = client_factory.create(agent_card)
+                print('A2AClient initialized.')
 
-            streaming_response = streaming_client.send_message(request=message)
-            agentresponse = [chunk async for chunk in streaming_response]
-            streaming_response_results =agentresponse[0][0].artifacts[0].parts
-            result = ""
-            for text in streaming_response_results:
-                text = getattr(text.root, "text", str(text))
-                result += text
-            print('Full response from agent:')
-            await save_chat_history(session_id, chat_history + [{"role": "agent", "content": result}])
-            await streaming_client.close()
-            return {"response": result, "input_required": None}
-        elif decide_response.action == "respond_text":
-            print('LLM decided to respond with text directly in the UI:')
-            await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decide_response.text_response}])
-            return {"response": decide_response.text_response, "input_required": None}
-        elif decide_response.action == "request_input":
-            print('LLM decided to request more input from the user:')
-            await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decide_response.prompt_to_user}])
-            return {
-                "response": decide_response.prompt_to_user,
-                "input_required": decide_response.required_inputs
-            }
-
-    
+                streaming_response = streaming_client.send_message(request=message)
+                agentresponse = [chunk async for chunk in streaming_response]
+                streaming_response_results =agentresponse[0][0].artifacts[0].parts
+                result = ""
+                for text in streaming_response_results:
+                    text = getattr(text.root, "text", str(text))
+                    result += text
+                print('Full response from agent:')
+                await save_chat_history(session_id, chat_history + [{"role": "agent", "content": result}])
+                await streaming_client.close()
+                return {"response": result, "input_required": None}
+            elif decide_response.action == "respond_text":
+                print('LLM decided to respond with text directly in the UI:')
+                await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decide_response.text_response}])
+                return {"response": decide_response.text_response, "input_required": None}
+            elif decide_response.action == "request_input":
+                print('LLM decided to request more input from the user:')
+                await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decide_response.prompt_to_user}])
+                return {
+                    "response": decide_response.prompt_to_user,
+                    "input_required": decide_response.required_inputs
+                }
+        else:
+            input_schema = non_compliant_agent["input_schema"]
+            decision = decide_synops_agent(
+                    user_question = user_prompt,
+                    input_schema = input_schema,
+                    agent_card = agent_card_json_details,
+                    chat_history = chat_history,
+                    llm = llm
+                )
+            if decision.action == SynopsActionType.CALL_AGENT:
+                print("All required fields are present. Calling agent with input structure: ", decision.input_structure)
+                # payload["input_structure"] = input_structure
+                response = await httpx_client.post(base_url, json=decision.input_structure)
+                print("Response status code: ", response.status_code)
+                #we have to iterate the result and append that value logic will write here 
+                print("Response content: ", response.text)
+                agent_response = ['result']['artifacts'][0]['parts'][0]['text']
+                if agent_response['success'] == True:
+                    print(" succeeded: ", agent_response['data'])
+                    #send this data to llm to frame this response
+                    result = frame_synops_agent_response(agent_response['data'], user_prompt, llm)
+                else:
+                    print("failed with error: ", agent_response['error'])
+                    result = "Agent call failed with error: " + agent_response['error']
+                chat_history.append({"role": "agent", "content": result})
+                await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decide_response.text_response}])
+                return {"response": result, "input_required": None}
+            elif decision.action == SynopsActionType.REQUEST_INPUT:
+                print("Some required fields are missing. Requesting user for missing fields: ", decision.required_inputs)          
+                await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decision.prompt_to_user}])
+                return {"response": decision.prompt_to_user, "input_required": decision.required_inputs}
+            elif decision.action == SynopsActionType.RESPOND_TEXT:
+                print("User question is irrelevant to agent capabilities. Responding with message: ", decision.text_response)
+                await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decision.text_response}])
+                return {"response": decision.text_response, "input_required": None}
+                
     
