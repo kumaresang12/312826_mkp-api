@@ -178,7 +178,7 @@ async def execute_chat_test(
                         if token:
                             headers["Authorization"] = f"Bearer {token}"
 
-                    elif auth_type == "apikey":
+                    elif auth_type == "api_key":
                         token = auth_record.get("token")
                         header_name = auth_record.get("header_name", "x-api-key")
                         if token:
