@@ -83,11 +83,15 @@ async def fetch_llm_config():
 
 def initialize_azure_llm(llm_config):
     endpoint = llm_config.get("endpoint")
-    api_key = decrypt_key(str(llm_config.get("token")))[0] if llm_config.get("token") else None
+    api_key_raw = llm_config.get("token")
     deployment_name = llm_config.get("model")
 
-    if not endpoint or not api_key or not deployment_name:
+    if not endpoint or not api_key_raw or not deployment_name:
         raise Exception("Missing Azure OpenAI credentials")
+
+    # Decrypt the token — falls back to raw value if decryption fails (plain-text)
+    decrypted, ok = decrypt_key(api_key_raw)
+    api_key = decrypted if ok else api_key_raw
 
     llm = AzureChatOpenAI(
         azure_endpoint=endpoint,
@@ -177,6 +181,8 @@ async def fetch_chat_history(session_id):
         """
         async with db_pool.acquire() as connection:
             record = await connection.fetchrow(query,session_id)
+        if record is None:
+            return []
         conversation = record["conversation"]
         if conversation is None:
             conversation = []
@@ -201,7 +207,7 @@ async def save_chat_history(session_id, conversation):
                 WHERE session_id = $2
                 """,
                 json.dumps(conversation),
-                session_id
+                session_id,
             )
         return "chat history saved successfully"
     except Exception as e:
@@ -226,15 +232,94 @@ def parse_input_required(response_content):
         pass
     return {"response": response_content, "input_required": None}
 
-async def agent_as_mcp_client(auth_details, agent_url, session_id, user_prompt):
-    transport = StreamableHttpTransport(
-        url=agent_url,
-        auth=BearerAuth(decrypt_key(auth_details['token'])[0]),
-        httpx_client_factory=lambda **kwargs: httpx.AsyncClient(
-            **kwargs,
-            timeout=httpx.Timeout(60, read=120),  # 60s default, 120s for read (SSE stream)
-        ),
+async def _build_mcp_transport(auth_details: dict, agent_url: str) -> StreamableHttpTransport:
+    """Build a FastMCP StreamableHttpTransport with the correct auth per auth_type.
+
+    Bearer/JWT  : auth=BearerAuth(token)           — RFC 6750
+    OAuth       : client_credentials grant → BearerAuth(access_token) — RFC 6749 §4.4
+    API Key     : headers={"X-API-Key": token}     — de-facto custom header
+    Basic       : auth=httpx.BasicAuth(user, pass) — RFC 7617 via httpx.Auth interface
+    """
+    def _safe_decrypt(value: str) -> str:
+        if not value:
+            return value
+        decrypted, ok = decrypt_key(value)
+        return decrypted if ok else value
+
+    auth_type = (auth_details.get("auth_type") or "").lower()
+    # Decrypt all sensitive fields except token_endpoint and client_scope — falls back to raw value if decryption fails (plain-text)
+    token = _safe_decrypt(auth_details.get("token") or "")
+    password = _safe_decrypt(auth_details.get("password") or "")
+    client_secret = _safe_decrypt(auth_details.get("client_secret") or "")
+    username = _safe_decrypt(auth_details.get("username") or "")
+    client_id = _safe_decrypt(auth_details.get("client_id") or "")
+    scope = auth_details.get("client_scope") or ""
+    httpx_factory = lambda **kwargs: httpx.AsyncClient(
+        **kwargs,
+        timeout=httpx.Timeout(60, read=120),
     )
+
+    if auth_type in ("bearer", "jwt") and token:
+        # RFC 6750 / RFC 7519+6750: token already stored — send as Bearer
+        # Also include Ocp-Apim-Subscription-Key for Azure API Management endpoints
+        return StreamableHttpTransport(
+            url=agent_url,
+            auth=BearerAuth(token=token),
+            headers={"Ocp-Apim-Subscription-Key": token},
+            httpx_client_factory=httpx_factory,
+        )
+
+    elif auth_type in ("oauth", "jwt"):
+        # RFC 6749 §4.4: Client Credentials Grant — exchange for access_token first
+        token_data = {
+            "grant_type": "client_credentials",
+            "client_id": client_id,
+            "client_secret": client_secret,
+        }
+        if scope:
+            token_data["scope"] = scope
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.post(
+                auth_details["token_endpoint"],
+                data=token_data,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            resp.raise_for_status()
+            access_token = resp.json()["access_token"]
+        return StreamableHttpTransport(
+            url=agent_url,
+            auth=BearerAuth(token=access_token),
+            httpx_client_factory=httpx_factory,
+        )
+
+    elif auth_type == "api_key":
+        # FastMCP docs: use headers= for custom header schemes (no Authorization header)
+        return StreamableHttpTransport(
+            url=agent_url,
+            headers={"X-API-Key": token},
+            httpx_client_factory=httpx_factory,
+        )
+
+    elif auth_type == "basic":
+        # httpx.BasicAuth implements httpx.Auth — FastMCP accepts it via auth=
+        return StreamableHttpTransport(
+            url=agent_url,
+            auth=httpx.BasicAuth(
+                username=username,
+                password=password,
+            ),
+            httpx_client_factory=httpx_factory,
+        )
+
+    # No auth type recognised — connect without credentials
+    return StreamableHttpTransport(
+        url=agent_url,
+        httpx_client_factory=httpx_factory,
+    )
+
+async def agent_as_mcp_client(auth_details, agent_url, session_id, user_prompt):
+    transport = await _build_mcp_transport(auth_details, agent_url)
+    print(f"Built transport for auth_type: {auth_details.get('auth_type')}, connecting to MCP server at {agent_url}...")
 
     async with Client(transport=transport) as client:
         tools = await client.list_tools()
