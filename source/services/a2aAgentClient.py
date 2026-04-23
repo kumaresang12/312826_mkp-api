@@ -313,6 +313,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                     agent_response = response.text
                 print("Agent response after parsing: ", agent_response)
                 agent_response = agent_response['result']['artifacts'][0]['parts'][0]['text']
+                agent_response = json.loads(agent_response)
                 if agent_response['success'] == True:
                     print(" succeeded: ", agent_response['data'])
                     #send this data to llm to frame this response
@@ -326,7 +327,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
             elif decision.action == SynopsActionType.REQUEST_INPUT:
                 print("Some required fields are missing. Requesting user for missing fields: ", decision.required_inputs)          
                 await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decision.prompt_to_user}])
-                return {"response": decision.prompt_to_user, "input_required": decision.required_inputs}
+                return {"response": decision.prompt_to_user, "input_required": decision.prompt_to_user}
             elif decision.action == SynopsActionType.RESPOND_TEXT:
                 print("User question is irrelevant to agent capabilities. Responding with message: ", decision.text_response)
                 await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decision.text_response}])
