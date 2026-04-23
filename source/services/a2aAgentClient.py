@@ -305,7 +305,14 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                 print("Response status code: ", response.status_code)
                 #we have to iterate the result and append that value logic will write here 
                 print("Response content: ", response.text)
-                agent_response = response.text['result']['artifacts'][0]['parts'][0]['text']
+                agent_response = None
+                print(type(response.text))
+                if isinstance(response.text, str):
+                    agent_response = json.loads(response.text)
+                else:
+                    agent_response = response.text
+                print("Agent response after parsing: ", agent_response)
+                agent_response = agent_response['result']['artifacts'][0]['parts'][0]['text']
                 if agent_response['success'] == True:
                     print(" succeeded: ", agent_response['data'])
                     #send this data to llm to frame this response
