@@ -214,6 +214,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
             """,
             agent_id
         )
+    print("non compliant agent details: ", non_compliant_agent)
     base_url = agent_details["agent_endpoint"]
     agentcard_endpoint = auth_details.get("agentcard_endpoint") or AGENT_CARD_WELL_KNOWN_PATH
     agent_card_route = agentcard_endpoint.replace(base_url, "")
@@ -281,7 +282,9 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                     "input_required": decide_response.required_inputs
                 }
         else:
+            print("non compliant agent")
             input_schema = non_compliant_agent["input_schema"]
+            print(input_schema)
             decision = decide_synops_agent(
                     user_question = user_prompt,
                     input_schema = input_schema,

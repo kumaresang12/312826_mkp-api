@@ -69,6 +69,8 @@ def decide_synops_agent(
     try:
         llm_response = llm.invoke(llm_prompt)
         print("LLM response for field extraction: ", llm_response)
+        llm_response= llm_response.content if hasattr(llm_response, "content") else llm_response
+        print("LLM response content for field extraction: ", llm_response)
         if isinstance(llm_response, str):
             import json
             try:
