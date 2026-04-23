@@ -125,7 +125,6 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
     username = _safe_decrypt(auth_details.get("username") or "")
     client_id = _safe_decrypt(auth_details.get("client_id") or "")
     scope = auth_details.get("client_scope") or ""
-    print("scope details ", scope)
     httpx_factory = lambda **kwargs: httpx.AsyncClient(
         **kwargs,
         timeout=httpx.Timeout(60, read=120),
@@ -185,7 +184,6 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
 async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agent_id):
     print("Starting A2A agent client...")
     headers = await _build_mcp_transport(auth_details, agent_url)
-    print(headers)
     #call db and get the agent card input here 
     db_pool = await get_db_pool()
     if isinstance(db_pool, DBConnectionError):
@@ -207,24 +205,25 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
             """,
             agent_id
         )
-    print("agent details ",agent_details)
     base_url = agent_details["agent_endpoint"]
     agentcard_endpoint = auth_details.get("agentcard_endpoint") or AGENT_CARD_WELL_KNOWN_PATH
-    print(f"Fetching agent card from {base_url}{agentcard_endpoint} with headers: {headers}")
+    agent_card_route = agentcard_endpoint.replace(base_url, "")
     async with httpx.AsyncClient(headers=headers,timeout=httpx.Timeout(connect=10.0,read=120.0,write=30,pool=10)) as httpx_client:
         try:
             print("inside the httpx client session")
-            agent_card = (await httpx_client.get(agentcard_endpoint))
+            # agent_card = (await httpx_client.get(agentcard_endpoint))
+            resolver = A2ACardResolver(
+                httpx_client=httpx_client,
+                base_url=base_url,
+                agent_card_path = agent_card_route,
+            )
             # Fetches from default public path
-            agent_card= agent_card.json()
+            agent_card = await resolver.get_agent_card()
             print('\nSuccessfully fetched public agent card:')
-            print(agent_card)
 
         except Exception as e:
             raise RuntimeError('Failed to fetch the public agent card. Cannot continue.') from e
-        # streaming_capability = agent_details['capabilities'].get('streaming', False)
-        # print(f"Agent streaming capability: {streaming_capability}")
-        print("before fetch chat history")
+        
         chat_history = await fetch_chat_history(session_id)
         print("after fetch chat histpory")
         chat_history.append({"role": "user", "content": user_prompt})
@@ -232,49 +231,39 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
         print("LLM config fetched from DB: ")
         llm = initialize_azure_llm(llmconfig)
         print("after llm config details and initialization")
-        decide_response = decide(agent_card=agent_card, chat_history=chat_history, llm=llm)
-        print('\nLLM decision on next action:')
-        print(decide_response)
+        agent_card_json_details = json.loads(agent_card.model_dump_json())
+        decide_response = decide(agent_card=agent_card_json_details, chat_history=chat_history, llm=llm)
+        print('LLM decision on next action:')
         if decide_response.action == "call_agent" and decide_response.parts:
-            print('\n--- inside agent Call ---')
+            print('--- inside agent Call ---')
             # part = decide_response.parts
             part = [p.dict() if hasattr(p, 'dict') else p for p in decide_response.parts]
-            print("Parts to send to agent:", part)
-            print(type(part))
             message = Message(
                 role='user',
                 parts=part,
                 message_id=uuid4().hex,
             )
-            print("Message : ", message)
-            print('\n--- Streaming Call ---')
             client_factory = ClientFactory(config=ClientConfig(streaming=False, httpx_client=httpx_client))
             streaming_client = client_factory.create(agent_card)
-            print('\nStreaming A2AClient initialized.')
+            print('A2AClient initialized.')
 
             streaming_response = streaming_client.send_message(request=message)
-            print("stream response ", streaming_response)
-            # print(streaming_response.json())
             agentresponse = [chunk async for chunk in streaming_response]
             streaming_response_results =agentresponse[0][0].artifacts[0].parts
             result = ""
             for text in streaming_response_results:
                 text = getattr(text.root, "text", str(text))
                 result += text
-            print('\nFull response from agent:')
-            print(result)
+            print('Full response from agent:')
             await save_chat_history(session_id, chat_history + [{"role": "agent", "content": result}])
             await streaming_client.close()
             return {"response": result, "input_required": None}
         elif decide_response.action == "respond_text":
-            print('\nLLM decided to respond with text directly in the UI:')
-            print(decide_response.text_response)
+            print('LLM decided to respond with text directly in the UI:')
             await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decide_response.text_response}])
             return {"response": decide_response.text_response, "input_required": None}
         elif decide_response.action == "request_input":
-            print('\nLLM decided to request more input from the user:')
-            print('Prompt to user:', decide_response.prompt_to_user)
-            print('Required fields:', decide_response.required_inputs)
+            print('LLM decided to request more input from the user:')
             await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decide_response.prompt_to_user}])
             return {
                 "response": decide_response.prompt_to_user,

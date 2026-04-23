@@ -186,11 +186,9 @@ def decide(agent_card: dict, chat_history: list[dict], llm: AzureChatOpenAI) -> 
     try:
         print("inside decide function")
         llm =llm.with_structured_output(AgentDecision, method="function_calling")
-        print(llm)
         system = SystemMessage(
             content=SYSTEM_PROMPT.format(agent_card=json.dumps(agent_card, indent=2))
         )
-        print("system prompt created",system)
 
         # chat_history items: [{"role": "user"|"assistant", "content": "..."}]
         history_msgs = [
@@ -200,20 +198,10 @@ def decide(agent_card: dict, chat_history: list[dict], llm: AzureChatOpenAI) -> 
         ]
 
         llm_response = llm.invoke([system, *history_msgs])
-        print(type(llm_response))
-        print("LLM response received in decide function", llm_response)
-        print("LLM response dict", llm_response.dict())
-        print("LLM response JSON", llm_response.json())
-        print("LLM response action", llm_response.action)
-        print("LLM response reasoning", llm_response.reasoning)
-        print("LLM response parts", llm_response.parts)
-        print("LLM response text_response", llm_response.text_response)
-        print("LLM response required_inputs", llm_response.required_inputs)
-        print("LLM response prompt_to_user", llm_response.prompt_to_user)
+        print("LLM response received in decide function passing to call respective action function: ")
 
 
         return llm_response
     except Exception as e:
-        print("Error in decide function:", str(e))
         raise RuntimeError("Failed to get a decision from the LLM.") from e
     
