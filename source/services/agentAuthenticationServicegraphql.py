@@ -96,8 +96,10 @@ async def get_auth_by_agent_name(db_pool, agent_name):
         fields_to_decrypt = ["username", "password", "client_id", "client_secret", "token"]
         for field in fields_to_decrypt:
             value = result.get(field)
+            print("Value: ",value)
             if value is not None and value != "":
                 decrypted_value, success = decrypt_key(value)
+                print("Decrypted value: ",decrypted_value)
                 if success:
                     result[field] = decrypted_value
                 else:
