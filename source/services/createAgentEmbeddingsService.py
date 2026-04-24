@@ -10,7 +10,21 @@ from services.encryption.encryptionData import encrypt_key, decrypt_key
 async def load_llm_config():
     db_pool = await postgresConnector.get_db_pool()
     llm_details = await get_all_llm_configs(db_pool)
-    return llm_details
+    filtered_llm_details = [
+        llm
+        for llm in llm_details
+        if str(llm.get("agent_orchestrator_name", "")).lower() == "neump"
+        and str(llm.get("provider", "")).lower() == "azure openai"
+    ]
+
+    for llm in filtered_llm_details:
+        if llm.get("token"):
+            decrypted_token, ok = decrypt_key(str(llm["token"]))
+            if not ok:
+                raise Exception("Decryption failed for llm token")
+            llm["token"] = decrypted_token
+
+    return filtered_llm_details
 
 EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
 API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION")
@@ -44,11 +58,10 @@ async def generate_query_embedding(text: str) -> list[float]:
         raise ValueError("Embedding input must be a non-empty string")
     
     llm_details = await load_llm_config()
-    Api_key = decrypt_key(str(llm_details[0]["token"]))[0]
     
     # Azure OpenAI
     client = AzureOpenAI(
-        api_key=Api_key,
+        api_key=llm_details[0]["token"],
         api_version=API_VERSION,
         azure_endpoint=llm_details[0]["endpoint"]
     )

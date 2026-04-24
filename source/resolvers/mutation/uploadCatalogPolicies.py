@@ -2,6 +2,7 @@ from graphene import Mutation, String, NonNull
 from schemas.graphql.uploadCatalogPoliciesSchema import UploadCatalogPoliciesOutputSchema
 from services.contributeService import upload_to_object_store, update_data_object_store
 from services.manifestDetailsService import catalog_policies_manifest_update
+import json
 
 
 class UploadCatalogPoliciesMutation(Mutation):
@@ -29,7 +30,10 @@ class UploadCatalogPoliciesMutation(Mutation):
                 content_type="text/plain"
             )
 
-            if not upload_response:
+            payload = json.loads(upload_response[0]["text"])
+            upload_status_code = payload.get("status_code")
+
+            if int(upload_status_code) >= 400:
                 return UploadCatalogPoliciesOutputSchema(
                     status_code=500,
                     status_message="Failed",
@@ -37,7 +41,7 @@ class UploadCatalogPoliciesMutation(Mutation):
                     upload_status="failed"
                 )
 
-            await update_data_object_store(
+            manifest_update_response = await update_data_object_store(
                 file_path=f"contribution/agent/{contribution_id}/manifest/manifest.json",
                 file_name="manifest.json",
                 updates={
@@ -47,6 +51,17 @@ class UploadCatalogPoliciesMutation(Mutation):
                 },
                 update_handler=catalog_policies_manifest_update,
             )
+
+            manifest_update_payload = json.loads(manifest_update_response["upload_response"][0]["text"])
+            manifest_update_status_code = manifest_update_payload.get("status_code")
+
+            if int(manifest_update_status_code) >= 400:
+                return UploadCatalogPoliciesOutputSchema(
+                    status_code=500,
+                    status_message="Failed",
+                    status_details="Manifest update failed",
+                    upload_status="failed"
+                )
 
             return UploadCatalogPoliciesOutputSchema(
                 status_code=200,

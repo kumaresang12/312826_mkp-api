@@ -77,7 +77,7 @@ async def execute_image_gen(*, repo_url, branch, token, image_name, image_tag, r
                         )
 
                         if contribution_id:
-                            await update_data_object_store(
+                            image_manifest_update_response = await update_data_object_store(
                                 file_path=f"contribution/agent/{contribution_id}/manifest/manifest.json",
                                 file_name="manifest.json",
                                 updates={
@@ -109,6 +109,11 @@ async def execute_image_gen(*, repo_url, branch, token, image_name, image_tag, r
                                     }
                                 }
                             )
+
+                            image_manifest_payload = json.loads(image_manifest_update_response["upload_response"][0]["text"])
+                            image_manifest_status_code = image_manifest_payload.get("status_code")
+                            if image_manifest_status_code is not None and int(image_manifest_status_code) >= 400:
+                                raise Exception("Runtime manifest update failed")
                     build_succeeded = True
                     break
 
@@ -240,7 +245,7 @@ async def run_deploy_source_code_contribution(*, payload):
             for key, value in (payload.get("configmap_values") or {}).items():
                 encoded_configmap_values[key] = base64.b64encode(str(value).encode("utf-8")).decode("utf-8")
 
-            await update_data_object_store(
+            manifest_update_response = await update_data_object_store(
                 file_path=f"contribution/agent/{payload['contribution_id']}/manifest/manifest.json",
                 file_name="manifest.json",
                 updates={
@@ -333,5 +338,11 @@ async def run_deploy_source_code_contribution(*, payload):
                     },
                 },
             )
+
+            manifest_payload = json.loads(manifest_update_response["upload_response"][0]["text"])
+            manifest_status_code = manifest_payload.get("status_code")
+
+            if manifest_status_code is not None and int(manifest_status_code) >= 400:
+                return None
 
         return route
