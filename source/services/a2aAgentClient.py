@@ -293,7 +293,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                     llm = llm
                 )
             if decision.action == SynopsActionType.CALL_AGENT:
-                print("All required fields are present. Calling agent with input structure: ", decision.input_structure)
+                print("All required fields are present. Calling agent with input structure: ")
                 # payload["input_structure"] = input_structure
                 payload = None
                 print(type(decision.input_structure))
@@ -304,32 +304,32 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                 response = await httpx_client.post(base_url, json=payload)
                 print("Response status code: ", response.status_code)
                 #we have to iterate the result and append that value logic will write here 
-                print("Response content: ", response.text)
+                print("Response content: ")
                 agent_response = None
                 print(type(response.text))
                 if isinstance(response.text, str):
                     agent_response = json.loads(response.text)
                 else:
                     agent_response = response.text
-                print("Agent response after parsing: ", agent_response)
+                print("Agent response after parsing: ")
                 agent_response = agent_response['result']['artifacts'][0]['parts'][0]['text']
                 agent_response = json.loads(agent_response)
                 if agent_response['success'] == True:
-                    print(" succeeded: ", agent_response['data'])
+                    print(" succeeded: ")
                     #send this data to llm to frame this response
                     result = frame_synops_agent_response(agent_response['data'], user_prompt, llm)
                 else:
-                    print("failed with error: ", agent_response['error'])
+                    print("failed with error: ")
                     result = "Agent call failed with error: " + agent_response['error']
                 chat_history.append({"role": "agent", "content": result})
                 await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decision.text_response}])
                 return {"response": result, "input_required": None}
             elif decision.action == SynopsActionType.REQUEST_INPUT:
-                print("Some required fields are missing. Requesting user for missing fields: ", decision.required_inputs)          
+                print("Some required fields are missing. Requesting user for missing fields: ")          
                 await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decision.prompt_to_user}])
                 return {"response": decision.prompt_to_user, "input_required": decision.prompt_to_user}
             elif decision.action == SynopsActionType.RESPOND_TEXT:
-                print("User question is irrelevant to agent capabilities. Responding with message: ", decision.text_response)
+                print("User question is irrelevant to agent capabilities. Responding with message: ")
                 await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decision.text_response}])
                 return {"response": decision.text_response, "input_required": None}
                 
