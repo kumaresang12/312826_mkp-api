@@ -85,12 +85,10 @@ async def build_mcp_auth_headers(auth_type, auth_record):
 
     elif auth_type == "api_key":
         token = auth_record.get("token")
-        print("Token from db: ", token) 
         if not token:
             raise Exception("API key missing")
         header_name = auth_record.get("header_name", "x-api-key")
         headers[header_name] = token
-        print("Headers:", headers)
 
     elif auth_type == "oauth":
         access_token = await fetch_oauth_token(auth_record)

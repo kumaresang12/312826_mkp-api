@@ -314,7 +314,6 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
 
     errors = []
     warnings = []
-    print("Manifest: ", manifest)
     if manifest.get("contributionType") != "Deployed":
         raise Exception("Only Deployed agents are supported")
 
@@ -347,10 +346,6 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
 
     full_url = f"{base_url.rstrip('/')}{route}" if route else None
     pool = await get_db_pool()
-    print("\n===== DEBUG: validate_agent_service =====")
-    print(f"[DEBUG] manifest.base_url: {base_url}")
-    print(f"[DEBUG] route: {route}")
-    print(f"[DEBUG] full_url: {full_url}")
     runtime_context = {
         "base_url": base_url,
         "route": route,
@@ -411,7 +406,6 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
         }
 
     if has_a2a:
-        print(f"[DEBUG] runtime_context BEFORE A2A: {runtime_context}")
         runtime_context["input_output"] = manifest.get("input_output", {})
 
         a2a_result = await validate_a2a_async(a2a_config, runtime_context, pool)

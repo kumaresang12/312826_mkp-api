@@ -481,7 +481,6 @@ async def validate_gateway(
                         break
                 
 
-                # Validate child agent
                 result = await validate_single_agent(
                     child_base, 
                     headers, 
@@ -546,8 +545,6 @@ async def validate_a2a_async(
     runtime_context: Dict[str, Any],
     db_pool
 ):
-    print("\n===== DEBUG: validate_a2a_async =====")
-    print(f"[DEBUG] runtime_context received: {runtime_context}") 
     base_url = None
     agent_name = None
     
