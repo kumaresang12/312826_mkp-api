@@ -83,12 +83,14 @@ async def build_mcp_auth_headers(auth_type, auth_record):
             raise Exception("JWT/Bearer token missing")
         headers["Authorization"] = f"Bearer {token}"
 
-    elif auth_type == "apikey":
+    elif auth_type == "api_key":
         token = auth_record.get("token")
+        print("Token from db: ", token) 
         if not token:
             raise Exception("API key missing")
         header_name = auth_record.get("header_name", "x-api-key")
         headers[header_name] = token
+        print("Headers:", headers)
 
     elif auth_type == "oauth":
         access_token = await fetch_oauth_token(auth_record)
@@ -149,7 +151,7 @@ async def validate_mcp_async(
 
         auth_type = auth_type.lower()
 
-        if auth_type not in ["jwt", "apikey", "oauth", "bearer"]:
+        if auth_type not in ["jwt", "api_key", "oauth", "bearer"]:
             raise Exception(f"Unsupported authentication type: {auth_type}")
 
 
