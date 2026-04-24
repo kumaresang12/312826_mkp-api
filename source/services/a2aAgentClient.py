@@ -322,7 +322,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                     print("failed with error: ", agent_response['error'])
                     result = "Agent call failed with error: " + agent_response['error']
                 chat_history.append({"role": "agent", "content": result})
-                await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decide_response.text_response}])
+                await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decision.text_response}])
                 return {"response": result, "input_required": None}
             elif decision.action == SynopsActionType.REQUEST_INPUT:
                 print("Some required fields are missing. Requesting user for missing fields: ", decision.required_inputs)          
