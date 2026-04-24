@@ -154,12 +154,13 @@ def decide_synops_agent(
         ]
 
         prompt_to_user_template = system_prompt(user_question,required_fields,agent_card)
-        prompt_to_user = llm.invoke(prompt_to_user_template)
+        llm_response = llm.invoke(prompt_to_user_template)
+        prompt_to_user = llm_response.content if hasattr(llm_response, "content") else llm_response
         return SynopsAgentDecision(
             action=SynopsActionType.REQUEST_INPUT,
             reasoning="Some required fields are missing from the user input.",
             required_inputs=required_inputs,
-            prompt_to_user=prompt_to_user
+            prompt_to_user= prompt_to_user
         )
     # else:
     #     # User question is likely irrelevant
