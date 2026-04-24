@@ -255,6 +255,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                     parts=part,
                     message_id=uuid4().hex,
                 )
+                print("message for A2A client: ", message)
                 client_factory = ClientFactory(config=ClientConfig(streaming=False, httpx_client=httpx_client))
                 streaming_client = client_factory.create(agent_card)
                 print('A2AClient initialized.')
