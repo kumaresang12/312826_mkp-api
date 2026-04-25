@@ -236,7 +236,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
             raise RuntimeError('Failed to fetch the public agent card. Cannot continue.') from e
         
         chat_history = await fetch_chat_history(session_id)
-        print("after fetch chat histpory")
+        print("after fetch chat histpory", chat_history)
         chat_history.append({"role": "user", "content": user_prompt})
         llmconfig = await fetch_llm_config()
         print("LLM config fetched from DB: ", llmconfig)
