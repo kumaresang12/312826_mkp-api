@@ -264,6 +264,10 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                 print('A2AClient initialized.')
 
                 streaming_response = streaming_client.send_message(request=message)
+                status_code = streaming_response.status_code
+                print("Status code from agent response: ", status_code)
+                if status_code != 200:
+                    return {"response": f"Agent call failed with status code {status_code}", "input_required": None}
                 agentresponse = [chunk async for chunk in streaming_response]
                 streaming_response_results =agentresponse[0][0].artifacts[0].parts
                 result = ""
@@ -309,6 +313,9 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                 response = await httpx_client.post(base_url, json=payload)
                 print("Response status code: ", response.status_code)
                 #we have to iterate the result and append that value logic will write here 
+                if response.status_code != 200:
+                    print("Agent call failed with status code: ", response.status_code)
+                    return {"response": f"Agent call failed with status code {response.status_code}", "input_required": None}
                 print("Response content: ", response)
                 agent_response = None
                 print(type(response.text))
