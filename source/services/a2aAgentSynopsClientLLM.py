@@ -198,6 +198,7 @@ def decide_synops_agent(
         )
     else:
         # User question is likely irrelevant
+        prompt_to_user_template = system_prompt_for_user_response(user_question,required_fields,agent_card)
         llm_response = llm.invoke(prompt_to_user_template)
         text_response_details = llm_response.content if hasattr(llm_response, "content") else "Sorry, I need more information to assist you. Please provide the missing details."
         # capabilities = agent_card.get("description", "Please ask about the agent's supported actions.")
@@ -218,12 +219,26 @@ def frame_synops_agent_response(agent_output: Dict[str, Any], user_prompt: str, 
     """
     # Prepare a prompt for the LLM
     llm_prompt = f"""
-    You are a helpful assistant. The user asked: "{user_prompt}"
-    The agent returned the following output (as a Python dict):
+    You are a helpful assistant.
+
+    ## User Question
+    "{user_prompt}"
+
+    ## Agent Output
     {agent_output}
-    Please generate a clear, concise, and user-friendly response that summarizes the result for the user.
-    Do not simply repeat the raw data. Explain the outcome in plain language, referencing the user's question and the output details.
-    If there is an error or failure in the output, inform the user politely.
+
+    ## Instructions
+    - Summarize the agent's output for the user in clear, plain language.
+    - Reference the user's question and the key details from the agent output.
+    - If the agent output indicates an error or failure, politely inform the user and summarize the issue.
+    - Do NOT repeat the raw data or output structure.
+    - Be concise, polite, and transparent.
+
+    ## Example Output
+    "Your statement of account has been generated and sent to your email."
+    "Sorry, I could not process your request because the invoice number was missing."
+
+    Now, generate a user-friendly response.
     """
 
     try:
