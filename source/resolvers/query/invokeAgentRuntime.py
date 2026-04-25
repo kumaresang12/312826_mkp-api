@@ -617,9 +617,9 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             auth_details = dict(agent_auth_details)
             a2a_response = await a2a_agent_client(auth_details, agent_endpoint, session_id, user_prompt, agent_id)
             agent_response = a2a_response.get("response", "") if isinstance(a2a_response, dict) else str(a2a_response)
-            print("Response from A2A agent client inside invoke funtion: ")
+            print("Response from A2A agent client inside invoke funtion: ", agent_response)
             mcp_input_required = a2a_response.get("input_required") if isinstance(a2a_response, dict) else None
-            print("A2A input required flag from A2A agent client inside invoke funtion: ")
+            print("A2A input required flag from A2A agent client inside invoke funtion: ", mcp_input_required)
 
         #this function is called when agent is deployed in same cluster so we have Below details for thsi type 
         elif service == 'Internal':
