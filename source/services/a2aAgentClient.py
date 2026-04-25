@@ -262,13 +262,11 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                 client_factory = ClientFactory(config=ClientConfig(streaming=False, httpx_client=httpx_client))
                 streaming_client = client_factory.create(agent_card)
                 print('A2AClient initialized.')
-
                 streaming_response = streaming_client.send_message(request=message)
-                status_code = streaming_response.status_code
-                print("Status code from agent response: ", status_code)
-                if status_code != 200:
-                    return {"response": f"Agent call failed with status code {status_code}", "input_required": None}
-                agentresponse = [chunk async for chunk in streaming_response]
+                try:
+                    agentresponse = [chunk async for chunk in streaming_response]
+                except Exception as e:
+                    return {"response": f"Error while receiving response from agent: {str(e)}", "input_required": None}
                 streaming_response_results =agentresponse[0][0].artifacts[0].parts
                 result = ""
                 for text in streaming_response_results:
