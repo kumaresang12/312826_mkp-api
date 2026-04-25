@@ -218,7 +218,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
     base_url = agent_details["agent_endpoint"]
     agentcard_endpoint = auth_details.get("agentcard_endpoint") or AGENT_CARD_WELL_KNOWN_PATH
     agent_card_route = agentcard_endpoint.replace(base_url, "")
-    async with httpx.AsyncClient(headers=headers,timeout=httpx.Timeout(connect=10.0,read=120.0,write=30,pool=10)) as httpx_client:
+    async with httpx.AsyncClient(headers=headers,timeout=httpx.Timeout(connect=10.0,read=120.0,write=30,pool=10),follow_redirects=True) as httpx_client:
         try:
             print("inside the httpx client session")
             # agent_card = (await httpx_client.get(agentcard_endpoint))
@@ -309,7 +309,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                 response = await httpx_client.post(base_url, json=payload)
                 print("Response status code: ", response.status_code)
                 #we have to iterate the result and append that value logic will write here 
-                print("Response content: ")
+                print("Response content: ", response)
                 agent_response = None
                 print(type(response.text))
                 if isinstance(response.text, str):
