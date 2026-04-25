@@ -110,11 +110,9 @@ def decide_synops_agent(
     - If the question is irrelevant, return respond_text with a capability message.
     """
     # 1. Extract required fields from input_schema
-    print("inside the synops agent decider function")
-    print("type of input schema ", type(input_schema))
+    print("Execution started for agent decider function ...")
     if isinstance(input_schema, str):
         input_schema = json.loads(input_schema)
-    print("type of input schema ", type(input_schema))
     try:
         required_key = input_schema['params']['metadata']['params']
         required_fields = list(required_key.keys())
@@ -127,29 +125,25 @@ def decide_synops_agent(
         )
     print("Required fields for the agent: ", required_fields)
     chat_context = '\n'.join([f"User: {msg['user']}\nAgent: {msg['agent']}" for msg in chat_history if 'user' in msg and 'agent' in msg])
-    print("Chat context for LLM: ", chat_context)
     # Call the LLM to extract values
     try:
-        print("LLM prompt for field extraction: ", system_prompt_required_field)
         llm_prompt = system_prompt_required_field(user_question, required_fields, agent_card, chat_context)
-        print("LLM prompt for field extraction: ", llm_prompt)
         llm_response = llm.invoke(llm_prompt)
-        print("LLM response for field extraction: ", llm_response   )
+        print("LLM response for field extraction: ", llm_response)
         llm_response= llm_response.content if hasattr(llm_response, "content") else llm_response
         print("LLM response content for field extraction: ", llm_response)
         if isinstance(llm_response, str):
             try:
-                print("inside if ")
+                print("checking string response from LLM ...")
                 extracted_values = json.loads(llm_response.replace("'", '"'))
             except Exception:
                 extracted_values = {}
         elif isinstance(llm_response, dict):
-            print("inside elif ")
+            print("checking dict response from LLM ...")
             extracted_values = llm_response
         else:
-            print("inside else ")
+            print("checking other type response from LLM ...")
             extracted_values = {}
-        print("Extracted values from LLM response: ", extracted_values)
     except Exception as e:
         print(f"LLM extraction failed: {e}")
         extracted_values = {}
@@ -158,12 +152,9 @@ def decide_synops_agent(
     print("Extracted values from user input: ", extracted_values)
     print("Missing fields after extraction: ", missing_fields)
     if not missing_fields:
-        # All required fields present
-        # Deep copy the original input schema to avoid mutating the template
         print("All required fields are present. Preparing call_agent response.")
         final_input_schema = copy.deepcopy(input_schema)
         # Replace only the values in the deepest params dict
-        print("Original input schema before populating values: ", final_input_schema)
         for k in required_fields:
             final_input_schema['params']['metadata']['params'][k] = extracted_values[k]
         print("Final input schema after populating values: ", final_input_schema)
@@ -173,7 +164,7 @@ def decide_synops_agent(
             input_structure=final_input_schema
         )
     elif len(missing_fields) < len(required_fields):
-        print("Some required fields are missing. Preparing request for user input.")
+        print("Some required fields are missing. Preparing request for user input...")
         # Some fields missing
         required_inputs = [
             SynopsRequiredField(
@@ -183,11 +174,9 @@ def decide_synops_agent(
                 required=True
             ) for field in required_fields
         ]
-        print("Required inputs to request from user: ", required_inputs)
         prompt_to_user_template = system_prompt_for_user_response(user_question,required_fields,agent_card)
-        print("Prompt to user template for LLM: ", prompt_to_user_template)
         llm_response = llm.invoke(prompt_to_user_template)
-        print("LLM response for user input request: ", llm_response)
+        print("LLM response prepared for user input request ..")
         prompt_to_user = llm_response.content if hasattr(llm_response, "content") else "Sorry, I need more information to assist you. Please provide the missing details."
         print("Final prompt to user for missing input: ", prompt_to_user)
         return SynopsAgentDecision(
