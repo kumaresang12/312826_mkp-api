@@ -130,13 +130,13 @@ def decide_synops_agent(
     print("Chat context for LLM: ", chat_context)
     # Call the LLM to extract values
     try:
-        print("LLM prompt for field extraction: ", llm_prompt)
-        llm_prompt = system_prompt_required_field(user_question, required_fields, agent_card)
+        print("LLM prompt for field extraction: ", system_prompt_required_field)
+        llm_prompt = system_prompt_required_field(user_question, required_fields, agent_card, chat_context)
         print("LLM prompt for field extraction: ", llm_prompt)
         llm_response = llm.invoke(llm_prompt)
         print("LLM response for field extraction: ", llm_response   )
         llm_response= llm_response.content if hasattr(llm_response, "content") else llm_response
-        print("LLM response content for field extraction: ")
+        print("LLM response content for field extraction: ", llm_response)
         if isinstance(llm_response, str):
             try:
                 print("inside if ")
