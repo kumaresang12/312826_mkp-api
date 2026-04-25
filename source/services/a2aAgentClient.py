@@ -229,7 +229,8 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
             )
             # Fetches from default public path
             agent_card = await resolver.get_agent_card()
-            print('\nSuccessfully fetched public agent card:')
+            print(type(agent_card))
+            print('\nSuccessfully fetched public agent card:', agent_card)
 
         except Exception as e:
             raise RuntimeError('Failed to fetch the public agent card. Cannot continue.') from e
@@ -238,14 +239,16 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
         print("after fetch chat histpory")
         chat_history.append({"role": "user", "content": user_prompt})
         llmconfig = await fetch_llm_config()
-        print("LLM config fetched from DB: ")
+        print("LLM config fetched from DB: ", llmconfig)
         llm = initialize_azure_llm(llmconfig)
         print("after llm config details and initialization")
         agent_card_json_details = json.loads(agent_card.model_dump_json())
+        print(type(agent_card_json_details))
+        print("agent card details in json format: ", agent_card_json_details)
         #check synops 
         if not non_compliant_agent:
             decide_response = decide(agent_card=agent_card_json_details, chat_history=chat_history, llm=llm)
-            print('LLM decision on next action:')
+            print('LLM decision on next action:', decide_response)
             if decide_response.action == "call_agent" and decide_response.parts:
                 print('--- inside agent Call ---')
                 # part = decide_response.parts
@@ -293,6 +296,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                     chat_history = chat_history,
                     llm = llm
                 )
+            print("SynopsAgentDecision from LLM: ", decision)
             if decision.action == SynopsActionType.CALL_AGENT:
                 print("All required fields are present. Calling agent with input structure: ")
                 # payload["input_structure"] = input_structure
@@ -312,7 +316,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                     agent_response = json.loads(response.text)
                 else:
                     agent_response = response.text
-                print("Agent response after parsing: ")
+                print("Agent response after parsing: ", agent_response)
                 agent_response = agent_response['result']['artifacts'][0]['parts'][0]['text']
                 agent_response = json.loads(agent_response)
                 if agent_response['success'] == True:
@@ -320,7 +324,7 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                     #send this data to llm to frame this response
                     result = frame_synops_agent_response(agent_response['data'], user_prompt, llm)
                 else:
-                    print("failed with error: ")
+                    print("failed with error: ", agent_response['error'])
                     result = "Agent call failed with error: " + agent_response['error']
                 chat_history.append({"role": "agent", "content": result})
                 await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decision.text_response}])
@@ -330,8 +334,6 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                 await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decision.prompt_to_user}])
                 return {"response": decision.prompt_to_user, "input_required": [f.model_dump() for f in decision.required_inputs] if decision.required_inputs else None}
             elif decision.action == SynopsActionType.RESPOND_TEXT:
-                print("User question is irrelevant to agent capabilities. Responding with message: ")
+                print("User question is irrelevant to agent capabilities. Responding with message: ", decision.text_response)
                 await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decision.text_response}])
                 return {"response": decision.text_response, "input_required": None}
-                
-    
