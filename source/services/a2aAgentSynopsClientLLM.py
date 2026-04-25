@@ -23,7 +23,7 @@ class SynopsAgentDecision(BaseModel):
     prompt_to_user: Optional[str] = None
     text_response: Optional[str] = None
 
-def system_prompt(user_question, required_fields, agent_card):
+def system_prompt_for_user_response(user_question, required_fields, agent_card):
     print("inside system prompt")
     return f"""
     You are an intelligent assistant specialized in helping users by leveraging the tools and skills described in the agent card below.
@@ -66,6 +66,36 @@ def system_prompt(user_question, required_fields, agent_card):
     - Always be polite, helpful, and transparent about what the agent can and cannot do.
     """
 
+
+def system_prompt_required_field(user_question, required_fields, agent_card, chat_context):
+    print("inside system_prompt_required_field prompt")
+    return f"""
+    You are an expert assistant for extracting structured input for an agent.
+
+    ## Agent Purpose and Input Schema
+    - Agent Description: {agent_card.get('description', '')}
+    - Required Fields: {required_fields}
+
+    ## User Question
+    {user_question}
+
+    ## Chat History
+    {chat_context}
+
+    ## Instructions
+    - For each required field, if its value is present in the user question or chat history, include it in the output.
+    - Do NOT include fields that are not present in the user question or chat history.
+    - Always respond with a single JSON object with only the present fields as keys and their extracted values as values.
+    - Do NOT include any explanation, markdown, or text outside the JSON object.
+    - Do NOT return any other format.
+
+    ## Example Output
+    {{"field1": "value1"}}
+
+    Now, analyze the user question and provide your output as a JSON object in the exact format above.
+    """
+
+
 def decide_synops_agent(
     user_question: str,
     input_schema: Dict[str, Any],
@@ -98,16 +128,10 @@ def decide_synops_agent(
     print("Required fields for the agent: ", required_fields)
     chat_context = '\n'.join([f"User: {msg['user']}\nAgent: {msg['agent']}" for msg in chat_history if 'user' in msg and 'agent' in msg])
     print("Chat context for LLM: ", chat_context)
-    llm_prompt = f"""
-        Given the following user question and chat history, extract values for the required fields.\n
-        Required fields: {required_fields}\n
-        User question: {user_question}\n
-        chat history:\n{chat_context}\n
-        Return a JSON object with field names as keys and their extracted values as values. If a field is not present, use an empty string for its value.\n
-        Example output: {{'field1': 'value1', 'field2': ''}}
-        """
     # Call the LLM to extract values
     try:
+        print("LLM prompt for field extraction: ", llm_prompt)
+        llm_prompt = system_prompt_required_field(user_question, required_fields, agent_card)
         print("LLM prompt for field extraction: ", llm_prompt)
         llm_response = llm.invoke(llm_prompt)
         print("LLM response for field extraction: ", llm_response   )
@@ -160,7 +184,7 @@ def decide_synops_agent(
             ) for field in required_fields
         ]
         print("Required inputs to request from user: ", required_inputs)
-        prompt_to_user_template = system_prompt(user_question,required_fields,agent_card)
+        prompt_to_user_template = system_prompt_for_user_response(user_question,required_fields,agent_card)
         print("Prompt to user template for LLM: ", prompt_to_user_template)
         llm_response = llm.invoke(prompt_to_user_template)
         print("LLM response for user input request: ", llm_response)
