@@ -211,14 +211,21 @@ async def run_deploy_source_code_contribution(*, payload):
     configmap_items = list(configmap_values.items())[:7]
     configmap_text = ", ".join([f"{k}:{v}" for k, v in configmap_items])
 
-    query = (
-        f"Create and deploy helmchart for {app_name} which will be using {payload['image']} "
-        f"as image with {payload['regcred_name']} as registry credential having configmap values {configmap_text} "
-        f"my cluster dns is {payload['dns']} with containerport {payload['port']} and my application "
-        f"should be accessible at path /{payload['ingress_path']}(/|$)(.*) having 2 ingress annotation "
-        f"nginx.ingress.kubernetes.io/rewrite-target: /$2 and kubernetes.io/ingress.class: nginx and tls secret as ingress-ssl-cert "
-        f"for namespace {payload['namespace']}"
-    )
+    if payload.get("has_ui"):
+        query = (
+            f"Create and deploy helmchart for {app_name} which will be using {payload['image']} "
+            f"as image with {payload['regcred_name']} as registry credential having configmap values {configmap_text} "
+            f"my cluster dns is {payload['dns']} with containerport {payload['port']} and my application "
+            f"should be accessible at path /{payload['ingress_path']}(/|$)(.*) having 2 ingress annotation "
+            f"nginx.ingress.kubernetes.io/rewrite-target: /$2 and kubernetes.io/ingress.class: nginx and tls secret as ingress-ssl-cert "
+            f"for namespace {payload['namespace']}"
+        )
+    else:
+        query = (
+            f"Create and deploy helmchart for {app_name} which will be using {payload['image']} "
+            f"as image with {payload['regcred_name']} as registry credential having configmap values {configmap_text} "
+            f"with containerport {payload['port']} and my application for namespace {payload['namespace']}"
+        )
 
     if payload.get("invoke_path"):
         query += f" and invoke path {payload['invoke_path']}"
@@ -226,12 +233,16 @@ async def run_deploy_source_code_contribution(*, payload):
     helmchart_gen_url = os.getenv("HELMCHART_GEN_URL")
     endpoint = f"{helmchart_gen_url.rstrip('/')}/generateordeploy"
 
-    route = payload["dns"].rstrip("/") + "/" + payload["ingress_path"].strip("/")
-    if payload.get("invoke_path"):
-        route += "/" + payload["invoke_path"].strip("/")
+    request_body = {
+        "query": query,
+        "repo": payload.get("repo"),
+        "branch": payload.get("branch"),
+        "token": payload.get("token"),
+        "base_url": payload.get("base_url"),
+    }
 
     async with httpx.AsyncClient(timeout=120.0) as client:
-        response = await client.post(endpoint, json={"query": query})
+        response = await client.post(endpoint, json=request_body)
        
         response_body = response.json()
         if isinstance(response_body, dict):
@@ -240,7 +251,17 @@ async def run_deploy_source_code_contribution(*, payload):
         if response_status_code is not None and response_status_code != 200:
             return None
 
-        if response_status_code == 200 and payload.get("update_manifest"):
+        if response_status_code == 200:
+            service_name = "service_name"
+    
+            if payload.get("has_ui"):
+                route = ("https://" + payload["dns"].lstrip("http://").lstrip("https://").rstrip("/") + "/" + payload["ingress_path"].strip("/"))
+            else:
+                route = f"http://{service_name}.{payload.get('namespace')}.svc.cluster.local:{payload.get('port')}"
+
+            if payload.get("invoke_path"):
+                route += "/" + payload["invoke_path"].strip("/")
+
             encoded_configmap_values = {}
             for key, value in (payload.get("configmap_values") or {}).items():
                 encoded_configmap_values[key] = base64.b64encode(str(value).encode("utf-8")).decode("utf-8")
@@ -252,7 +273,7 @@ async def run_deploy_source_code_contribution(*, payload):
                     "deployment": {
                         "service_endpoint": {
                             "base_url": route,
-                            "protocol": "https",
+                            "protocol": "https" if payload.get("has_ui") else "http",
                             "port": payload["port"],
                             "timeout": {
                                 "connect_seconds": 0,
@@ -346,3 +367,37 @@ async def run_deploy_source_code_contribution(*, payload):
                 return None
 
         return route
+
+
+async def deploy_chart_from_repo(*, payload):
+    await asyncio.sleep(0)
+
+    app_name = (payload.get("app_name") or "").replace(" ", "").lower()
+
+    helmchart_gen_url = os.getenv("HELMCHART_GEN_URL")
+    endpoint = f"{helmchart_gen_url.rstrip('/')}/clonedeploy"
+
+    request_body = {
+        "chart_name": app_name,
+        "release_name": app_name,
+        "namespace": payload.get("namespace"),
+        "repo": payload.get("repo"),
+        "branch": payload.get("branch"),
+        "token": payload.get("token"),
+        "base_url": payload.get("base_url"),
+    }
+
+    request_body = {k: v for k, v in request_body.items() if v is not None}
+
+    try:
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(endpoint, json=request_body)
+
+        response_body = response.json()
+
+        # Success condition
+        return response_body.get("status_code") == 200
+
+    except Exception:
+        # Any failure (network / parsing / etc.)
+        return False
