@@ -4,6 +4,9 @@ from schemas.graphql.approveContributionSchema import ApproveContributionOutputS
 from services.contributeService import fetch_from_object_store, get_contribution_id_by_agent_id
 from services.createAgentEmbeddingsService import create_agent_embeddings
 
+from services.auth.check_keycloakrole import check_roles_with_response
+from services.auth.contibution_roles import ADMIN, REVIEWER
+
 import os
 from dotenv import load_dotenv
 
@@ -16,7 +19,8 @@ class ApproveDeployedAgentMutation(Mutation):
         agent_id = NonNull(Int)
 
     Output = ApproveContributionOutputSchema
-
+    
+    @check_roles_with_response(ApproveContributionOutputSchema, ADMIN, REVIEWER)
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()
