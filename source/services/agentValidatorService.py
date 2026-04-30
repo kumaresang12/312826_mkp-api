@@ -178,7 +178,7 @@ async def execute_chat_test(
                         if token:
                             headers["Authorization"] = f"Bearer {token}"
 
-                    elif auth_type == "apikey":
+                    elif auth_type == "api_key":
                         token = auth_record.get("token")
                         header_name = auth_record.get("header_name", "x-api-key")
                         if token:
@@ -314,7 +314,6 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
 
     errors = []
     warnings = []
-
     if manifest.get("contributionType") != "Deployed":
         raise Exception("Only Deployed agents are supported")
 
@@ -347,7 +346,6 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
 
     full_url = f"{base_url.rstrip('/')}{route}" if route else None
     pool = await get_db_pool()
-
     runtime_context = {
         "base_url": base_url,
         "route": route,

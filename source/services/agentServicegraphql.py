@@ -33,13 +33,15 @@ async def create_agent(pool: Pool, data: dict):
                 runtime,
                 deployed,
                 has_ui,
-                agentasmcp                  
+                agentasmcp,
+                catalog_id, 
+                catalog_data_id          
             )
             VALUES (
                 $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
                 $11,$12,$13,$14,$15,$16,$17,$18,
                 $19,$20,$21,$22,$23,$24,$25,$26,
-                $27,$28,$29
+                $27,$28,$29, $30, $31
             )
             RETURNING agent_id
         """,
@@ -71,5 +73,7 @@ async def create_agent(pool: Pool, data: dict):
             data.get("runtime"),
             data.get("deployed", False),
             data.get("has_ui", False),
-            data.get("agentasmcp", False)
+            data.get("agentasmcp", False),
+            data.get("catalog_id"),
+            data.get("catalog_data_id")
         )

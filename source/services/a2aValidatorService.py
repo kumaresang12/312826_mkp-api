@@ -23,11 +23,13 @@ async def build_headers_from_db(agent_name: str, db_pool) -> Dict[str, str]:
             return {}
 
         auth_record = await get_auth_by_agent_name(db_pool, agent_name)
+        print("Auth record in a2a: ", auth_record)
         if not auth_record:
             return {}
 
         db_auth_type = auth_record.get("auth_type", "").lower()
         headers = await build_mcp_auth_headers(db_auth_type, auth_record)
+        print("headers in a2a:",headers)
         return headers
         
     except Exception as e:
@@ -479,7 +481,6 @@ async def validate_gateway(
                         break
                 
 
-                # Validate child agent
                 result = await validate_single_agent(
                     child_base, 
                     headers, 
@@ -544,7 +545,6 @@ async def validate_a2a_async(
     runtime_context: Dict[str, Any],
     db_pool
 ):
-    
     base_url = None
     agent_name = None
     
