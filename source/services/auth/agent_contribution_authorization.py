@@ -1,0 +1,27 @@
+from  functools import wraps
+from services.auth.contibution_roles import USER
+
+def check_roles_with_response(response_model, *allowed_roles):
+
+    def decorator(resolver):
+        @wraps(resolver)
+        async def wrapper(root, info, **kwargs):
+            user = info.context.get("user")
+            if not user:
+                return response_model(
+                    status_code=401,
+                    status_message="Unauthorized",
+                    data=[]
+                )
+            user_roles = user.get("roles", [])
+            print(f"user_roles={user_roles}")
+            role_patterns = allowed_roles or (USER)
+            if not any(role in user_roles for role in role_patterns):
+                return response_model(
+                    status_code=401,
+                    status_message="Unauthorized",
+                    data=[]
+                )
+            return await resolver(root, info, **kwargs)
+        return wrapper
+    return decorator

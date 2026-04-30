@@ -5,6 +5,9 @@ from schemas.graphql.authAgentInputSchema import AgentAuthenticationCreateInput,
 from schemas.graphql.authAgentTypeSchema import AgentAuthenticationMutationResponseType
 from services.encryption.encryptionData import encrypt_key
 
+from services.auth.check_keycloakrole import check_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
+
 def encrypt_data(input_data):
     try:
         fields_to_encrypt = ["username", "password", "client_id", "client_secret", "token"]
@@ -28,7 +31,8 @@ class CreateAgentAuthentication(graphene.Mutation):
         input = AgentAuthenticationCreateInput(required=True)
 
     Output = AgentAuthenticationMutationResponseType
-        
+
+    @check_roles_with_response(AgentAuthenticationMutationResponseType, ADMIN, CONTRIBUTOR)  
     async def mutate(self, info, input):
         pool = await get_db_pool()
         try:
@@ -54,6 +58,7 @@ class UpdateAgentAuthentication(graphene.Mutation):
 
     Output = AgentAuthenticationMutationResponseType
 
+    @check_roles_with_response(AgentAuthenticationMutationResponseType, ADMIN, CONTRIBUTOR)
     async def mutate(self, info, agent_authentication_id, input):
         pool = await get_db_pool()
         try:
@@ -86,6 +91,7 @@ class DeleteAgentAuthentication(graphene.Mutation):
 
     Output = AgentAuthenticationMutationResponseType
 
+    @check_roles_with_response(AgentAuthenticationMutationResponseType, ADMIN)
     async def mutate(self, info, agent_authentication_id):
         pool = await get_db_pool()
         result = await service.delete_agent_authentication(pool, agent_authentication_id)

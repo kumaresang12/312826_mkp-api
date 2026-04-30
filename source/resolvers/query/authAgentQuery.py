@@ -5,6 +5,9 @@ import services.agentAuthenticationServicegraphql as service
 from schemas.graphql.authAgentTypeSchema import AgentAuthenticationResponseType, AgentAuthenticationListResponseType
 from services.encryption.encryptionData import decrypt_key
 
+from services.auth.agent_contribution_authorization import check_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
+
 def decrypt_data(data):
     try:
         fields_to_decrypt = ["username", "password", "client_id", "client_secret", "token"]
@@ -35,6 +38,7 @@ class AuthAgentQuery(graphene.ObjectType):
         agent_authentication_id=graphene.Int(required=True)
     )
 
+    @check_roles_with_response(AgentAuthenticationListResponseType, ADMIN, CONTRIBUTOR)
     async def resolve_agent_authentications(self, info):
         pool = await get_db_pool()
         try:
@@ -51,6 +55,8 @@ class AuthAgentQuery(graphene.ObjectType):
                 status_message="Failed to decrypt the agent_authentication data",
                 data=[]
             )
+
+    @check_roles_with_response(AgentAuthenticationResponseType, ADMIN, CONTRIBUTOR)
     async def resolve_agent_authentication(self, info, agent_authentication_id):
         pool = await get_db_pool()
         try:
