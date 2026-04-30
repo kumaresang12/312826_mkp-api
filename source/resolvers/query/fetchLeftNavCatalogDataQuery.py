@@ -6,8 +6,11 @@ from schemas.graphql.fetchLeftNavCatalogDataSchema import (
     FetchLeftNavCatalogResponseType
 )
 from services.languageTranslationService import get_agents
+from services.auth.check_keycloakrole import check_roles_with_response
+from services.auth.contibution_roles import USER, CONTRIBUTOR, ADMIN
 
 
+@check_roles_with_response(FetchLeftNavCatalogResponseType, USER, CONTRIBUTOR, ADMIN)
 async def fetch_left_nav_catalog_data_resolver(root, info, **kwargs):
 
     try:
