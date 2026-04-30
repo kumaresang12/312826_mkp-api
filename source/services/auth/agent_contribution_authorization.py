@@ -14,7 +14,6 @@ def check_roles_with_response(response_model, *allowed_roles):
                     data=[]
                 )
             user_roles = user.get("roles", [])
-            print(f"user_roles={user_roles}")
             role_patterns = allowed_roles or (USER)
             if not any(role in user_roles for role in role_patterns):
                 return response_model(
