@@ -15,7 +15,7 @@ from services.languageTranslationService import get_agents
 from services.a2aAgentClient import a2a_agent_client
 from services.encryption.encryptionData import decrypt_key
 from services.auth.check_keycloakrole import check_roles_with_response
-from services.auth.contibution_roles import USER, CONTRIBUTOR, ADMIN
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN
  
 
 # =========================================
@@ -486,7 +486,7 @@ async def build_auth_header(auth_details: dict) -> dict:
 
     return {"Accept": "application/json"}
 
-@check_roles_with_response(InvokeAgentRuntimeOutputSchema, USER, CONTRIBUTOR, ADMIN)
+@check_roles_with_response(InvokeAgentRuntimeOutputSchema, REVIEWER, CONTRIBUTOR, ADMIN)
 async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,username,user_prompt,session_id,lang,extra_variables=None): 
     try:
         print("Runtime invocation handler called")

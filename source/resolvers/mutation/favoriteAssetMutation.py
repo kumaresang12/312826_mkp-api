@@ -2,7 +2,7 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.favoriteAssetSchema import FavoriteAssetResponse
 from graphene import String, Mutation
 from services.auth.check_keycloakrole import check_roles_with_response
-from services.auth.contibution_roles import USER, CONTRIBUTOR, ADMIN
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN
 
 class InsertFavoriteAssetMutation(Mutation):
     class Arguments:
@@ -11,7 +11,7 @@ class InsertFavoriteAssetMutation(Mutation):
 
     Output = FavoriteAssetResponse
 
-    @check_roles_with_response(FavoriteAssetResponse, USER, CONTRIBUTOR, ADMIN)
+    @check_roles_with_response(FavoriteAssetResponse, REVIEWER, CONTRIBUTOR, ADMIN)
     async def mutate(self, info, enterprise_id, asset_id):
         try:
             db_pool = await get_db_pool()
@@ -52,7 +52,7 @@ class RemoveFavoriteAssetMutation(Mutation):
         asset_id = String(required=True)
     Output = FavoriteAssetResponse
 
-    @check_roles_with_response(FavoriteAssetResponse, USER, CONTRIBUTOR, ADMIN)
+    @check_roles_with_response(FavoriteAssetResponse, REVIEWER, CONTRIBUTOR, ADMIN)
     async def mutate(self, info, enterprise_id, asset_id):
         try:
             db_pool = await get_db_pool()

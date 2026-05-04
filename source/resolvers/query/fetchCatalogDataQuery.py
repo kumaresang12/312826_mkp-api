@@ -3,7 +3,7 @@ from connector.database.postgresConnector import get_db_pool
 import services.fetchCatalogDataService as service
 from services.languageTranslationService import get_agents
 from services.auth.check_keycloakrole import check_roles_with_response
-from services.auth.contibution_roles import USER, CONTRIBUTOR, ADMIN
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN
 
 from schemas.graphql.fetchCatalogDataSchema import (
     FetchCatalogDataResponseType,
@@ -12,7 +12,7 @@ from schemas.graphql.fetchCatalogDataSchema import (
 )
 
 
-@check_roles_with_response(FetchCatalogDataResponseType, USER, CONTRIBUTOR, ADMIN)
+@check_roles_with_response(FetchCatalogDataResponseType, REVIEWER, CONTRIBUTOR, ADMIN)
 async def fetch_catalog_data_resolver(root, info, **kwargs):
 
     try:

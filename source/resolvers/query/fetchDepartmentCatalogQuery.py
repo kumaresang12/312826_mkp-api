@@ -2,14 +2,14 @@ import graphene
 from connector.database.postgresConnector import get_db_pool
 import services.fetchDepartmentCatalogService as service
 from services.auth.check_keycloakrole import check_roles_with_response
-from services.auth.contibution_roles import USER, CONTRIBUTOR, ADMIN
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN
 
 from schemas.graphql.fetchDepartmentCatalogSchema import (
     FetchDepartmentCatalogResponseType
 )
 
 
-@check_roles_with_response(FetchDepartmentCatalogResponseType, USER, CONTRIBUTOR, ADMIN)
+@check_roles_with_response(FetchDepartmentCatalogResponseType, REVIEWER, CONTRIBUTOR, ADMIN)
 async def fetch_department_catalog_resolver(root, info, department_id: int):
 
     try:

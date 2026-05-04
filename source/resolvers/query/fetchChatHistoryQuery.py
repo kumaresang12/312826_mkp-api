@@ -9,10 +9,10 @@ from resolvers.query.invokeAgentRuntime import generate_next_prompt
 from services.languageTranslationService import get_agents
 from services.encryption.encryptionData import encrypt_key, decrypt_key
 from services.auth.check_keycloakrole import check_roles_with_response
-from services.auth.contibution_roles import USER, CONTRIBUTOR, ADMIN
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN
  
 
-@check_roles_with_response(ChatHistoryOutputSchema, USER, CONTRIBUTOR, ADMIN)
+@check_roles_with_response(ChatHistoryOutputSchema, REVIEWER, CONTRIBUTOR, ADMIN)
 async def fetch_chat_history(root,info,session_id,asset_id,username,lang):
     try:
         db_pool = await get_db_pool()

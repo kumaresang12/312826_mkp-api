@@ -3,10 +3,10 @@ from schemas.graphql.catalogueSchemas import Agent, FetchAgentsOutput
 from fastapi.encoders import jsonable_encoder
 from services.languageTranslationService import get_agents
 from services.auth.check_keycloakrole import check_roles_with_response
-from services.auth.contibution_roles import USER, CONTRIBUTOR, ADMIN
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN
 import json
 
-@check_roles_with_response(FetchAgentsOutput, USER, CONTRIBUTOR, ADMIN)
+@check_roles_with_response(FetchAgentsOutput, REVIEWER, CONTRIBUTOR, ADMIN)
 async def fetch_agents_query(root, info, **kwargs):
     try:
         db_pool = await get_db_pool()

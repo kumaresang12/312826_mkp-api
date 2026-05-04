@@ -7,7 +7,7 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from resolvers.query.fetchAgentsQuery import fetch_agents_query
 from services.languageTranslationService import get_agents
 from services.auth.check_keycloakrole import check_roles_with_response
-from services.auth.contibution_roles import USER, CONTRIBUTOR, ADMIN
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN
 
 
 
@@ -165,7 +165,7 @@ async def get_metadata_similar_agents_query_with_cold_start(root, info, **kwargs
 
             return result
 
-@check_roles_with_response(RecommendAgentsOutputSchema, USER, CONTRIBUTOR, ADMIN)
+@check_roles_with_response(RecommendAgentsOutputSchema, REVIEWER, CONTRIBUTOR, ADMIN)
 async def recommend_agents_query(root, info, **kwargs):
     print("recommend_agents_query called with args:", kwargs)
     user_name = kwargs.get("name")

@@ -3,7 +3,7 @@ from schemas.graphql.fetchFavoritesSchema import FetchUserAssetsOutput, UserAsse
 from resolvers.query.fetchAgentsQuery import fetch_agents_query
 from resolvers.query.fetchMCPsQuery import fetch_mcps_query
 from services.auth.check_keycloakrole import check_roles_with_response
-from services.auth.contibution_roles import USER, CONTRIBUTOR, ADMIN
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN
  
  
 def separate_asset_ids(asset_ids):
@@ -41,7 +41,7 @@ async def fetch_assets_by_type(root, info, asset_ids, lang):
     return combined_assets
  
  
-@check_roles_with_response(FetchUserAssetsOutput, USER, CONTRIBUTOR, ADMIN)
+@check_roles_with_response(FetchUserAssetsOutput, REVIEWER, CONTRIBUTOR, ADMIN)
 async def fetch_user_assets(root, info, enterprise_id, lang):
     try:
         db_pool = await get_db_pool()

@@ -4,9 +4,9 @@ from fastapi.encoders import jsonable_encoder
 import json
 from services.languageTranslationService import get_agents
 from services.auth.check_keycloakrole import check_roles_with_response
-from services.auth.contibution_roles import USER, CONTRIBUTOR, ADMIN
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN
 
-@check_roles_with_response(FetchMCPOutput, USER, CONTRIBUTOR, ADMIN)
+@check_roles_with_response(FetchMCPOutput, REVIEWER, CONTRIBUTOR, ADMIN)
 async def fetch_mcps_query(root, info, **kwargs):
     try:
         db_pool = await get_db_pool()
