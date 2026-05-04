@@ -5,8 +5,8 @@ from schemas.graphql.authAgentInputSchema import AgentAuthenticationCreateInput,
 from schemas.graphql.authAgentTypeSchema import AgentAuthenticationMutationResponseType
 from services.encryption.encryptionData import encrypt_key
 
-from services.auth.check_keycloakrole import check_roles_with_response
-from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
+from services.auth.agent_contribution_authorization import check_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 def encrypt_data(input_data):
     try:
@@ -32,7 +32,7 @@ class CreateAgentAuthentication(graphene.Mutation):
 
     Output = AgentAuthenticationMutationResponseType
 
-    @check_roles_with_response(AgentAuthenticationMutationResponseType, ADMIN, CONTRIBUTOR)  
+    @check_roles_with_response(AgentAuthenticationMutationResponseType, ADMIN, CONTRIBUTOR, unauthorized_kwargs={"data":"User not authorized to perform the action"})  
     async def mutate(self, info, input):
         pool = await get_db_pool()
         try:
@@ -58,7 +58,7 @@ class UpdateAgentAuthentication(graphene.Mutation):
 
     Output = AgentAuthenticationMutationResponseType
 
-    @check_roles_with_response(AgentAuthenticationMutationResponseType, ADMIN, CONTRIBUTOR)
+    @check_roles_with_response(AgentAuthenticationMutationResponseType, ADMIN, CONTRIBUTOR, unauthorized_kwargs={"data":"User not authorized to perform the action"})
     async def mutate(self, info, agent_authentication_id, input):
         pool = await get_db_pool()
         try:
@@ -91,7 +91,7 @@ class DeleteAgentAuthentication(graphene.Mutation):
 
     Output = AgentAuthenticationMutationResponseType
 
-    @check_roles_with_response(AgentAuthenticationMutationResponseType, ADMIN)
+    @check_roles_with_response(AgentAuthenticationMutationResponseType, ADMIN, unauthorized_kwargs={"data":"User not authorized to perform the action"})
     async def mutate(self, info, agent_authentication_id):
         pool = await get_db_pool()
         result = await service.delete_agent_authentication(pool, agent_authentication_id)
