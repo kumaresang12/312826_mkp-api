@@ -9,13 +9,15 @@ from schemas.graphql.appConfigTypeSchema import (
     AppConfigMutationResponseType
 )
 
+from services.auth.check_keycloakrole import check_roles_with_response
+from services.auth.contibution_roles import ADMIN
 
 class AddAppConfig(graphene.Mutation):
     class Arguments:
         input = AppConfigCreateInput(required=True)
 
     Output = AppConfigMutationResponseType
-
+    @check_roles_with_response(AppConfigMutationResponseType, ADMIN)
     async def mutate(self, info, input):
         try:
             pool = await get_db_pool()
@@ -39,14 +41,15 @@ class UpdateAppConfig(graphene.Mutation):
         input = AppConfigUpdateInput(required=True)
 
     Output = AppConfigMutationResponseType
-
+    
+    @check_roles_with_response(AppConfigMutationResponseType, ADMIN)
     async def mutate(self, info, config_id, input):
         try:
             pool = await get_db_pool()
             updated = await service.update_app_config(
                 pool,
                 config_id,
-                dict(input)
+                dict(input)@check_roles_with_response(ValidationMutationResponseType, ADMIN)
             )
             if not updated:
                 return AppConfigMutationResponseType(
@@ -72,7 +75,8 @@ class DeleteAppConfig(graphene.Mutation):
         config_id = graphene.Int(required=True)
 
     Output = AppConfigMutationResponseType
-
+    
+    @check_roles_with_response(AppConfigMutationResponseType, ADMIN)
     async def mutate(self, info, config_id):
         try:
             pool = await get_db_pool()

@@ -5,8 +5,8 @@ from connector.database.milvusConnector import connect_to_milvus
 from services.createAgentEmbeddingsService import generate_query_embedding
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.catalogSearchSchema import CatalogSearchResponse, CatalogSearchResult
-from services.auth.check_keycloakrole import check_roles_with_response
-from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN
+from services.auth.check_kcrole_settings import check_roles_status
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN, USER
 
 MILVUS_COLLECTION = os.getenv("MILVUS_COLLECTION")
 TOP_K = 5
@@ -15,7 +15,7 @@ SCORE_THRESHOLD = 0.74
 EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
 
 
-@check_roles_with_response(CatalogSearchResponse, REVIEWER, CONTRIBUTOR, ADMIN)
+@check_roles_status(CatalogSearchResponse, USER, CONTRIBUTOR, REVIEWER, ADMIN)
 async def catalog_semantic_search(root, info, query: str):
     try:
         # ---------- Milvus connection ----------

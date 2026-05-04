@@ -3,10 +3,10 @@ from schemas.graphql.catalogueSchemas import FetchMCPOutput
 from fastapi.encoders import jsonable_encoder
 import json
 from services.languageTranslationService import get_agents
-from services.auth.check_keycloakrole import check_roles_with_response
-from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN
+from services.auth.check_kcrole_settings import check_roles_data_list
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN, USER
 
-@check_roles_with_response(FetchMCPOutput, REVIEWER, CONTRIBUTOR, ADMIN)
+@check_roles_data_list(FetchMCPOutput, USER, CONTRIBUTOR, REVIEWER, ADMIN)
 async def fetch_mcps_query(root, info, **kwargs):
     try:
         db_pool = await get_db_pool()

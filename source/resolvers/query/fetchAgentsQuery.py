@@ -2,11 +2,11 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.catalogueSchemas import Agent, FetchAgentsOutput
 from fastapi.encoders import jsonable_encoder
 from services.languageTranslationService import get_agents
-from services.auth.check_keycloakrole import check_roles_with_response
-from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN
+from services.auth.check_kcrole_settings import check_roles_data_list
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN, USER
 import json
 
-@check_roles_with_response(FetchAgentsOutput, REVIEWER, CONTRIBUTOR, ADMIN)
+@check_roles_data_list(FetchAgentsOutput, USER, CONTRIBUTOR, REVIEWER, ADMIN)
 async def fetch_agents_query(root, info, **kwargs):
     try:
         db_pool = await get_db_pool()
