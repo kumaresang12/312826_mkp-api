@@ -6,8 +6,10 @@ from services.languageTranslationService import get_agents
 from schemas.graphql.fetchDisplayCardSchema import (
     FetchDisplayCardResponseType
 )
+from services.auth.check_kcrole_settings import check_roles_data_list
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, USER, REVIEWER
 
-
+@check_roles_data_list(FetchDisplayCardResponseType, ADMIN, CONTRIBUTOR, USER, REVIEWER)
 async def fetch_display_card_resolver(root, info, **kwargs):
     """
     Resolver to fetch all display card items
