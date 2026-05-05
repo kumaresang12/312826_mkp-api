@@ -4,6 +4,8 @@ from schemas.graphql.reviewContributionSchema import ReviewContributionOutputSch
 from services.contributeService import update_review_status
 from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import create_repo_pr
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 import os
 from dotenv import load_dotenv
@@ -19,6 +21,7 @@ class ReviewContributionMutation(Mutation):
 
     Output = ReviewContributionOutputSchema
 
+    @require_roles_with_response(ReviewContributionOutputSchema, ADMIN, CONTRIBUTOR)
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()

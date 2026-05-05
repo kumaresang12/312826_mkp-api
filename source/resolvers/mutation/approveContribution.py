@@ -4,6 +4,8 @@ from schemas.graphql.approveContributionSchema import ApproveContributionOutputS
 from services.contributeService import update_approve_status
 from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import merge_repo_pr
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, REVIEWER
 
 import os
 from dotenv import load_dotenv
@@ -19,6 +21,7 @@ class ApproveContributionMutation(Mutation):
 
     Output = ApproveContributionOutputSchema
 
+    @require_roles_with_response(ApproveContributionOutputSchema, ADMIN, REVIEWER)
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()
