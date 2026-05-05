@@ -2,9 +2,13 @@ from schemas.graphql.fetchDataHubContentSchema import StoredFileOutputSchema
 from services.contributeService import fetch_from_object_store
 import os
 from dotenv import load_dotenv
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
+
 if os.path.exists(".env"):
     load_dotenv()
 
+@require_roles_with_response(StoredFileOutputSchema, ADMIN, CONTRIBUTOR)
 async def fetch_stored_file(root, info, **kwargs):
     try:
         file_path = kwargs.get("file_path")

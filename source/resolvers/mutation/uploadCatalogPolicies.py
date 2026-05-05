@@ -2,6 +2,8 @@ from graphene import Mutation, String, NonNull
 from schemas.graphql.uploadCatalogPoliciesSchema import UploadCatalogPoliciesOutputSchema
 from services.contributeService import upload_to_object_store, update_data_object_store
 from services.manifestDetailsService import catalog_policies_manifest_update
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 import json
 
 
@@ -14,6 +16,7 @@ class UploadCatalogPoliciesMutation(Mutation):
 
     Output = UploadCatalogPoliciesOutputSchema
 
+    @require_roles_with_response(UploadCatalogPoliciesOutputSchema, ADMIN, CONTRIBUTOR)
     async def mutate(self, info, **kwargs):
         try:
             contribution_id = kwargs["contribution_id"]

@@ -10,6 +10,8 @@ from services.contributeService import (
     _normalize_manifest_payload,
 )
 from services.customRunDeployContribution import uninstall_helm
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 class SaveCustomRuntimeContributionMutation(Mutation):
     class Arguments:
@@ -18,6 +20,7 @@ class SaveCustomRuntimeContributionMutation(Mutation):
 
     Output = SaveCustomRuntimeContributionResponseSchema
 
+    @require_roles_with_response(SaveCustomRuntimeContributionResponseSchema, ADMIN, CONTRIBUTOR)
     async def mutate(self, info, **kwargs):
         try:
             contribution_id = kwargs["contribution_id"]
