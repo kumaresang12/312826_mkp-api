@@ -2,6 +2,8 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchFavoritesSchema import FetchUserAssetsOutput, UserAssetsModel
 from resolvers.query.fetchAgentsQuery import fetch_agents_query
 from resolvers.query.fetchMCPsQuery import fetch_mcps_query
+from services.auth.check_kcrole_settings import check_roles_data_none
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN, USER
  
  
 def separate_asset_ids(asset_ids):
@@ -39,6 +41,7 @@ async def fetch_assets_by_type(root, info, asset_ids, lang):
     return combined_assets
  
  
+@check_roles_data_none(FetchUserAssetsOutput, USER, CONTRIBUTOR, REVIEWER, ADMIN)
 async def fetch_user_assets(root, info, enterprise_id, lang):
     try:
         db_pool = await get_db_pool()

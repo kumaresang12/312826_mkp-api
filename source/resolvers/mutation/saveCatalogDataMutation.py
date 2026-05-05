@@ -6,7 +6,8 @@ from schemas.graphql.saveCatalogDataSchema import (
     SaveCatalogDataInput,
     SaveCatalogDataResponseType
 )
-
+from services.auth.check_kcrole_settings import check_roles_status
+from services.auth.contibution_roles import ADMIN
 
 class SaveCatalogData(graphene.Mutation):
 
@@ -15,6 +16,7 @@ class SaveCatalogData(graphene.Mutation):
 
     Output = SaveCatalogDataResponseType
 
+    @check_roles_status(SaveCatalogDataResponseType, ADMIN)
     async def mutate(self, info, input):
 
         try:

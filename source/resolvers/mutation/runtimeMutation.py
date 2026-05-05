@@ -10,7 +10,8 @@ from schemas.graphql.runtimeInputSchema import (
 from schemas.graphql.runtimeTypeSchema import (
     RuntimeMutationResponseType
 )
-
+from services.auth.check_kcrole_settings import check_roles_data_string
+from services.auth.contibution_roles import ADMIN
 
 class AddRuntime(graphene.Mutation):
 
@@ -19,6 +20,7 @@ class AddRuntime(graphene.Mutation):
 
     Output = RuntimeMutationResponseType
 
+    @check_roles_data_string(RuntimeMutationResponseType, ADMIN)
     async def mutate(self, info, input):
 
         pool = await get_db_pool()
@@ -47,6 +49,7 @@ class UpdateRuntime(graphene.Mutation):
 
     Output = RuntimeMutationResponseType
 
+    @check_roles_data_string(RuntimeMutationResponseType, ADMIN)
     async def mutate(self, info, runtime_id, input):
 
         pool = await get_db_pool()
@@ -85,6 +88,7 @@ class DeleteRuntime(graphene.Mutation):
 
     Output = RuntimeMutationResponseType
 
+    @check_roles_data_string(RuntimeMutationResponseType, ADMIN)
     async def mutate(self, info, runtime_id):
 
         pool = await get_db_pool()

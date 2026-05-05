@@ -1,11 +1,9 @@
 import graphene
-import base64
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.editVectorConfigSchema import EditVectorConfigOutputSchema
-
-
-def encode_password(password: str) -> str:
-    return base64.b64encode(password.encode("utf-8")).decode("utf-8")
+from services.encryption.encryptionData import encrypt_key
+from services.auth.check_kcrole_settings import check_roles_vector
+from services.auth.contibution_roles import ADMIN
 
 
 class EditVectorConfig(graphene.Mutation):
@@ -17,6 +15,7 @@ class EditVectorConfig(graphene.Mutation):
 
     Output = EditVectorConfigOutputSchema
 
+    @check_roles_vector(EditVectorConfigOutputSchema, ADMIN)
     async def mutate(self, info, vector_config_id, username, password):
 
         try:
@@ -25,7 +24,15 @@ class EditVectorConfig(graphene.Mutation):
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
 
-            encoded_password = encode_password(password)
+            # Encrypt password
+            encrypted_password, ok = encrypt_key(password)
+            if not ok:
+                return EditVectorConfigOutputSchema(
+                    success=False,
+                    username=None,
+                    error_code="ENCRYPTION_FAILED",
+                    message=f"Encryption failed: {encrypted_password}"
+                )
 
             query = """
                 UPDATE neump.vector_config
@@ -40,13 +47,12 @@ class EditVectorConfig(graphene.Mutation):
 
                 result = await connection.fetchval(
                     query,
-                    encoded_password,
+                    encrypted_password, 
                     vector_config_id,
                     username
                 )
 
             if not result:
-
                 return EditVectorConfigOutputSchema(
                     success=False,
                     username=None,
