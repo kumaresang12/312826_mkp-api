@@ -1,18 +1,15 @@
 from services.agentValidatorService import validate_agent_service
-from services.auth.check_keycloakrole import check_roles_with_response
+from services.auth.agent_contribution_authorization import check_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 
-class ValidateAgentResponse(dict):
+class ValidateAgentResponse:
     def __init__(self, status_code, status_message, data):
-        super().__init__(
-            data=data,
-            statusCode=status_code,
-            statusMessage=status_message
-        )
+        self.data=data
+        self.statusCode = status_code
+        self.statusMessage = status_message
 
-
-@check_roles_with_response(ValidateAgentResponse, ADMIN, CONTRIBUTOR)
+@check_roles_with_response(ValidateAgentResponse, ADMIN, CONTRIBUTOR,unauthorized_kwargs={"data": "User not authorized to perform the action"})
 async def validate_agent(parent, info, input):
 
     try:

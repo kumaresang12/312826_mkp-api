@@ -24,5 +24,5 @@ class ValidateAgentData(graphene.ObjectType):
 
 class ValidateAgentOutput(graphene.ObjectType):
     data = graphene.Field(ValidateAgentData)
-    status_code  = graphene.Int(name="statusCode")
-    status_message  = graphene.String(name="statusMessage")
+    statusCode = graphene.Int()
+    statusMessage = graphene.String()
