@@ -2,6 +2,8 @@ from graphene import Mutation, Int, NonNull
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.packageUpdateDeployStatusSchema import PackageUpdateDeployStatusOutputSchema
 from services.packageUpdateDeployStatusService import package_update_deploy_status
+from services.auth.agent_contribution_authorization import check_roles_with_response
+from services.auth.contibution_roles import REVIEWER
 
 import os
 from dotenv import load_dotenv
@@ -15,7 +17,13 @@ class PackageUpdateDeployStatusMutation(Mutation):
         agent_id = NonNull(Int)
 
     Output = PackageUpdateDeployStatusOutputSchema
-
+    @check_roles_with_response(PackageUpdateDeployStatusOutputSchema, REVIEWER, unauthorized_kwargs={
+        "status_details":"User not authorized to perform the action", 
+        "contribution_id":None,
+        "agent_id":None,
+        "deployed":None,
+        "updated_at":None
+    })
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()
