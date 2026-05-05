@@ -12,8 +12,8 @@ from schemas.graphql.saveMcpContributionSchema import (
     SaveMcpContributionData,
     SaveMcpContributionOutput,
 )
-from services.auth.contribution_authorization import require_save_mcp_contribution_roles
-from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 class SaveMcpContribution(graphene.Mutation):
     class Arguments:
@@ -36,7 +36,11 @@ class SaveMcpContribution(graphene.Mutation):
 
     Output = SaveMcpContributionOutput
 
-    @require_save_mcp_contribution_roles(ADMIN, CONTRIBUTOR, REVIEWER)
+    @require_roles_with_response(
+        SaveMcpContributionOutput,
+        ADMIN, CONTRIBUTOR,
+        unauthorized_kwargs={"data": SaveMcpContributionData(mcp_details=[])},
+    )
     async def mutate(self, info, **kwargs):
         try:
             user = info.context.get("user")
