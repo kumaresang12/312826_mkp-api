@@ -4,6 +4,8 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.validateContributionSchema import ValidateContributionResponseSchema, ValidateContributionAgentResult
 from services.contributeService import get_validations_by_names, insert_contribution_validations, update_agent_status
 from services.triggerValidatorAgentsService import run_validation_checks
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 class ValidateContributionMutation(Mutation):
     class Arguments:
@@ -19,6 +21,7 @@ class ValidateContributionMutation(Mutation):
 
     Output = ValidateContributionResponseSchema
 
+    @require_roles_with_response(ValidateContributionResponseSchema, ADMIN, CONTRIBUTOR)
     async def mutate(self, info, **kwargs):
         try:
             repo_url = kwargs["repo_url"]
