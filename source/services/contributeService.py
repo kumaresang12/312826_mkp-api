@@ -935,3 +935,66 @@ async def get_contribution_id_by_agent_id(db_pool, agent_id: int):
             return None
 
         return str(row["contribution_id"])
+
+
+async def fetch_secret_store_tools():
+    secret_store_url = os.getenv("SECRET_STORE_MCP_URL")
+    if not secret_store_url:
+        raise RuntimeError("SECRET_STORE_MCP_URL is not configured")
+
+    mcp_servers = {
+        "MCP_STORE": {
+            "url": f"{secret_store_url}",
+            "transport": "streamable_http"
+        }
+    }
+
+    client = MultiServerMCPClient(mcp_servers)
+    tools_list = await client.get_tools()
+    return tools_list
+
+
+def get_encoded_secret_store_credentials():
+    credentials = {
+        "access_key": "###",
+        "secret_key": "###",
+        "region": "###",
+        "kms_key_id": "###",
+    }
+    return base64.b64encode(json.dumps(credentials).encode()).decode()
+
+
+async def create_secret_in_store(name: str, key_pairs: dict):
+    tools_list = await fetch_secret_store_tools()
+    tools = {tool.name: tool for tool in tools_list}
+
+    if "create_secret" not in tools:
+        raise RuntimeError("create_secret tool not found")
+
+    encoded_key_pairs = {
+        key: base64.b64encode(str(value).encode()).decode()
+        for key, value in (key_pairs or {}).items()
+    }
+
+    return await tools["create_secret"].ainvoke(
+        {
+            "credentials": get_encoded_secret_store_credentials(),
+            "name": name,
+            "key_pairs": encoded_key_pairs,
+        }
+    )
+
+
+async def fetch_secret_from_store(name: str):
+    tools_list = await fetch_secret_store_tools()
+    tools = {tool.name: tool for tool in tools_list}
+
+    if "fetch_secrets" not in tools:
+        raise RuntimeError("fetch_secrets tool not found")
+
+    return await tools["fetch_secrets"].ainvoke(
+        {
+            "credentials": get_encoded_secret_store_credentials(),
+            "name": name,
+        }
+    )

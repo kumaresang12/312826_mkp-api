@@ -5,7 +5,7 @@ import base64
 import httpx
 from dotenv import load_dotenv
 from services.websocketManagerService import ws_manager
-from services.contributeService import update_data_object_store
+from services.contributeService import update_data_object_store, create_secret_in_store
 
 if os.path.exists(".env"):
     load_dotenv()
@@ -208,6 +208,18 @@ async def run_deploy_source_code_contribution(*, payload):
         except Exception:
             configmap_values = {}
 
+    secret_name = None
+    if isinstance(configmap_values, dict) and configmap_values:
+        secret_name = f"agent-{payload.get('contribution_id')}"
+        secret_response = await create_secret_in_store(
+            name=secret_name,
+            key_pairs=configmap_values,
+        )
+        secret_payload = json.loads(secret_response[0]["text"])
+        secret_status_code = secret_payload.get("status_code")
+        if secret_status_code is not None and int(secret_status_code) >= 400:
+            return None
+
     configmap_items = list(configmap_values.items())[:7]
     configmap_text = ", ".join([f"{k}:{v}" for k, v in configmap_items])
 
@@ -252,7 +264,7 @@ async def run_deploy_source_code_contribution(*, payload):
             return None
 
         if response_status_code == 200:
-            service_name = "service_name"
+            service_name = app_name # needs to change to service_name
     
             if payload.get("has_ui"):
                 route = ("https://" + payload["dns"].lstrip("http://").lstrip("https://").rstrip("/") + "/" + payload["ingress_path"].strip("/"))
@@ -261,10 +273,6 @@ async def run_deploy_source_code_contribution(*, payload):
 
             if payload.get("invoke_path"):
                 route += "/" + payload["invoke_path"].strip("/")
-
-            encoded_configmap_values = {}
-            for key, value in (payload.get("configmap_values") or {}).items():
-                encoded_configmap_values[key] = base64.b64encode(str(value).encode("utf-8")).decode("utf-8")
 
             manifest_update_response = await update_data_object_store(
                 file_path=f"contribution/agent/{payload['contribution_id']}/manifest/manifest.json",
@@ -326,7 +334,7 @@ async def run_deploy_source_code_contribution(*, payload):
                             },
                         },
                         "hasUI": {
-                            "enabled": payload.get("has_ui", False),
+                            "enabled": payload.get("has_ui"),
                             "config": {
                                 "authentication": {
                                     "type": "NA",
@@ -355,7 +363,7 @@ async def run_deploy_source_code_contribution(*, payload):
                             "temperature": "0.2",
                             "max_tokens": 4000
                         },
-                        "configmap_values": encoded_configmap_values,
+                        "vault_reference": secret_name,
                     },
                 },
             )
