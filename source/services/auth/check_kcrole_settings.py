@@ -161,3 +161,36 @@ def check_roles_status(response_model, *allowed_roles):
 
         return wrapper
     return decorator
+
+def check_roles_vector_updates(response_model, *allowed_roles):
+    """For addVectorConfig type response"""
+
+    def decorator(resolver):
+        @wraps(resolver)
+        async def wrapper(root, info, **kwargs):
+            user = info.context.get("user")
+
+            if not user:
+                return response_model(
+                    success=False,
+                    username=None,
+                    error_code=401,
+                    message="User not authorized to perform the action"
+                )
+
+            user_roles = user.get("roles", [])
+            role_patterns = allowed_roles or (USER,)
+
+            if not any(role in user_roles for role in role_patterns):
+                return response_model(
+                    success=False,
+                    username=None,
+                    error_code=401,
+                    message="User not authorized to perform the action"
+                )
+
+            return await resolver(root, info, **kwargs)
+
+        return wrapper
+    return decorator
+

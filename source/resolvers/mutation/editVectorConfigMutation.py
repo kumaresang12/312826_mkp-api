@@ -2,7 +2,7 @@ import graphene
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.editVectorConfigSchema import EditVectorConfigOutputSchema
 from services.encryption.encryptionData import encrypt_key
-from services.auth.check_kcrole_settings import check_roles_vector
+from services.auth.check_kcrole_settings import check_roles_vector_updates
 from services.auth.contibution_roles import ADMIN
 
 
@@ -15,7 +15,7 @@ class EditVectorConfig(graphene.Mutation):
 
     Output = EditVectorConfigOutputSchema
 
-    @check_roles_vector(EditVectorConfigOutputSchema, ADMIN)
+    @check_roles_vector_updates(EditVectorConfigOutputSchema, ADMIN)
     async def mutate(self, info, vector_config_id, username, password):
 
         try:
