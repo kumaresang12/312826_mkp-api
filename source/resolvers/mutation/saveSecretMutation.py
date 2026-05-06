@@ -6,6 +6,8 @@ import graphene
 # from fastmcp import Client
 from schemas.graphql.secretStoreSchema import SaveSecretInput, SaveSecretResponse
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
+from services.encryption.encryptionData import encrypt_key
+
 
 
 class SaveSecret(graphene.Mutation):
@@ -21,16 +23,33 @@ class SaveSecret(graphene.Mutation):
             db_pool = await get_db_pool()
             if isinstance(db_pool, DBConnectionError):
                 raise Exception("Database connection failed")
+            
+            encrypted_access_key, ok = encrypt_key(input.access_key)
+            if not ok:
+                raise Exception(f"Encryption failed: {encrypted_access_key}")
+            
+            encrypted_secret_key, ok = encrypt_key(input.secret_key)
+            if not ok:
+                raise Exception(f"Encryption failed: {encrypted_secret_key}")
 
+            encrypted_kms_key, ok = encrypt_key(input.kms_key)
+            if not ok:
+                raise Exception(f"Encryption failed: {encrypted_kms_key}")
+             
             async with db_pool.acquire() as conn:
                 SecretStoreConfig = await conn.execute(
                     """
                     INSERT INTO neump.secret_store_config
-                    (provider_type, region)
-                    VALUES ($1, $2)
+                    (provider_type, region, access_key, secret_key, kms_key, config_mode)
+                    VALUES ($1, $2, $3, $4, $5, $6)
                     """,
                     input.provider_type,
-                    input.region
+                    input.region,
+                    encrypted_access_key,
+                    encrypted_secret_key,
+                    encrypted_kms_key,
+                    input.config_mode
+                    
 
                 )
 
