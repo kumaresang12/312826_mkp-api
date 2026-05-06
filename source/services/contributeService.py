@@ -651,6 +651,7 @@ async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None
         result.append(row_dict)
 
     return result
+
 async def fetch_object_storage_config():
     db_pool = await get_db_pool()
     if isinstance(db_pool, DBConnectionError):
@@ -890,18 +891,19 @@ async def fetch_agent_details(db_pool, agent_id: int):
     return dict(row) if row else None
 
 
-async def update_agent_runtime_and_status_by_contribution_id(db_pool, contribution_id: str, runtime_name: str, agent_endpoint: str | None = None) -> bool:
+async def update_agent_runtime_and_status_by_contribution_id(db_pool, contribution_id: str, runtime_name: str, agent_endpoint: str | None = None, has_ui: bool | None = None) -> bool:
     query = """
         UPDATE neump.agent
         SET runtime = $1,
             agent_endpoint = $2,
+            has_ui = $3,
             validation_status = 'packaged',
             updated_at = now()
-        WHERE contribution_id = $3::uuid
+        WHERE contribution_id = $4::uuid
     """
 
     async with db_pool.acquire() as connection:
-        result = await connection.execute(query, runtime_name, agent_endpoint, contribution_id)
+        result = await connection.execute(query, runtime_name, agent_endpoint, has_ui, contribution_id)
 
     return result == "UPDATE 1"
 
@@ -954,13 +956,80 @@ async def fetch_secret_store_tools():
     return tools_list
 
 
-def get_encoded_secret_store_credentials():
+async def fetch_secret_store_config():
+    db_pool = await get_db_pool()
+    if isinstance(db_pool, DBConnectionError):
+        raise Exception(str(db_pool.error))
+
+    query = """
+        SELECT
+            secret_store_id,
+            provider_type,
+            region,
+            access_key,
+            secret_key,
+            kms_key,
+            is_active
+        FROM neump.secret_store_config
+        WHERE is_active = TRUE
+        ORDER BY secret_store_id;
+    """
+
+    async with db_pool.acquire() as connection:
+        records = await connection.fetch(query)
+
+    secret_store_configs = []
+    for r in records:
+        access_key = None
+        secret_key = None
+        kms_key = None
+
+        if r["access_key"]:
+            access_key, ok = decrypt_key(r["access_key"])
+            if not ok:
+                raise Exception("Decryption failed for secret store access_key")
+
+        if r["secret_key"]:
+            secret_key, ok = decrypt_key(r["secret_key"])
+            if not ok:
+                raise Exception("Decryption failed for secret store secret_key")
+
+        if r["kms_key"]:
+            kms_key, ok = decrypt_key(r["kms_key"])
+            if not ok:
+                raise Exception("Decryption failed for secret store kms_key")
+
+        secret_store_configs.append(
+            {
+                "secret_store_id": r["secret_store_id"],
+                "provider_type": r["provider_type"],
+                "region": r["region"],
+                "access_key": access_key,
+                "secret_key": secret_key,
+                "kms_key": kms_key,
+                "is_active": r["is_active"],
+            }
+        )
+
+    return secret_store_configs
+
+
+async def get_encoded_secret_store_credentials():
+    secret_store_configs = await fetch_secret_store_config()
+    if not secret_store_configs:
+        raise RuntimeError("No active secret store config found")
+
+    secret_store = secret_store_configs[0]
     credentials = {
-        "access_key": "###",
-        "secret_key": "###",
-        "region": "###",
-        "kms_key_id": "###",
+        "access_key": secret_store.get("access_key"),
+        "secret_key": secret_store.get("secret_key"),
+        "region": secret_store.get("region"),
+        "kms_key_id": secret_store.get("kms_key"),
     }
+
+    if not credentials["access_key"] or not credentials["secret_key"] or not credentials["region"] or not credentials["kms_key_id"]:
+        raise RuntimeError("Secret store credentials are incomplete")
+
     return base64.b64encode(json.dumps(credentials).encode()).decode()
 
 
@@ -971,16 +1040,11 @@ async def create_secret_in_store(name: str, key_pairs: dict):
     if "create_secret" not in tools:
         raise RuntimeError("create_secret tool not found")
 
-    encoded_key_pairs = {
-        key: base64.b64encode(str(value).encode()).decode()
-        for key, value in (key_pairs or {}).items()
-    }
-
     return await tools["create_secret"].ainvoke(
         {
-            "credentials": get_encoded_secret_store_credentials(),
+            "credentials": await get_encoded_secret_store_credentials(),
             "name": name,
-            "key_pairs": encoded_key_pairs,
+            "key_pairs": key_pairs,
         }
     )
 
@@ -994,7 +1058,7 @@ async def fetch_secret_from_store(name: str):
 
     return await tools["fetch_secrets"].ainvoke(
         {
-            "credentials": get_encoded_secret_store_credentials(),
+            "credentials": await get_encoded_secret_store_credentials(),
             "name": name,
         }
     )
