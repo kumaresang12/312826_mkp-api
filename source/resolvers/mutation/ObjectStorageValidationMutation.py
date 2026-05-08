@@ -4,7 +4,8 @@ import base64
 import graphene
 from fastmcp import Client
 from schemas.graphql.objectStoreSchema import ObjectStorageInput
-
+from services.auth.check_kcrole_settings import check_roles_object_validation
+from services.auth.contibution_roles import ADMIN,CONTRIBUTOR,USER,REVIEWER
 
 class ValidationResult(graphene.ObjectType):
     step_name = graphene.String()
@@ -18,6 +19,7 @@ class ObjectStorageValidation(graphene.Mutation):
 
     validation_report = graphene.List(ValidationResult)
 
+    @check_roles_object_validation(ValidationResult, ADMIN)
     async def mutate(self, info, input):
         report = []
 

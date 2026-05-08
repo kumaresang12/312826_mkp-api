@@ -5,7 +5,10 @@ import graphene
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 
 from schemas.graphql.secretStoreSchema import FetchPrefixSecretsResponse,SecretStoreModel
+from services.auth.check_kcrole_settings import check_roles_data_list
+from services.auth.contibution_roles import ADMIN,CONTRIBUTOR,USER,REVIEWER
 
+@check_roles_data_list(FetchPrefixSecretsResponse, ADMIN, CONTRIBUTOR, REVIEWER)
 async def fetchSecretStoreConfig(self, info):
     try:
         db_pool = await get_db_pool()
