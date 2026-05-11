@@ -1,0 +1,46 @@
+# ============================================================
+# API: catalogSearch  (Semantic Search via Milvus)
+# Roles Allowed: USER, CONTRIBUTOR, REVIEWER, ADMIN
+# ============================================================
+
+# --- Basic semantic search ---
+query CatalogSearch_Basic {
+  catalogSearch(query: "data analysis agent") {
+    status_code
+    status_message
+    search_result {
+      asset_id
+      name
+      description
+      score
+    }
+  }
+}
+
+# --- Search for agents with a specific capability ---
+query CatalogSearch_Capability {
+  catalogSearch(query: "code generation automation") {
+    status_code
+    status_message
+    search_result {
+      asset_id
+      name
+      description
+      score
+    }
+  }
+}
+
+# --- Search with a domain-specific query ---
+query CatalogSearch_Domain {
+  catalogSearch(query: "compliance risk management") {
+    status_code
+    status_message
+    search_result {
+      asset_id
+      name
+      description
+      score
+    }
+  }
+}

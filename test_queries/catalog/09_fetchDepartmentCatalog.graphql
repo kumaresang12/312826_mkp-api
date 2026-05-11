@@ -1,0 +1,52 @@
+# ============================================================
+# API: fetchDepartmentCatalog
+# Roles Allowed: USER, CONTRIBUTOR, REVIEWER, ADMIN
+# ============================================================
+
+# --- Fetch catalog structure for a specific department ---
+query FetchDepartmentCatalog {
+  fetchDepartmentCatalog(department_id: 1) {
+    status_code
+    status_message
+    data {
+      department_id
+      department_name
+      catalogs {
+        catalog_id
+        catalog_name
+        catalog_description
+        is_active
+        catalog_items {
+          catalog_data_id
+          catalog_data_name
+          is_active
+          icon
+        }
+      }
+    }
+  }
+}
+
+# --- Fetch catalog for another department ---
+query FetchDepartmentCatalog_Dept2 {
+  fetchDepartmentCatalog(department_id: 2) {
+    status_code
+    status_message
+    data {
+      department_id
+      department_name
+      catalogs {
+        catalog_id
+        catalog_name
+        catalog_description
+        is_active
+        catalog_items {
+          catalog_data_id
+          catalog_data_name
+          is_active
+          icon
+        }
+      }
+    }
+  }
+}

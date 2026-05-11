@@ -1,0 +1,65 @@
+# ============================================================
+# API: invokeAgentRuntime
+# Roles Allowed: USER, CONTRIBUTOR, REVIEWER, ADMIN
+# ============================================================
+
+# --- Invoke a hosted/cloud agent ---
+query InvokeAgentRuntime_Hosted {
+  invokeAgentRuntime(
+    asset_id: "agent_<asset_id_here>"
+    agent_runtime_type: "hosted"
+    username: "<username_here>"
+    user_prompt: "Hello, what can you help me with?"
+    session_id: "<session_id_here>"
+    lang: "en-English"
+  ) {
+    status_code
+    status_message
+    data {
+      agent_response
+      next_prompt
+      expected_format
+    }
+  }
+}
+
+# --- Invoke an A2A agent ---
+query InvokeAgentRuntime_A2A {
+  invokeAgentRuntime(
+    asset_id: "agent_<asset_id_here>"
+    agent_runtime_type: "a2a"
+    username: "<username_here>"
+    user_prompt: "Summarize the latest data report."
+    session_id: "<session_id_here>"
+    lang: "en-English"
+  ) {
+    status_code
+    status_message
+    data {
+      agent_response
+      next_prompt
+      expected_format
+    }
+  }
+}
+
+# --- Invoke with extra variables (GenericScalar) ---
+query InvokeAgentRuntime_WithExtraVars {
+  invokeAgentRuntime(
+    asset_id: "agent_<asset_id_here>"
+    agent_runtime_type: "hosted"
+    username: "<username_here>"
+    user_prompt: "Analyze the provided dataset."
+    session_id: "<session_id_here>"
+    extra_variables: { context: "Q1 2026", region: "APAC" }
+    lang: "en-English"
+  ) {
+    status_code
+    status_message
+    data {
+      agent_response
+      next_prompt
+      expected_format
+    }
+  }
+}

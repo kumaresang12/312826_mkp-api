@@ -1,0 +1,197 @@
+# ============================================================
+# CATALOG RBAC TEST QUERIES - ALL APIs
+# For RBAC testing: test each query with tokens for roles:
+#   USER | CONTRIBUTOR | REVIEWER | ADMIN
+# Expected: all roles should get 200 success
+# Without token / wrong role: expect 401/403
+# ============================================================
+
+# ==== 1. fetchAgents ====
+query FetchAgents {
+  fetchAgents(page: 1, limit: 10, lang: "en-English") {
+    status_code
+    status_message
+    total_count
+    data
+  }
+}
+
+# ==== 2. fetch_favorite_agents ====
+query FetchFavoriteAgents {
+  fetch_favorite_agents(enterprise_id: "<enterprise_id_here>", lang: "en-English") {
+    status_code
+    status_message
+    data {
+      favorite_assets
+      recentlyused_assets
+    }
+  }
+}
+
+# ==== 3. fetchMCPs ====
+query FetchMCPs {
+  fetchMCPs(page: 1, limit: 10, lang: "en-English") {
+    status_code
+    status_message
+    data
+  }
+}
+
+# ==== 4. add_favorite_asset ====
+mutation AddFavoriteAsset {
+  add_favorite_asset(
+    enterprise_id: "<enterprise_id_here>"
+    asset_id: "agent_<asset_id_here>"
+  ) {
+    status_code
+    status_message
+    data
+  }
+}
+
+# ==== 5. remove_favorite_asset ====
+mutation RemoveFavoriteAsset {
+  remove_favorite_asset(
+    enterprise_id: "<enterprise_id_here>"
+    asset_id: "agent_<asset_id_here>"
+  ) {
+    status_code
+    status_message
+    data
+  }
+}
+
+# ==== 6. recommendAgents ====
+query RecommendAgents {
+  recommendAgents(
+    name: "<username_here>"
+    department_id: 1
+    domain_ids: [1, 2]
+    lang: "en-English"
+  ) {
+    status_code
+    status_message
+    data
+  }
+}
+
+# ==== 7. fetchLeftNavCatalogData ====
+query FetchLeftNavCatalogData {
+  fetchLeftNavCatalogData(lang: "en-English") {
+    status_code
+    status_message
+    data {
+      catalog_id
+      catalog_name
+      catalog_description
+      catalog_items {
+        catalog_data_id
+        catalog_data_name
+        is_active
+        icon
+      }
+    }
+  }
+}
+
+# ==== 8. catalogSearch ====
+query CatalogSearch {
+  catalogSearch(query: "data analysis agent") {
+    status_code
+    status_message
+    search_result {
+      asset_id
+      name
+      description
+      score
+    }
+  }
+}
+
+# ==== 9. fetchCatalogData ====
+query FetchCatalogData {
+  fetchCatalogData(lang: "en-English") {
+    status_code
+    status_message
+    data {
+      catalog_id
+      catalog_name
+      catalog_description
+      is_active
+      catalog_items {
+        catalog_data_id
+        catalog_data_name
+        is_active
+        icon
+      }
+    }
+  }
+}
+
+# ==== 10. fetchDepartmentCatalog ====
+query FetchDepartmentCatalog {
+  fetchDepartmentCatalog(department_id: 1) {
+    status_code
+    status_message
+    data {
+      department_id
+      department_name
+      catalogs {
+        catalog_id
+        catalog_name
+        catalog_description
+        is_active
+        catalog_items {
+          catalog_data_id
+          catalog_data_name
+          is_active
+          icon
+        }
+      }
+    }
+  }
+}
+
+# ==== 11. fetchChatHistory ====
+query FetchChatHistory {
+  fetchChatHistory(
+    session_id: "<session_id_here>"
+    asset_id: "agent_<asset_id_here>"
+    username: "<username_here>"
+    lang: "en-English"
+  ) {
+    status_code
+    status_message
+    data {
+      session_id
+      user_name
+      asset_id
+      conversation {
+        role
+        content
+      }
+      updated_at
+      next_prompt
+    }
+  }
+}
+
+# ==== 12. invokeAgentRuntime ====
+query InvokeAgentRuntime {
+  invokeAgentRuntime(
+    asset_id: "agent_<asset_id_here>"
+    agent_runtime_type: "hosted"
+    username: "<username_here>"
+    user_prompt: "Hello, what can you help me with?"
+    session_id: "<session_id_here>"
+    lang: "en-English"
+  ) {
+    status_code
+    status_message
+    data {
+      agent_response
+      next_prompt
+      expected_format
+    }
+  }
+}

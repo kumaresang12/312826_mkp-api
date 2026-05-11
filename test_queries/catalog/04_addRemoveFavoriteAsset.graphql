@@ -1,0 +1,53 @@
+# ============================================================
+# API: add_favorite_asset  (InsertFavoriteAssetMutation)
+# API: remove_favorite_asset  (RemoveFavoriteAssetMutation)
+# Roles Allowed: USER, CONTRIBUTOR, REVIEWER, ADMIN
+# ============================================================
+
+# --- Add an asset to favorites ---
+mutation AddFavoriteAsset {
+  add_favorite_asset(
+    enterprise_id: "<enterprise_id_here>"
+    asset_id: "agent_<asset_id_here>"
+  ) {
+    status_code
+    status_message
+    data
+  }
+}
+
+# --- Add an MCP to favorites ---
+mutation AddFavoriteMCP {
+  add_favorite_asset(
+    enterprise_id: "<enterprise_id_here>"
+    asset_id: "mcp_<asset_id_here>"
+  ) {
+    status_code
+    status_message
+    data
+  }
+}
+
+# --- Remove an asset from favorites ---
+mutation RemoveFavoriteAsset {
+  remove_favorite_asset(
+    enterprise_id: "<enterprise_id_here>"
+    asset_id: "agent_<asset_id_here>"
+  ) {
+    status_code
+    status_message
+    data
+  }
+}
+
+# --- Remove an MCP from favorites ---
+mutation RemoveFavoriteMCP {
+  remove_favorite_asset(
+    enterprise_id: "<enterprise_id_here>"
+    asset_id: "mcp_<asset_id_here>"
+  ) {
+    status_code
+    status_message
+    data
+  }
+}
