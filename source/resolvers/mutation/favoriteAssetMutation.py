@@ -43,7 +43,7 @@ class InsertFavoriteAssetMutation(Mutation):
             return FavoriteAssetResponse(
                 status_code=500,
                 status_message="Failed",
-                data="An unexpected error occurred while adding the asset."
+                data=str(e)
             )
             
 class RemoveFavoriteAssetMutation(Mutation):
