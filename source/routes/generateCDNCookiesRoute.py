@@ -1,13 +1,24 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from config.config import CLOUDFRONT_DNS_ROOT_DOMAIN, CLOUDFRONT_COOKIE_PATHS_LIST
 from services.generateCDNCookiesService import generate_cnd_cookies
 from schemas.agentTableSchema import ResponseModel
+from services.auth.contibution_roles import USER, CONTRIBUTOR, REVIEWER, ADMIN
+
+ALLOWED_ROLES = {USER, CONTRIBUTOR, REVIEWER, ADMIN}
 
 cloudFrontRouter = APIRouter()
 
 @cloudFrontRouter.get('/getcookies')
-def get_cookies():
+def get_cookies(request: Request):
+    user = getattr(request.state, "user", None)
+    if not user:
+        return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
+
+    user_roles = set(user.get("roles", []))
+    if not user_roles.intersection(ALLOWED_ROLES):
+        return JSONResponse(status_code=403, content={"detail": "Forbidden: insufficient role"})
+
     try:
         cookies = generate_cnd_cookies()
         domain = CLOUDFRONT_DNS_ROOT_DOMAIN 
