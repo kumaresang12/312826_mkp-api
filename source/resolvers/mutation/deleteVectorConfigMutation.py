@@ -1,7 +1,7 @@
 import graphene
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.deleteVectorConfigSchema import DeleteVectorConfigOutputSchema
-from services.auth.check_kcrole_settings import check_roles_vector
+from services.auth.check_kcrole_settings import check_roles_vector_updates
 from services.auth.contibution_roles import ADMIN
 
 
@@ -14,7 +14,7 @@ class DeleteVectorConfig(graphene.Mutation):
 
     Output = DeleteVectorConfigOutputSchema
 
-    @check_roles_vector(DeleteVectorConfigOutputSchema, ADMIN)
+    @check_roles_vector_updates(DeleteVectorConfigOutputSchema, ADMIN)
     async def mutate(self, info, vector_config_id, username, hard_delete=False):
 
         try:
