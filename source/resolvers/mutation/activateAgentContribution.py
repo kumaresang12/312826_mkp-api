@@ -51,7 +51,8 @@ class ActivateAgentContributionMutation(Mutation):
                     "repo": repo_name,
                     "branch": agent.get("branch"),
                     "token": scm.token_name,
-                    "base_url": scm.repo_url
+                    "base_url": scm.repo_url,
+                    "secret_name": f"agent-{contribution_id}",
                 }
             )
 

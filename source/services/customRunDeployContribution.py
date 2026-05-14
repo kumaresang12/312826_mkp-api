@@ -5,7 +5,7 @@ import base64
 import httpx
 from dotenv import load_dotenv
 from services.websocketManagerService import ws_manager
-from services.contributeService import update_data_object_store, create_secret_in_store
+from services.contributeService import update_data_object_store
 
 if os.path.exists(".env"):
     load_dotenv()
@@ -208,25 +208,15 @@ async def run_deploy_source_code_contribution(*, payload):
         except Exception:
             configmap_values = {}
 
-    secret_name = None
-    if isinstance(configmap_values, dict) and configmap_values:
-        secret_name = f"agent-{payload.get('contribution_id')}"
-        secret_response = await create_secret_in_store(
-            name=secret_name,
-            key_pairs=configmap_values,
-        )
-        secret_payload = json.loads(secret_response[0]["text"])
-        secret_status_code = secret_payload.get("status_code")
-        if secret_status_code is not None and int(secret_status_code) >= 400:
-            return None
-
-    configmap_items = list(configmap_values.items())[:7]
-    configmap_text = ", ".join([f"{k}:{v}" for k, v in configmap_items])
+    secret_name = f"agent-{payload.get('contribution_id')}"
+    configmap_items = list(configmap_values.items())
+    configmap_count = len(configmap_items)
+    configmap_text = ", ".join([f"{k}=###{k}###" for k, _ in configmap_items])
 
     if payload.get("has_ui"):
         query = (
             f"Create and deploy helmchart for {app_name} which will be using {payload['image']} "
-            f"as image with {payload['regcred_name']} as registry credential having configmap values {configmap_text} "
+            f"as image with {payload['regcred_name']} as registry credential having {configmap_count} configmap values {configmap_text} "
             f"my cluster dns is {payload['dns']} with containerport {payload['port']} and my application "
             f"should be accessible at path /{payload['ingress_path']}(/|$)(.*) having 2 ingress annotation "
             f"nginx.ingress.kubernetes.io/rewrite-target: /$2 and kubernetes.io/ingress.class: nginx and tls secret as ingress-ssl-cert "
@@ -235,7 +225,7 @@ async def run_deploy_source_code_contribution(*, payload):
     else:
         query = (
             f"Create and deploy helmchart for {app_name} which will be using {payload['image']} "
-            f"as image with {payload['regcred_name']} as registry credential having configmap values {configmap_text} "
+            f"as image with {payload['regcred_name']} as registry credential having {configmap_count} configmap values {configmap_text} "
             f"with containerport {payload['port']} and my application for namespace {payload['namespace']}"
         )
 
@@ -251,9 +241,11 @@ async def run_deploy_source_code_contribution(*, payload):
         "branch": payload.get("branch"),
         "token": payload.get("token"),
         "base_url": payload.get("base_url"),
+        "secret_name": secret_name,
+        "secret_data": configmap_values,
     }
 
-    async with httpx.AsyncClient(timeout=120.0) as client:
+    async with httpx.AsyncClient(timeout=300.0) as client:
         response = await client.post(endpoint, json=request_body)
        
         response_body = response.json()
@@ -264,7 +256,7 @@ async def run_deploy_source_code_contribution(*, payload):
             return None
 
         if response_status_code == 200:
-            service_name = app_name # needs to change to service_name
+            service_name = (response_body.get("service_name") if isinstance(response_body, dict) else None) or app_name
     
             if payload.get("has_ui"):
                 route = ("https://" + payload["dns"].lstrip("http://").lstrip("https://").rstrip("/") + "/" + payload["ingress_path"].strip("/"))
@@ -393,6 +385,7 @@ async def deploy_chart_from_repo(*, payload):
         "branch": payload.get("branch"),
         "token": payload.get("token"),
         "base_url": payload.get("base_url"),
+        "secret_name": payload.get("secret_name"),
     }
 
     request_body = {k: v for k, v in request_body.items() if v is not None}
