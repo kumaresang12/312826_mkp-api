@@ -282,7 +282,7 @@ async def validate_single_agent(
         try:
     
             async with httpx.AsyncClient(
-                timeout=10.0,
+                timeout=50.0,
                 verify=False,   
                 headers=headers
             ) as test_client:
