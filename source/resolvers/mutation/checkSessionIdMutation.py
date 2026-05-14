@@ -4,6 +4,9 @@ from graphene import Mutation, String
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.checkSessionIdSchema import CheckSessionIdOutputSchema, SessionIdDetails
 
+from services.auth.check_kcrole_settings import check_roles_data_none
+from services.auth.contibution_roles import USER, CONTRIBUTOR, REVIEWER, ADMIN
+
 class CheckSessionIdMutation(Mutation):
     class Arguments:
         username = String(required=True)
@@ -12,6 +15,7 @@ class CheckSessionIdMutation(Mutation):
     
     Output = CheckSessionIdOutputSchema
     
+    @check_roles_data_none(CheckSessionIdOutputSchema, USER, CONTRIBUTOR, REVIEWER, ADMIN)
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()
