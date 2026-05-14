@@ -25,16 +25,16 @@ async def fetch_stored_file(root, info, **kwargs):
         content = response.get("content")
 
         return StoredFileOutputSchema(
-            statusCode=response.get("status_code", 200),
-            statusMessage=response.get("message", "Success"),
+            status_code=response.get("status_code", 200),
+            status_message=response.get("message", "Success"),
             data=content
         )
 
     except Exception as e:
         print(f"ERROR while fetching stored file: {str(e)}")
         return StoredFileOutputSchema(
-            statusCode=500,
-            statusMessage="Failed to fetch file from datahub",
+            status_code=500,
+            status_message="Failed to fetch file from datahub",
             data=None
         )
 
