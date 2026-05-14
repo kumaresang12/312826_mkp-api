@@ -158,7 +158,7 @@ async def create_a2a_client(
     httpx_client = None
     
     try:
-        httpx_client = httpx.AsyncClient(headers=headers, timeout=50.0, verify=False)
+        httpx_client = httpx.AsyncClient(headers=headers, timeout=40.0, verify=False)
         
         if agent_card_path:
             resolver = A2ACardResolver(
@@ -282,7 +282,7 @@ async def validate_single_agent(
         try:
     
             async with httpx.AsyncClient(
-                timeout=50.0,
+                timeout=40.0,
                 verify=False,   
                 headers=headers
             ) as test_client:
