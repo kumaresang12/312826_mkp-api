@@ -229,9 +229,6 @@ async def run_deploy_source_code_contribution(*, payload):
             f"with containerport {payload['port']} and my application for namespace {payload['namespace']}"
         )
 
-    if payload.get("invoke_path"):
-        query += f" and invoke path {payload['invoke_path']}"
-
     helmchart_gen_url = os.getenv("HELMCHART_GEN_URL")
     endpoint = f"{helmchart_gen_url.rstrip('/')}/generateordeploy"
 

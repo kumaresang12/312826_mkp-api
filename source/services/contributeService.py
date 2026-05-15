@@ -26,18 +26,18 @@ async def create_agent(db_pool, **data):
                 """
                 INSERT INTO neump.agent (
                     agent_type, contribution_id, name, description, audience, version, capabilities, domain_ids, department_id,
-                    repo_url, branch, a2a_compliant, mcp_compliant,
+                    repo_url, branch, validation_status, a2a_compliant, mcp_compliant,
                     time_saved_per_exec, cost_per_exec, est_roi, est_time_per_month, est_net_val_per_month, created_by, catalog_id, catalog_data_id,
                     usage, integration
                 )
                 VALUES (
-                    $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-                    $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23
+                    $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
+                    $15,$16,$17,$18,$19,$20,$21,$22,$23,$24
                 )
                 RETURNING agent_id
                 """,
                 data.get("agent_type"), data.get("contribution_id"), data.get("name"), data.get("description"), data.get("audience"), data.get("version"), data.get("capabilities"), data.get("domain_ids"), data.get("department_id"),
-                data.get("repo_url"), data.get("branch"), data.get("a2a_compliant", True), data.get("mcp_compliant", False),
+                data.get("repo_url"), data.get("branch"), "submitted", data.get("a2a_compliant", True), data.get("mcp_compliant", False),
                 data.get("time_saved_per_exec", 0), data.get("cost_per_exec", 0), data.get("est_roi", 0), data.get("est_time_per_month", 0), data.get("est_net_val_per_month", 0), data.get("created_by"),
                 data.get("catalog_id", []), data.get("catalog_data_id", []), data.get("usage"), data.get("integration")
             )
