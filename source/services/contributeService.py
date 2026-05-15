@@ -26,18 +26,18 @@ async def create_agent(db_pool, **data):
                 """
                 INSERT INTO neump.agent (
                     agent_type, contribution_id, name, description, audience, version, capabilities, domain_ids, department_id,
-                    repo_url, branch, a2a_compliant, mcp_compliant,
+                    repo_url, branch, validation_status, a2a_compliant, mcp_compliant,
                     time_saved_per_exec, cost_per_exec, est_roi, est_time_per_month, est_net_val_per_month, created_by, catalog_id, catalog_data_id,
                     usage, integration
                 )
                 VALUES (
-                    $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-                    $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23
+                    $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
+                    $15,$16,$17,$18,$19,$20,$21,$22,$23,$24
                 )
                 RETURNING agent_id
                 """,
                 data.get("agent_type"), data.get("contribution_id"), data.get("name"), data.get("description"), data.get("audience"), data.get("version"), data.get("capabilities"), data.get("domain_ids"), data.get("department_id"),
-                data.get("repo_url"), data.get("branch"), data.get("a2a_compliant", True), data.get("mcp_compliant", False),
+                data.get("repo_url"), data.get("branch"), "submitted", data.get("a2a_compliant", True), data.get("mcp_compliant", False),
                 data.get("time_saved_per_exec", 0), data.get("cost_per_exec", 0), data.get("est_roi", 0), data.get("est_time_per_month", 0), data.get("est_net_val_per_month", 0), data.get("created_by"),
                 data.get("catalog_id", []), data.get("catalog_data_id", []), data.get("usage"), data.get("integration")
             )
@@ -651,6 +651,7 @@ async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None
         result.append(row_dict)
 
     return result
+
 async def fetch_object_storage_config():
     db_pool = await get_db_pool()
     if isinstance(db_pool, DBConnectionError):
@@ -890,18 +891,19 @@ async def fetch_agent_details(db_pool, agent_id: int):
     return dict(row) if row else None
 
 
-async def update_agent_runtime_and_status_by_contribution_id(db_pool, contribution_id: str, runtime_name: str, agent_endpoint: str | None = None) -> bool:
+async def update_agent_runtime_and_status_by_contribution_id(db_pool, contribution_id: str, runtime_name: str, agent_endpoint: str | None = None, has_ui: bool | None = None) -> bool:
     query = """
         UPDATE neump.agent
         SET runtime = $1,
             agent_endpoint = $2,
+            has_ui = $3,
             validation_status = 'packaged',
             updated_at = now()
-        WHERE contribution_id = $3::uuid
+        WHERE contribution_id = $4::uuid
     """
 
     async with db_pool.acquire() as connection:
-        result = await connection.execute(query, runtime_name, agent_endpoint, contribution_id)
+        result = await connection.execute(query, runtime_name, agent_endpoint, has_ui, contribution_id)
 
     return result == "UPDATE 1"
 
@@ -935,3 +937,128 @@ async def get_contribution_id_by_agent_id(db_pool, agent_id: int):
             return None
 
         return str(row["contribution_id"])
+
+
+async def fetch_secret_store_tools():
+    secret_store_url = os.getenv("SECRET_STORE_MCP_URL")
+    if not secret_store_url:
+        raise RuntimeError("SECRET_STORE_MCP_URL is not configured")
+
+    mcp_servers = {
+        "MCP_STORE": {
+            "url": f"{secret_store_url}",
+            "transport": "streamable_http"
+        }
+    }
+
+    client = MultiServerMCPClient(mcp_servers)
+    tools_list = await client.get_tools()
+    return tools_list
+
+
+async def fetch_secret_store_config():
+    db_pool = await get_db_pool()
+    if isinstance(db_pool, DBConnectionError):
+        raise Exception(str(db_pool.error))
+
+    query = """
+        SELECT
+            secret_store_id,
+            provider_type,
+            region,
+            access_key,
+            secret_key,
+            kms_key,
+            is_active
+        FROM neump.secret_store_config
+        WHERE is_active = TRUE
+        ORDER BY secret_store_id;
+    """
+
+    async with db_pool.acquire() as connection:
+        records = await connection.fetch(query)
+
+    secret_store_configs = []
+    for r in records:
+        access_key = None
+        secret_key = None
+        kms_key = None
+
+        if r["access_key"]:
+            access_key, ok = decrypt_key(r["access_key"])
+            if not ok:
+                raise Exception("Decryption failed for secret store access_key")
+
+        if r["secret_key"]:
+            secret_key, ok = decrypt_key(r["secret_key"])
+            if not ok:
+                raise Exception("Decryption failed for secret store secret_key")
+
+        if r["kms_key"]:
+            kms_key, ok = decrypt_key(r["kms_key"])
+            if not ok:
+                raise Exception("Decryption failed for secret store kms_key")
+
+        secret_store_configs.append(
+            {
+                "secret_store_id": r["secret_store_id"],
+                "provider_type": r["provider_type"],
+                "region": r["region"],
+                "access_key": access_key,
+                "secret_key": secret_key,
+                "kms_key": kms_key,
+                "is_active": r["is_active"],
+            }
+        )
+
+    return secret_store_configs
+
+
+async def get_encoded_secret_store_credentials():
+    secret_store_configs = await fetch_secret_store_config()
+    if not secret_store_configs:
+        raise RuntimeError("No active secret store config found")
+
+    secret_store = secret_store_configs[0]
+    credentials = {
+        "access_key": secret_store.get("access_key"),
+        "secret_key": secret_store.get("secret_key"),
+        "region": secret_store.get("region"),
+        "kms_key_id": secret_store.get("kms_key"),
+    }
+
+    if not credentials["access_key"] or not credentials["secret_key"] or not credentials["region"] or not credentials["kms_key_id"]:
+        raise RuntimeError("Secret store credentials are incomplete")
+
+    return base64.b64encode(json.dumps(credentials).encode()).decode()
+
+
+async def create_secret_in_store(name: str, key_pairs: dict):
+    tools_list = await fetch_secret_store_tools()
+    tools = {tool.name: tool for tool in tools_list}
+
+    if "create_secret" not in tools:
+        raise RuntimeError("create_secret tool not found")
+
+    return await tools["create_secret"].ainvoke(
+        {
+            "credentials": await get_encoded_secret_store_credentials(),
+            "name": name,
+            "key_pairs": key_pairs,
+        }
+    )
+
+
+async def fetch_secret_from_store(name: str):
+    tools_list = await fetch_secret_store_tools()
+    tools = {tool.name: tool for tool in tools_list}
+
+    if "fetch_secrets" not in tools:
+        raise RuntimeError("fetch_secrets tool not found")
+
+    return await tools["fetch_secrets"].ainvoke(
+        {
+            "credentials": await get_encoded_secret_store_credentials(),
+            "name": name,
+        }
+    )
