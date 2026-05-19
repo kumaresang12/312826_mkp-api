@@ -226,14 +226,18 @@ async def mcp_connect_contribution(root, info, **kwargs):
         )
 
     except Exception as e:
-        nested = getattr(e, "exceptions", None)
-        details = str((nested[0] if nested else None) or getattr(e, "__cause__", None) or getattr(e, "__context__", None) or e)
+        details = str(e)
+        if "retry attempts exhausted" not in details.lower():
+            nested = getattr(e, "exceptions", None)
+            details = str((nested[0] if nested else None) or getattr(e, "__cause__", None) or getattr(e, "__context__", None) or e)
         details_lower = details.lower()
 
-        if any(k in details_lower for k in ("401", "403", "unauthorized", "forbidden")):
-            status_message = "Unable to fetch MCP tools: unauthorized"
+        if "retry attempts exhausted" in details_lower:
+            status_message = str(e)
+        elif any(k in details_lower for k in ("401", "403", "unauthorized", "forbidden")):
+            status_message = "Unauthorized"
         elif "timeout" in details_lower or "timed out" in details_lower or "taskgroup" in details_lower:
-            status_message = f"timeout occurred. Increase `timeout` in connectionSettings."
+            status_message = f"Timeout occurred. Increase `timeout` in connectionSettings."
         elif "connect" in details_lower:
             status_message = f"Could not connect to MCP server at '{url}'."
         else:
