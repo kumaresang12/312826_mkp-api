@@ -10,7 +10,6 @@ from a2a.client import A2ACardResolver
 from a2a.client.client import ClientConfig
 from a2a.client.client_factory import ClientFactory
 from a2a.utils.constants import AGENT_CARD_WELL_KNOWN_PATH
-from a2a.types import MessageSendParams, SendStreamingMessageRequest,SendMessageRequest
 
 from services.mcpValidatorService import build_mcp_auth_headers
 from services.agentAuthenticationServicegraphql import get_auth_by_agent_name
@@ -56,13 +55,13 @@ def safe_pb_to_dict(agent_card) -> Dict[str, Any]:
                     "description": getattr(skill, "description", ""),
                 }
                 if hasattr(skill, "tags"):
-                    skill_dict["tags"] = list(getattr(skill, "tags", []))
+                    skill_dict["tags"] = list(getattr(skill, "tags", [])  or [] )
                 if hasattr(skill, "examples"):
-                    skill_dict["examples"] = list(getattr(skill, "examples", []))
+                    skill_dict["examples"] = list(getattr(skill, "examples", [])  or [])
                 if hasattr(skill, "inputModes"):
-                    skill_dict["inputModes"] = list(getattr(skill, "inputModes", []))
+                    skill_dict["inputModes"] = list(getattr(skill, "inputModes", [])  or [])
                 if hasattr(skill, "outputModes"):
-                    skill_dict["outputModes"] = list(getattr(skill, "outputModes", []))
+                    skill_dict["outputModes"] = list(getattr(skill, "outputModes", [])  or [])
                 skills.append(skill_dict)
         except Exception as e:
             print(f"[DEBUG]  Skills extraction failed: {e}")
@@ -93,8 +92,8 @@ def safe_pb_to_dict(agent_card) -> Dict[str, Any]:
             print(f"[DEBUG]  Authentication extraction failed: {e}")
         
         try:
-            result["defaultInputModes"] = list(getattr(agent_card, "defaultInputModes", []))
-            result["defaultOutputModes"] = list(getattr(agent_card, "defaultOutputModes", []))
+            result["defaultInputModes"] = list(getattr(agent_card, "defaultInputModes", [])  or [])
+            result["defaultOutputModes"] = list(getattr(agent_card, "defaultOutputModes", [])  or [])
         except Exception as e:
             print(f"[DEBUG]  Input/Output modes extraction failed: {e}")
         
@@ -147,48 +146,87 @@ def validate_agent_card_dict(card: Dict[str, Any], agent_id: str = None):
 
 
 async def create_a2a_client(
-    base_url: str, 
-    headers: Dict[str, str],
-    agent_card_path: Optional[str] = None
+base_url: str,
+headers: Dict[str, str],
+agent_card_path: Optional[str] = None
 ):
-    
+
     if agent_card_path:
         print(f"[DEBUG] Using custom agent card path: {agent_card_path}")
-    
+
     httpx_client = None
-    
+
     try:
-        httpx_client = httpx.AsyncClient(headers=headers, timeout=30.0, verify=False)
-        
-        if agent_card_path:
-            resolver = A2ACardResolver(
-                httpx_client=httpx_client,
-                base_url=base_url.rstrip("/"),
-                agent_card_path=agent_card_path
-            )
-        else:
-            resolver = A2ACardResolver(
-                httpx_client=httpx_client,
-                base_url=base_url.rstrip("/")
-            )
-        
+
+        httpx_client = httpx.AsyncClient(
+            headers=headers,
+            timeout=httpx.Timeout(
+                connect=10.0,
+                read=120.0,
+                write=30.0,
+                pool=10.0
+            ),
+            follow_redirects=True,
+            verify=False
+        )
+
+        print(
+            "[DEBUG A2A] httpx client headers =",
+            httpx_client.headers
+        )
+        print("[DEBUG AUTH HEADERS]", headers)
+        resolver = A2ACardResolver(
+            httpx_client=httpx_client,
+            base_url=base_url.rstrip("/"),
+            agent_card_path=agent_card_path or AGENT_CARD_WELL_KNOWN_PATH
+        )
+
+        print("[DEBUG A2A] fetching agent card...")
+
         agent_card = await resolver.get_agent_card()
 
-        from a2a.client import A2AClient
-        client = A2AClient(httpx_client=httpx_client, agent_card=agent_card)
+        print("[DEBUG A2A] agent card fetched successfully")
+
+        client_factory = ClientFactory(
+            config=ClientConfig(
+                streaming=False,
+                httpx_client=httpx_client
+            )
+        )
+
+        print("[DEBUG A2A] creating SDK client...")
+
+        client = client_factory.create(agent_card)
+
+        print(
+            "[DEBUG A2A] SDK client created =",
+            type(client)
+        )
+        
+        transport = getattr(client, "_transport", None)
+
+        if transport:
+            print( "[DEBUG A2A] replacing SDK transport httpx client" ) 
+            setattr( transport, "_httpx_client", httpx_client )
+            print( "[DEBUG A2A] transport replacement completed" )
+            replaced_client = getattr( transport, "_httpx_client", None )
+            print( "[DEBUG A2A] transport headers after replacement =", replaced_client.headers if replaced_client else None )
 
         return client, httpx_client, agent_card
 
     except Exception as e:
+
         if httpx_client:
             try:
                 await httpx_client.aclose()
             except Exception:
                 pass
-        
-        traceback.print_exc()
-        raise Exception(f"A2A client init failed: {str(e)}")
 
+        traceback.print_exc()
+
+        raise Exception(
+            f"A2A client init failed: {str(e)}"
+        )
 
 async def validate_single_agent(
     base_url: str,
@@ -218,6 +256,7 @@ async def validate_single_agent(
 
     except Exception as e:
         errors.append(f"Failed to create A2A client: {str(e)}")
+
         return {
             "valid": False,
             "valid_a2a": False,
@@ -234,156 +273,36 @@ async def validate_single_agent(
         }
 
     try:
-        try:
-            v = validate_agent_card_dict(card_dict)
-            errors.extend(v["errors"])
-            warnings.extend(v["warnings"])
-        except Exception as e:
-            errors.append(f"Card validation failed: {str(e)}")
+
+        if not card_dict.get("name"):
+            errors.append("Agent card missing name")
+
+        skills = card_dict.get("skills", [])
+
+        if not skills:
+            errors.append("Agent card missing skills")
+
+        capabilities = card_dict.get("capabilities", {})
 
         skill_id = None
-        skills = card_dict.get("skills", [])
+
         if skills:
             skill_id = skills[0].get("id")
 
-        try:
-            input_output = manifest.get("input_output", {})
-            chat_test = (
-                input_output
-                .get("input", {})
-                .get("input_prompt", {})
-                .get("chat_test", {})
+
+        agent_url = card_dict.get("url")
+        if not agent_url:
+            warnings.append(
+                "Agent card missing 'url'. Falling back to base_url"
             )
-
-            request_body = chat_test.get("request_body", {})
-
-            if not request_body:
-                raise Exception("Missing request_body in input_prompt.chat_test")
-
-
-        except Exception as e:
-            errors.append(f"Failed to extract input prompt: {str(e)}")
-            request_body = {}
-
-        agent_url = card_dict.get("url") or base_url
-        if agent_card_path and agent_card_path in agent_url:
-            rpc_endpoint = agent_url.replace(agent_card_path, "")
+            rpc_endpoint = base_url
         else:
-            try:
-                rpc_path = manifest.get("deployment", {}).get("agentAsA2A", {}).get("server", {}).get("rpc_path")
-                if rpc_path:
-                    rpc_endpoint = f"{base_url.rstrip('/')}{rpc_path}"
-                else:
-                    rpc_endpoint = agent_url
-            except:
-                rpc_endpoint = agent_url
-        
+            rpc_endpoint = agent_url
 
-        try:
-    
-            async with httpx.AsyncClient(
-                timeout=10.0,
-                verify=False,   
-                headers=headers
-            ) as test_client:
+        if agent_card_path and agent_card_path in rpc_endpoint:
+            rpc_endpoint = rpc_endpoint.replace(agent_card_path, "")
 
-                health_check_payload = {
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "describe_agent",
-                    "params": {}
-                }
 
-                res = await test_client.post(
-                    rpc_endpoint, 
-                    json=health_check_payload
-                )
-
-                chat_status = res.status_code
-        
-
-                if res.status_code == 200:
-            
-                    try:
-                        response_data = res.json()
-                        if "result" in response_data:
-                            print("[DEBUG] Valid JSON-RPC response with result")
-                        elif "error" in response_data:
-                            error_code = response_data["error"].get("code")
-                            if error_code == -32601:
-                                print("[DEBUG]  Endpoint responding (method not found is expected)")
-                            else:
-                                warnings.append(f"JSON-RPC error: {response_data['error']}")
-                    except Exception as e:
-                        warnings.append(f"Could not parse JSON-RPC response: {str(e)}")
-                
-                elif res.status_code == 404:
-                    errors.append(f" Agent endpoint not found: {rpc_endpoint}")
-                elif res.status_code == 401 or res.status_code == 403:
-                    errors.append(f" Authentication failed: {res.status_code}")
-                else:
-                    warnings.append(f"Non-200 response: {res.status_code}")
-
-        except Exception as e:
-            errors.append(f" Agent not reachable: {str(e)}")
-            chat_status = 500
-            traceback.print_exc()
-
-        try:
-
-            payload = {
-                "message": {
-                    "role": "user",
-                    "parts": [
-                        {
-                            "kind": "data",
-                            "data": request_body or {"text": "Hello world"}  # ✅ Fallback
-                        }
-                    ],
-                    "message_id": uuid4().hex
-                }
-            }
-    
-            if skill_id:
-                payload["skill"] = skill_id
-
-            capabilities = card_dict.get("capabilities", {})
-            supports_streaming = capabilities.get("streaming", False)
-    
-    
-            if supports_streaming:
-        
-                streaming_request = SendStreamingMessageRequest(
-                    id=str(uuid4()),
-                    params=MessageSendParams(**payload)
-                )
-        
-                response_chunks = []
-                chunk_count = 0
-                async for chunk in client.send_message_streaming(streaming_request):
-                    chunk_dict = chunk.model_dump(mode="json", exclude_none=True)
-                    response_chunks.append(chunk_dict)
-                    chunk_count += 1
-        
-                chat_response = response_chunks
-                chat_status = 200
-        
-            else:
-        
-                request = SendMessageRequest(
-                    id=str(uuid4()),
-                    params=MessageSendParams(**payload)
-                )
-
-                response = await client.send_message(request)
-                chat_response = response.model_dump(mode="json", exclude_none=True)
-                chat_status = 200
-
-        except Exception as e:
-            error_msg = str(e)
-            warnings.append(f" SDK execution skipped: {error_msg}")
-            chat_response = None
-            print(f"[DEBUG] ⚠️SDK execution failed (non-fatal): {error_msg}")
 
         is_valid = (
             len(errors) == 0
@@ -391,7 +310,7 @@ async def validate_single_agent(
         )
 
         if chat_response is None:
-            warnings.append("A2A SDK returned no response (non-fatal)")
+            warnings.append("A2A agent returned no response")
 
         return {
             "valid": is_valid,
@@ -404,12 +323,12 @@ async def validate_single_agent(
             "chat_response": chat_response,
             "skill_id": skill_id,
             "agent_card": card_dict,
-            "capabilities": card_dict.get("capabilities", {}),
+            "capabilities": capabilities,
             "rpc_endpoint": rpc_endpoint
         }
 
     except Exception as e:
-        print(f"[DEBUG] Unexpected error: {e}")
+
         traceback.print_exc()
 
         return {
@@ -428,6 +347,7 @@ async def validate_single_agent(
         }
 
     finally:
+
         if client:
             try:
                 await client.close()
@@ -439,6 +359,7 @@ async def validate_single_agent(
                 await httpx_client.aclose()
             except Exception as e:
                 print(f"[DEBUG] Error closing HTTP client: {e}")
+
 
 async def validate_gateway(
     agent_card: Dict[str, Any],
@@ -550,7 +471,7 @@ async def validate_a2a_async(
     
     try:
         try:
-            base_url = runtime_context["base_url"]
+            base_url = runtime_context["full_url"]
             agent_name = runtime_context["agent_name"]
         except KeyError as e:
             raise Exception(f"Missing required runtime_context field: {str(e)}")

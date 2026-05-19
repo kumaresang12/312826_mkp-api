@@ -2,11 +2,6 @@ import graphene
 from graphene.types.generic import GenericScalar
 
 
-class ValidateAgentInput(graphene.InputObjectType):
-    manifest = GenericScalar(required=True)
-    mcpConfig = GenericScalar()
-    a2aConfig = GenericScalar()
-
 class ValidateAgentData(graphene.ObjectType):
     validManifest = graphene.Boolean()
     errors = graphene.List(graphene.String)
@@ -21,6 +16,7 @@ class ValidateAgentData(graphene.ObjectType):
     runtimeContext = GenericScalar()
     mcpDetails = GenericScalar()
     a2aDetails = GenericScalar()
+    llmAnalysis   = GenericScalar()
 
 class ValidateAgentOutput(graphene.ObjectType):
     data = graphene.Field(ValidateAgentData)
