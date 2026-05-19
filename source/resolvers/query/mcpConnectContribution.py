@@ -226,20 +226,29 @@ async def mcp_connect_contribution(root, info, **kwargs):
         )
 
     except Exception as e:
-        details = str(e)
-        if "retry attempts exhausted" not in details.lower():
-            nested = getattr(e, "exceptions", None)
-            details = str((nested[0] if nested else None) or getattr(e, "__cause__", None) or getattr(e, "__context__", None) or e)
+        def _first_leaf_error(err):
+            nested = getattr(err, "exceptions", None)
+            if nested:
+                return _first_leaf_error(nested[0])
+            cause = getattr(err, "__cause__", None)
+            if cause:
+                return _first_leaf_error(cause)
+            context = getattr(err, "__context__", None)
+            if context:
+                return _first_leaf_error(context)
+            return str(err)
+
+        details = _first_leaf_error(e) or str(e)
         details_lower = details.lower()
 
-        if "retry attempts exhausted" in details_lower:
+        if "retry attempts exhausted" in str(e).lower():
             status_message = str(e)
         elif any(k in details_lower for k in ("401", "403", "unauthorized", "forbidden")):
             status_message = "Unauthorized"
-        elif "timeout" in details_lower or "timed out" in details_lower or "taskgroup" in details_lower:
-            status_message = f"Timeout occurred. Increase `timeout` in connectionSettings."
-        elif "connect" in details_lower:
+        elif any(k in details_lower for k in ("404", "not found", "invalid endpoint", "connect", "all connection attempts failed")):
             status_message = f"Could not connect to MCP server at '{url}'."
+        elif "timeout" in details_lower or "cancelled" in details_lower or "taskgroup" in details_lower:
+            status_message = "Timeout occurred. Increase `timeout` in connectionSettings."
         else:
             status_message = details
 
