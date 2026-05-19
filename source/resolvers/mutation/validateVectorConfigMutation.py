@@ -5,6 +5,8 @@ from schemas.graphql.validateVectorConfigSchema import (
     ValidationResponse
 )
 from services.validateVectorDbConfig import validate_milvus
+from services.auth.check_kcrole_settings import check_roles_data_none
+from services.auth.contibution_roles import ADMIN
 
 
 class ValidateMilvus(graphene.Mutation):
@@ -21,6 +23,7 @@ class ValidateMilvus(graphene.Mutation):
 
     Output = ValidationResponse
 
+    @check_roles_data_none(ValidationResponse, ADMIN)
     async def mutate(self, info, host, port, username, password):
         try:
             # Call the service layer to perform all validation steps

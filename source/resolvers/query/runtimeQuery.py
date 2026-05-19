@@ -4,6 +4,8 @@ import services.runtimeServicegraphql as service
 
 from schemas.graphql.runtimeTypeSchema import RuntimeListResponseType
 from services.languageTranslationService import get_agents
+from services.auth.check_kcrole_settings import check_roles_data_list
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, USER, REVIEWER
 
 
 class RuntimeQuery(graphene.ObjectType):
@@ -13,6 +15,7 @@ class RuntimeQuery(graphene.ObjectType):
         lang=graphene.String()
     )
 
+    @check_roles_data_list(RuntimeListResponseType, ADMIN, CONTRIBUTOR, USER, REVIEWER)
     async def resolve_fetch_runtimes(self, info, **kwargs):
 
         pool = await get_db_pool()

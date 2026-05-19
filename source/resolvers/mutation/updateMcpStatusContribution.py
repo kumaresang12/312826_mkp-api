@@ -1,6 +1,8 @@
 import graphene
 
 from connector.database.postgresConnector import DBConnectionError, get_db_pool
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, REVIEWER
 from schemas.graphql.updateMcpContributionSchema import (
     MCPContributionStatusItem,
     UpdateMcpContributionData,
@@ -15,6 +17,11 @@ class UpdateMcpStatusContribution(graphene.Mutation):
 
     Output = UpdateMcpContributionOutput
 
+    @require_roles_with_response( 
+        UpdateMcpContributionOutput, 
+        ADMIN, REVIEWER, 
+        unauthorized_kwargs={"data": UpdateMcpContributionData(mcp_details=[])}
+    )
     async def mutate(self, info, **kwargs):
         try:
             user = info.context.get("user")

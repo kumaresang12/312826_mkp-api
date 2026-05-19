@@ -6,8 +6,8 @@ from schemas.graphql.saveContributionSchema import SaveContributionOutputSchema
 from services.contributeService import create_agent, upload_to_object_store
 from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import create_repo
-from services.auth.contribution_authorization import require_save_contribution_roles
-from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 import os
 from dotenv import load_dotenv
@@ -41,7 +41,18 @@ class SaveContributionMutation(Mutation):
 
     Output = SaveContributionOutputSchema
 
-    @require_save_contribution_roles(ADMIN, CONTRIBUTOR, REVIEWER)
+    @require_roles_with_response(
+        SaveContributionOutputSchema,
+        ADMIN, CONTRIBUTOR,
+        unauthorized_kwargs={
+            "status_details": "Unauthorized",
+            "contribution_id": None,
+            "agent_id": None,
+            "repo_url": None,
+            "branch": None,
+            "final_manifest": None,
+        }
+    )
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()

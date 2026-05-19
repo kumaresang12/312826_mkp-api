@@ -5,6 +5,8 @@ import uuid
 import graphene
 from fastmcp import Client
 from schemas.graphql.secretStoreSchema import SecretStoreValidationInput, ValidationResults
+from services.auth.check_kcrole_settings import check_roles_secret_validation
+from services.auth.contibution_roles import ADMIN
 
 
 def normalize_error(message: str):
@@ -36,6 +38,7 @@ class SecretStoreValidation(graphene.Mutation):
 
     validation_report = graphene.List(ValidationResults)
 
+    @check_roles_secret_validation(ValidationResults, ADMIN)
     async def mutate(self, info, input):
 
         report = []

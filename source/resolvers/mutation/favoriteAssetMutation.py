@@ -1,6 +1,8 @@
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.favoriteAssetSchema import FavoriteAssetResponse
 from graphene import String, Mutation
+from services.auth.check_kcrole_settings import check_roles_data_string
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN, USER
 
 class InsertFavoriteAssetMutation(Mutation):
     class Arguments:
@@ -9,6 +11,7 @@ class InsertFavoriteAssetMutation(Mutation):
 
     Output = FavoriteAssetResponse
 
+    @check_roles_data_string(FavoriteAssetResponse, USER, CONTRIBUTOR, REVIEWER, ADMIN)
     async def mutate(self, info, enterprise_id, asset_id):
         try:
             db_pool = await get_db_pool()
@@ -40,7 +43,7 @@ class InsertFavoriteAssetMutation(Mutation):
             return FavoriteAssetResponse(
                 status_code=500,
                 status_message="Failed",
-                data="An unexpected error occurred while adding the asset."
+                data=str(e)
             )
             
 class RemoveFavoriteAssetMutation(Mutation):
@@ -49,6 +52,7 @@ class RemoveFavoriteAssetMutation(Mutation):
         asset_id = String(required=True)
     Output = FavoriteAssetResponse
 
+    @check_roles_data_string(FavoriteAssetResponse, USER, CONTRIBUTOR, REVIEWER, ADMIN)
     async def mutate(self, info, enterprise_id, asset_id):
         try:
             db_pool = await get_db_pool()

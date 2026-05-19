@@ -2,10 +2,10 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchMcpContributionsSchema import FetchMcpContributionsOutputSchema, McpContributionItemModel
 from services.contributeService import fetch_mcps_for_contributions
 from services.auth.contribution_authorization import require_roles_with_response
-from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
 
 
-@require_roles_with_response(FetchMcpContributionsOutputSchema, ADMIN, CONTRIBUTOR)
+@require_roles_with_response(FetchMcpContributionsOutputSchema, ADMIN, CONTRIBUTOR, REVIEWER)
 async def fetch_mcp_contributions(root, info, **kwargs):
     try:
         user = info.context.get("user")
