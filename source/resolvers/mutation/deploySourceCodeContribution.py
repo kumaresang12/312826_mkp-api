@@ -8,6 +8,7 @@ from services.contributeService import fetch_agent_details
 from services.customRunDeployContribution import run_deploy_source_code_contribution
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
+from services.fetchSCMConfigService import fetch_scm_config
 
 if os.path.exists(".env"):
     load_dotenv()
@@ -18,7 +19,7 @@ class DeploySourceCodeContributionMutation(Mutation):
         image = String(required=True)
         regcred_name = String(required=True)
         configmap_values = JSONString(required=True)
-        dns = String(required=True)
+        dns = String(required=False)
         port = Int(required=True)
         invoke_path = String(required=False)
         namespace = String(required=True)
@@ -45,6 +46,10 @@ class DeploySourceCodeContributionMutation(Mutation):
                 )
 
             agent_name = (agent.get("name") or "").lower().replace(" ", "")
+            repo_name = (agent.get("repo_url")).split("/gitlab/")[1]
+
+            scm_details = await fetch_scm_config()
+            scm = scm_details[0]
 
             route = await run_deploy_source_code_contribution(
                 payload={
@@ -53,13 +58,16 @@ class DeploySourceCodeContributionMutation(Mutation):
                     "image": kwargs["image"],
                     "regcred_name": kwargs["regcred_name"],
                     "configmap_values": kwargs["configmap_values"],
-                    "dns": kwargs["dns"],
                     "port": kwargs["port"],
-                    "ingress_path": agent_name,
                     "invoke_path": kwargs.get("invoke_path"),
                     "namespace": kwargs["namespace"],
                     "has_ui": kwargs.get("has_ui", False),
-                    "update_manifest": True,
+                    "dns": kwargs.get("dns", ""),
+                    "ingress_path": agent_name,
+                    "repo": repo_name,
+                    "branch": agent.get("branch"),
+                    "token": scm.token_name,
+                    "base_url": scm.repo_url
                 }
             )
 
@@ -73,7 +81,7 @@ class DeploySourceCodeContributionMutation(Mutation):
             return DeploySourceCodeContributionResponseSchema(
                 status_code=200,
                 status_message="Deployment completed",
-                route=f"https://{route}",
+                route=route,
             )
 
         except Exception as e:
@@ -92,11 +100,11 @@ mutation DeploySourceCodeContribution {
         image: "<image>"
         regcredName: "<regcred_name>"
         configmapValues: {<config_key>: <config_value>, <config_key>: <config_value>}
-        dns: "<dns>"
         port: <port>
         invokePath: "<invoke_path>"
         namespace: "<namespace>"
         hasUi: <has_ui>
+        dns: "<dns>"
     ) {
         statusCode
         statusMessage

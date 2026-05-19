@@ -1,4 +1,5 @@
 import json
+import base64
 from uuid import uuid4
 
 import graphene
@@ -6,7 +7,7 @@ from graphene import JSONString
 from graphene.types.generic import GenericScalar
 
 from connector.database.postgresConnector import DBConnectionError, get_db_pool
-from services.contributeService import upload_to_object_store
+from services.contributeService import upload_to_object_store, create_secret_in_store
 from schemas.graphql.saveMcpContributionSchema import (
     MCPContributionItem,
     SaveMcpContributionData,
@@ -33,6 +34,7 @@ class SaveMcpContribution(graphene.Mutation):
         updated_by = graphene.String(required=False)
         usage = GenericScalar(required=False)
         manifest = JSONString(required=True)
+        auth_details = graphene.String(required=False)
 
     Output = SaveMcpContributionOutput
 
@@ -117,6 +119,13 @@ class SaveMcpContribution(graphene.Mutation):
             usage_value = payload.get("usage")
             usage_json = json.dumps(usage_value) if usage_value is not None else None
             mcp_contribution_id = uuid4()
+
+            auth_details = payload.get("auth_details")
+            if isinstance(auth_details, str):
+                auth_details = auth_details.strip()
+                auth_details = json.loads(base64.b64decode(auth_details).decode("utf-8")) if auth_details else None
+
+            has_auth_details = isinstance(auth_details, dict) and len(auth_details) > 0
 
             async with db_pool.acquire() as connection:
                 async with connection.transaction():
@@ -223,7 +232,23 @@ class SaveMcpContribution(graphene.Mutation):
                     if not created:
                         raise Exception("Failed to insert MCP contribution")
 
-                    manifest_path_id = created.get("contribution_id") or created["asset_id"]
+                    manifest_path_id = created.get("contribution_id")
+
+                    if has_auth_details:
+                        secret_name = f"mcp-{mcp_contribution_id}"
+                        secret_response = await create_secret_in_store(
+                            name=secret_name,
+                            key_pairs=auth_details
+                        )
+
+                        secret_payload = json.loads(secret_response[0]["text"])
+                        secret_status_code = secret_payload.get("status_code")
+                        if int(secret_status_code) >= 400:
+                            raise Exception(secret_payload.get("message") or "Secret creation failed")
+
+                        mcp_connection = manifest_content.setdefault("mcp_connection", {})
+                        authentication = mcp_connection.setdefault("authentication", {})
+                        authentication["vault_reference"] = secret_name
 
                     tool_response = await upload_to_object_store(
                         content=manifest_content,
@@ -231,8 +256,8 @@ class SaveMcpContribution(graphene.Mutation):
                         file_path=f"contribution/mcp/{manifest_path_id}/manifest/manifest.json",
                     )
 
-                    payload = json.loads(tool_response[0]["text"])
-                    upload_status_code = payload.get("status_code")
+                    upload_payload = json.loads(tool_response[0]["text"])
+                    upload_status_code = upload_payload.get("status_code")
 
                     if int(upload_status_code) >= 400:
                         raise Exception("Manifest upload failed")
@@ -282,6 +307,7 @@ mutation SaveMcpContribution {
         runtime: "python3.11",
         usage: {rating: "4.8", total_runs: "10"},
         manifest: "<manifest_json_string>"
+        authDetails: "<auth_details_encoded_string>"
     ) {
         status
         statusMessage
@@ -299,5 +325,4 @@ mutation SaveMcpContribution {
         }
     }
 }
-'''
- 
+''' 
