@@ -2,7 +2,8 @@ from graphene import Mutation, String
 from graphene_file_upload.scalars import Upload
 from schemas.graphql.uploadManifestSchema import UploadManifestOutput
 from services.uploadManifestService import ManifestService
-
+from services.auth.agent_contribution_authorization import check_roles_with_response
+from services.auth.contibution_roles import ADMIN,  CONTRIBUTOR
 
 class UploadManifestMutation(Mutation):
 
@@ -16,6 +17,7 @@ class UploadManifestMutation(Mutation):
 
     Output = UploadManifestOutput
 
+    @check_roles_with_response(UploadManifestOutput, ADMIN, CONTRIBUTOR, unauthorized_kwargs={"data":"User not authorized to perform the action"})
     async def mutate(self, info, **kwargs):
         try:
             service = ManifestService()
