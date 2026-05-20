@@ -13,6 +13,9 @@ from schemas.graphql.validationTypeSchema import (
     ValidationMutationResponseType
 )
 
+from services.auth.check_keycloakrole import check_roles_with_response
+from services.auth.contibution_roles import ADMIN
+
 
 class AddValidation(graphene.Mutation):
 
@@ -21,6 +24,7 @@ class AddValidation(graphene.Mutation):
 
     Output = ValidationMutationResponseType
 
+    @check_roles_with_response(ValidationMutationResponseType, ADMIN)
     async def mutate(self, info, input):
 
         pool = await get_db_pool()
@@ -42,6 +46,7 @@ class UpdateValidation(graphene.Mutation):
 
     Output = ValidationMutationResponseType
 
+    @check_roles_with_response(ValidationMutationResponseType, ADMIN)
     async def mutate(self, info, validation_id, input):
 
         pool = await get_db_pool()
@@ -72,7 +77,8 @@ class DeleteValidation(graphene.Mutation):
         validation_id = graphene.Int(required=True)
 
     Output = ValidationMutationResponseType
-
+    
+    @check_roles_with_response(ValidationMutationResponseType, ADMIN)
     async def mutate(self, info, validation_id):
 
         pool = await get_db_pool()
@@ -92,7 +98,8 @@ class SaveValidation(graphene.Mutation):
         input = SaveValidationInput(required=True)
 
     Output = ValidationMutationResponseType
-
+    
+    @check_roles_with_response(ValidationMutationResponseType, ADMIN)
     async def mutate(self, info, input):
 
         pool = await get_db_pool()

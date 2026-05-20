@@ -7,6 +7,8 @@ import graphene
 from schemas.graphql.secretStoreSchema import SaveSecretInput, SaveSecretResponse
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from services.encryption.encryptionData import encrypt_key
+from services.auth.check_kcrole_settings import check_roles_save_secret
+from services.auth.contibution_roles import ADMIN
 
 
 
@@ -17,6 +19,7 @@ class SaveSecret(graphene.Mutation):
 
     Output = SaveSecretResponse
 
+    @check_roles_save_secret(SaveSecretResponse, ADMIN) 
     async def mutate(self, info, input):
 
         try:

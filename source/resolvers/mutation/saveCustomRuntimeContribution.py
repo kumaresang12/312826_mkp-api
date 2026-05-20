@@ -1,5 +1,5 @@
 import graphene
-from graphene import Mutation, String
+from graphene import Mutation, String, Boolean
 
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.saveCustomRuntimeContributionSchema import SaveCustomRuntimeContributionResponseSchema
@@ -10,18 +10,23 @@ from services.contributeService import (
     _normalize_manifest_payload,
 )
 from services.customRunDeployContribution import uninstall_helm
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 class SaveCustomRuntimeContributionMutation(Mutation):
     class Arguments:
         contribution_id = String(required=True)
         namespace = String(required=True)
+        has_ui = Boolean(required=True)
 
     Output = SaveCustomRuntimeContributionResponseSchema
 
+    @require_roles_with_response(SaveCustomRuntimeContributionResponseSchema, ADMIN, CONTRIBUTOR)
     async def mutate(self, info, **kwargs):
         try:
             contribution_id = kwargs["contribution_id"]
             namespace = kwargs["namespace"]
+            has_ui = kwargs["has_ui"]
 
             db_pool = await get_db_pool()
             if isinstance(db_pool, DBConnectionError):
@@ -78,6 +83,7 @@ class SaveCustomRuntimeContributionMutation(Mutation):
                 contribution_id=contribution_id,
                 runtime_name=runtime_name,
                 agent_endpoint=agent_endpoint,
+                has_ui=has_ui,
             )
 
             if not updated:
@@ -107,6 +113,7 @@ mutation SaveCustomRuntimeContribution {
     saveCustomRuntimeContribution(
         contributionId: <contribution_id>
         namespace: "<namespace>"
+        hasUi: <has_ui>
     ) {
         statusCode
         statusMessage

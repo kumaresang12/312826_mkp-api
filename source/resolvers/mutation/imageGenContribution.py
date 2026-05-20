@@ -7,6 +7,8 @@ from services.fetchSCMConfigService import fetch_scm_config
 from services.customRunDeployContribution import image_generation
 from schemas.graphql.imageGenContributionSchema import ImageGenContributionResponseSchema
 from services.contributeService import fetch_agent_details
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 if os.path.exists(".env"):
     load_dotenv()
@@ -19,6 +21,7 @@ class ImageGenContributionMutation(Mutation):
 
     Output = ImageGenContributionResponseSchema
 
+    @require_roles_with_response(ImageGenContributionResponseSchema, ADMIN, CONTRIBUTOR)
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()

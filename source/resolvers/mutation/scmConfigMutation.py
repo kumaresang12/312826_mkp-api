@@ -4,6 +4,9 @@ from schemas.graphql.scmConfigSchema import SCMConfigOutputSchema
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from services.encryption.encryptionData import decrypt_key, encrypt_key
 import base64
+from services.auth.check_kcrole_settings import check_roles_scm_config
+from services.auth.contibution_roles import ADMIN
+
 
 class SCMConfigMutation(Mutation):
 
@@ -15,6 +18,7 @@ class SCMConfigMutation(Mutation):
 
     SCMConfigoutput = List(SCMConfigOutputSchema)
 
+    @check_roles_scm_config(SCMConfigOutputSchema, ADMIN)
     async def mutate(self, info, **kwargs):
         result=[]
 

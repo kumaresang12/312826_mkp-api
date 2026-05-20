@@ -4,6 +4,8 @@ import services.llmconfigService as service
 from schemas.graphql.llmconfigInputSchema import LlmConfigCreateInput
 from schemas.graphql.llmconfigTypeSchema import LlmConfigMutationResponseType
 from schemas.llmconfig import LlmconfigCreate
+from services.auth.check_keycloakrole import check_roles_with_response
+from services.auth.contibution_roles import ADMIN
 
 
 class CreateLlmConfig(graphene.Mutation):
@@ -11,7 +13,8 @@ class CreateLlmConfig(graphene.Mutation):
         input = LlmConfigCreateInput(required=True)
 
     Output = LlmConfigMutationResponseType
-
+    
+    @check_roles_with_response(LlmConfigMutationResponseType, ADMIN)
     async def mutate(self, info, input):
         pool = await get_db_pool()
         try:
@@ -37,7 +40,7 @@ class UpdateLlmConfig(graphene.Mutation):
         input = LlmConfigCreateInput(required=True)
 
     Output = LlmConfigMutationResponseType
-
+    @check_roles_with_response(LlmConfigMutationResponseType, ADMIN)
     async def mutate(self, info, llm_id, input):
         pool = await get_db_pool()
         try:
@@ -69,7 +72,8 @@ class DeleteLlmConfig(graphene.Mutation):
         llm_id = graphene.Int(required=True)
 
     Output = LlmConfigMutationResponseType
-
+    
+    @check_roles_with_response(LlmConfigMutationResponseType, ADMIN)
     async def mutate(self, info, llm_id):
         pool = await get_db_pool()
         try:
