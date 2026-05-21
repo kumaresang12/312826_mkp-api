@@ -11,6 +11,7 @@ class ManifestLanguageTranslationMutation(graphene.Mutation):
     class Arguments:
         contribution_id = graphene.String(required=True)
         asset_type = graphene.String(required=True)  # agent or mcp
+        target_language = graphene.List(graphene.String, required=True)
 
     Output = ManifestLanguageTranslationSchema
 
@@ -19,6 +20,7 @@ class ManifestLanguageTranslationMutation(graphene.Mutation):
             print("inside manifest language translation mutation")
             contribution_id = kwargs.get("contribution_id")
             asset_type = kwargs.get("asset_type")
+            target_language = kwargs.get("target_language")
             store_paths = [
                 f"contribution/{asset_type}/{contribution_id}/manifest/manifest.json",
                 f"contribution/{asset_type}/{contribution_id}/policies/documentation/wiki.txt"
@@ -38,16 +40,6 @@ class ManifestLanguageTranslationMutation(graphene.Mutation):
 
                 agent_url = os.getenv("LANGUAGE_TRANSLATE_AGENT_URL") # "http://language-translation-agent.ethan.svc.cluster.local:9000/"
                 agent_card_route = "/.well-known/agent-card.json"
-                target_language = [
-                    "es-Español",
-                    "fr-Français",
-                    "de-Deutsch",
-                    "pt-Português",
-                    "it-Italiano",
-                    "ar-العربية",
-                    "ja-日本語",
-                    "ko-한국어",
-                ]
                 payload = {
                     "query": fetched_data_str,
                     "target_language": target_language
@@ -110,10 +102,10 @@ class ManifestLanguageTranslationMutation(graphene.Mutation):
                         status_message=f"Manifest upload failed for language en-English",
                     )
                 print(f"Final {file_name} data for {contribution_id}: language=en-English stored successfully in S3.")
-                return ManifestLanguageTranslationSchema(
-                    status_code=200,
-                    status_message=f"Manifest upload successful for all languages",
-                )
+            return ManifestLanguageTranslationSchema(
+                status_code=200,
+                status_message=f"Manifest upload successful for all languages",
+            )
         
         except (Exception, GraphQLError) as e:
             print(f"Error is : {e}")
