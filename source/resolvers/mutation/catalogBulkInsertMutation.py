@@ -27,6 +27,10 @@ class CatalogBulkInsert(graphene.Mutation):
             asset_types_value = payload.get("asset_type_data", []) or []
             default_validations_value = payload.get("default_validations_data", []) or []
             agents_value = payload.get("agents", []) or []
+            non_compliant_agents_value = payload.get("non_compliant_agents", []) or []
+            agent_authentications_value = payload.get("agent_authentications", []) or []
+            runtime_configuration_data_value = payload.get("runtime_configuration_data", []) or []
+            llm_config_data_value = payload.get("llm_config_data") or []
 
             normalized_payload = {
                 "catalog": [catalog_value] if isinstance(catalog_value, dict) else (catalog_value or []),
@@ -35,7 +39,12 @@ class CatalogBulkInsert(graphene.Mutation):
                 "asset_types": [asset_types_value] if isinstance(asset_types_value, dict) else asset_types_value,
                 "default_validations": [default_validations_value] if isinstance(default_validations_value, dict) else default_validations_value,
                 "agents_data": [agents_value] if isinstance(agents_value, dict) else agents_value,
+                "non_compliant_agents": [non_compliant_agents_value] if isinstance(non_compliant_agents_value, dict) else non_compliant_agents_value,
+                "agent_authentications": [agent_authentications_value] if isinstance(agent_authentications_value, dict) else agent_authentications_value,
+                "runtime_configuration_data": [runtime_configuration_data_value] if isinstance(runtime_configuration_data_value, dict) else runtime_configuration_data_value,
+                "llm_config_data": [llm_config_data_value] if isinstance(llm_config_data_value, dict) else llm_config_data_value,
             }
+
             print(f"Normalized Payload: {normalized_payload}")
 
             result = await bulk_insert_catalog_data_agents(db_pool, normalized_payload)

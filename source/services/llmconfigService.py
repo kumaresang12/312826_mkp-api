@@ -1,5 +1,7 @@
 from schemas.llmconfig import LlmconfigCreate, LlmconfigGet
 from asyncpg import Pool
+from services.encryption.encryptionData import encrypt_key, decrypt_key
+
 
 async def get_llm_config(pool: Pool):
     async with pool.acquire() as connection:
@@ -15,20 +17,32 @@ async def get_llm_config(pool: Pool):
         """
         rows = await connection.fetch(query)
 
-        return [
-            LlmconfigGet(
-                llm_id=row["llm_id"],
-                agent_orchestrator_name=row["agent_orchestrator_name"],
-                provider=row["provider"],
-                model=row["model"],
-                model_description=row["model_description"],
-                endpoint=row["endpoint"],
-                token=row["token"]
+        result = []
+        for row in rows:
+            decrypted_token, ok = decrypt_key(row["token"])
+            if not ok:
+                raise Exception(f"Decryption failed for llm_id {row['llm_id']}")
+
+            result.append(
+                LlmconfigGet(
+                    llm_id=row["llm_id"],
+                    agent_orchestrator_name=row["agent_orchestrator_name"],
+                    provider=row["provider"],
+                    model=row["model"],
+                    model_description=row["model_description"],
+                    endpoint=row["endpoint"],
+                    token=decrypted_token
+                )
             )
-            for row in rows
-        ]
+
+        return result
+
 
 async def create_llm_config(pool: Pool, model: LlmconfigCreate):
+    encrypted_token, ok = encrypt_key(model.token)
+    if not ok:
+        raise Exception(f"Encryption failed: {encrypted_token}")
+
     async with pool.acquire() as connection:
         query = """
             INSERT INTO neump.llm_config
@@ -42,15 +56,15 @@ async def create_llm_config(pool: Pool, model: LlmconfigCreate):
             model.model,
             model.model_description,
             model.endpoint,
-            model.token
+            encrypted_token
         )
 
 
-async def update_llm_config(
-    pool: Pool,
-    llm_id: int,
-    llmconfig:LlmconfigCreate,
-):
+async def update_llm_config(pool: Pool, llm_id: int, model: LlmconfigCreate):
+    encrypted_token, ok = encrypt_key(model.token)
+    if not ok:
+        raise Exception(f"Encryption failed: {encrypted_token}")
+
     async with pool.acquire() as connection:
         async with connection.transaction():
             query = """
@@ -66,11 +80,18 @@ async def update_llm_config(
             """
             return await connection.execute(
                 query,
-                llmconfig.agent_orchestrator_name,
-                llmconfig.provider,
-                llmconfig.model,
-                llmconfig.model_description,
-                llmconfig.endpoint,
-                llmconfig.token,
+                model.agent_orchestrator_name,
+                model.provider,
+                model.model,
+                model.model_description,
+                model.endpoint,
+                encrypted_token,
                 llm_id
             )
+
+
+async def delete_llm_config(pool: Pool, llm_id: int):
+    async with pool.acquire() as connection:
+        query = "DELETE FROM neump.llm_config WHERE llm_id = $1"
+        result = await connection.execute(query, llm_id)
+        return result

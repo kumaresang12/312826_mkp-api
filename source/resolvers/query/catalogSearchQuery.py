@@ -109,7 +109,7 @@ async def catalog_semantic_search(root, info, query: str):
         print(search_result)
 
         return CatalogSearchResponse(
-            status_code=0,
+            status_code=200,
             status_message="Success",
             search_result=search_result
         )

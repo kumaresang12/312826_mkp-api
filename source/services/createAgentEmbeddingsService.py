@@ -5,11 +5,26 @@ from connector.database.milvusConnector import connect_to_milvus
 from schemas.createAgentEmbeddingsSchema import create_agent_collection
 from connector.database import postgresConnector
 from services.llmconfigServicegraphql import get_all_llm_configs
+from services.encryption.encryptionData import encrypt_key, decrypt_key
 
 async def load_llm_config():
     db_pool = await postgresConnector.get_db_pool()
     llm_details = await get_all_llm_configs(db_pool)
-    return llm_details
+    filtered_llm_details = [
+        llm
+        for llm in llm_details
+        if str(llm.get("agent_orchestrator_name", "")).lower() == "neump"
+        and str(llm.get("provider", "")).lower() == "azure openai"
+    ]
+
+    for llm in filtered_llm_details:
+        if llm.get("token"):
+            decrypted_token, ok = decrypt_key(str(llm["token"]))
+            if not ok:
+                raise Exception("Decryption failed for llm token")
+            llm["token"] = decrypted_token
+
+    return filtered_llm_details
 
 EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
 API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION")

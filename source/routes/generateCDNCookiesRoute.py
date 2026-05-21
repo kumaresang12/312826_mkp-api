@@ -1,6 +1,5 @@
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
-from services.auth.dependencies import get_current_identity
 from config.config import CLOUDFRONT_DNS_ROOT_DOMAIN, CLOUDFRONT_COOKIE_PATHS_LIST
 from services.generateCDNCookiesService import generate_cnd_cookies
 from schemas.agentTableSchema import ResponseModel
@@ -8,7 +7,7 @@ from schemas.agentTableSchema import ResponseModel
 cloudFrontRouter = APIRouter()
 
 @cloudFrontRouter.get('/getcookies')
-def get_cookies(identity=Depends(get_current_identity)):
+def get_cookies():
     try:
         cookies = generate_cnd_cookies()
         domain = CLOUDFRONT_DNS_ROOT_DOMAIN 
