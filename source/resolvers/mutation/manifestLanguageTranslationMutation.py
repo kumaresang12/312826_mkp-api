@@ -26,16 +26,24 @@ class ManifestLanguageTranslationMutation(graphene.Mutation):
                 f"contribution/{asset_type}/{contribution_id}/policies/documentation/wiki.txt"
             ]
             for file_path in store_paths:
+                print(f"Fetching data for {file_path} from object store...")
                 split_path = file_path.split("/")
                 file_name = split_path.pop()
                 localized_file_path = "/".join(split_path)
+                fetched_data_raw = await fetch_from_object_store(file_path=file_path, file_name=file_name)
+                fetched_data_str = ""
                 if file_name.endswith("txt"):
                     content_type = "text/plain"
+                    if isinstance(fetched_data_raw, dict):
+                        if "content" in fetched_data_raw:
+                            fetched_data_str = fetched_data_raw["content"]
+                        elif "result" in fetched_data_raw and isinstance(fetched_data_raw["result"], (dict, str, list)):
+                            fetched_data_str = fetched_data_raw["result"]
                 else:
                     content_type = "application/json"
-                fetched_data_raw = await fetch_from_object_store(file_path=file_path, file_name=file_name)
-                fetched_data_raw = _normalize_manifest_payload(fetched_data_raw)
-                fetched_data_str = json.dumps(fetched_data_raw, indent=2, ensure_ascii=False)
+                    fetched_data_raw = _normalize_manifest_payload(fetched_data_raw)
+                    fetched_data_str = json.dumps(fetched_data_raw, indent=2, ensure_ascii=False)
+
                 print(f"{file_name} data : {fetched_data_str}\n")
 
                 agent_url = os.getenv("LANGUAGE_TRANSLATE_AGENT_URL") # "http://language-translation-agent.ethan.svc.cluster.local:9000/"
@@ -57,10 +65,7 @@ class ManifestLanguageTranslationMutation(graphene.Mutation):
                         status_message=f"No translated {file_name} data returned from agent. Check logs for details.",
                     )
 
-                print("Translated Manifest: ", final_data)
-                print(type(final_data))
                 parsed_data = parse_structured_text(final_data)
-                print(type(parsed_data))
                 for lang in target_language:
                     print(f"Storing {file_name} data for language: {lang}...")
                     _localized_file_path = f"{localized_file_path}/{lang.split('-')[0]}/{file_name}"
@@ -69,7 +74,6 @@ class ManifestLanguageTranslationMutation(graphene.Mutation):
                         data_to_store = translated_data
                     else:
                         data_to_store = json.dumps(translated_data, indent=2, ensure_ascii=False)
-                    # print("Manifest to store: ", data_to_store)
                     print(f"Storing {file_name} data for language: {lang} at path: {_localized_file_path}")
 
                     upload_response = await upload_to_object_store(
@@ -85,10 +89,7 @@ class ManifestLanguageTranslationMutation(graphene.Mutation):
                             status_message=f"Manifest upload failed for language {lang}",
                         )
 
-                    print(f"Manifest for {contribution_id}: language={lang} stored successfully in S3.")
-
-                    print(type(data_to_store))
-                    print(f"Stored {file_name} data at: {_localized_file_path}")
+                    print(f"Stored successfully {file_name} data at: {_localized_file_path}")
                 
                 upload_response = await upload_to_object_store(
                     content=fetched_data_str,
