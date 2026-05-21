@@ -60,6 +60,7 @@ from schemas.graphql.fetchDepartmentCatalogSchema import FetchDepartmentCatalogR
 from schemas.graphql.updateDepartmentCatalogSchema import UpdateDepartmentCatalogResponseType
 from schemas.graphql.fetchMcpContributionsSchema import FetchMcpContributionsOutputSchema
 from schemas.graphql.mcpConnectContributionSchema import McpConnectContributionOutput
+from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 
 
 #Query
@@ -188,7 +189,7 @@ from resolvers.mutation.saveRegistryConfigMutation import (
     SaveRegistryConfigMutation,
     fetch_registry_config_resolver,
 )
-from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
+from resolvers.mutation.manifestLanguageTranslationMutation import ManifestLanguageTranslationMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -288,5 +289,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     testImagePull = TestImagePullMutation.Field()
     testImagePush = TestImagePushMutation.Field()
     saveRegistryConfig = SaveRegistryConfigMutation.Field()
+    manifestLanguageTranslation = ManifestLanguageTranslationMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
