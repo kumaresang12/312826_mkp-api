@@ -71,7 +71,7 @@ class ManifestLanguageTranslationMutation(graphene.Mutation):
                 print(type(parsed_data))
                 for lang in target_language:
                     print(f"Storing {file_name} data for language: {lang}...")
-                    _localized_file_path = localized_file_path.join(f"/{lang.split('-')[0]}").join(f"/{file_name}")
+                    _localized_file_path = f"{localized_file_path}/{lang.split('-')[0]}/{file_name}"
                     translated_data = resolve_translation_entry(parsed_data, lang)
                     if isinstance(translated_data, str):
                         data_to_store = translated_data
