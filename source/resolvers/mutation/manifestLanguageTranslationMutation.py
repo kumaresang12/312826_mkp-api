@@ -116,4 +116,16 @@ class ManifestLanguageTranslationMutation(graphene.Mutation):
             )
     
 
-    
+
+'''
+mutation {
+    manifestLanguageTranslation (
+        contributionId: "3f5aeffd-44c7-7d96-878c-3d08ab9f4aab", 
+        assetType:"agent", 
+        targetLanguage: ["es-Español", "fr-Français", "de-Deutsch", "pt-Português", "it-Italiano", "ar-العربية", "ja-日本語", "ko-한국어"]
+    ) {
+        statusCode
+        statusMessage
+    }
+}
+'''
