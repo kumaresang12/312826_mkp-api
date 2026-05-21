@@ -31,7 +31,7 @@ class ManifestLanguageTranslationMutation(graphene.Mutation):
                     content_type = "text/plain"
                 else:
                     content_type = "application/json"
-                fetched_data_raw = await fetch_from_object_store(file_path=localized_file_path, file_name=file_name)
+                fetched_data_raw = await fetch_from_object_store(file_path=file_path, file_name=file_name)
                 fetched_data_raw = _normalize_manifest_payload(fetched_data_raw)
                 fetched_data_str = json.dumps(fetched_data_raw, indent=2, ensure_ascii=False)
                 print(f"{file_name} data : {fetched_data_str}\n")
@@ -71,7 +71,7 @@ class ManifestLanguageTranslationMutation(graphene.Mutation):
                 print(type(parsed_data))
                 for lang in target_language:
                     print(f"Storing {file_name} data for language: {lang}...")
-                    _localized_file_path = localized_file_path.join(f"/{lang.split('-')[0]}")
+                    _localized_file_path = localized_file_path.join(f"/{lang.split('-')[0]}").join(f"/{file_name}")
                     translated_data = resolve_translation_entry(parsed_data, lang)
                     if isinstance(translated_data, str):
                         data_to_store = translated_data
@@ -101,7 +101,7 @@ class ManifestLanguageTranslationMutation(graphene.Mutation):
                 upload_response = await upload_to_object_store(
                     content=fetched_data_str,
                     file_name=file_name,
-                    file_path=f"{localized_file_path}/en",
+                    file_path=f"{localized_file_path}/en/{file_name}",
                     content_type="application/json"
                 )
                 if not upload_response:
