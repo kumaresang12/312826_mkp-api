@@ -97,8 +97,6 @@ jobs:
         {
           "global.config.CLOUDFRONT_PRIV_KEY": "${{ secrets.CLOUDFRONT_PRIV_KEY }}",
           "global.config.GCP_CREDENTIALS_JSON": "${{ secrets.GCP_CREDENTIALS_JSON }}",
-          "global.config.AWS_ACCESS_KEY_ID": "${{ secrets.AWS_ACCESS_KEY_ID }}",
-          "global.config.AWS_SECRET_ACCESS_KEY": "${{ secrets.AWS_SECRET_ACCESS_KEY }}",
           "global.config.AZURE_SUBSCRIPTION_ID": "${{ secrets.AZURE_SUBSCRIPTION_ID }}",
           "global.config.AZURE_TENANT_ID": "${{ secrets.AZURE_TENANT_ID }}",
           "global.config.AZURE_CLIENT_ID": "${{ secrets.AZURE_CLIENT_ID }}",
