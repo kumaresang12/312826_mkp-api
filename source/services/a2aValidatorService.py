@@ -6,7 +6,7 @@ from typing import Dict, Any, List, Optional
 import httpx
 import json
 
-from a2a.client import A2ACardResolver
+from a2a.client import A2ACardResolver,A2AClient
 from a2a.client.client import ClientConfig
 from a2a.client.client_factory import ClientFactory
 from a2a.utils.constants import AGENT_CARD_WELL_KNOWN_PATH
@@ -43,6 +43,8 @@ def safe_pb_to_dict(agent_card) -> Dict[str, Any]:
             "description": getattr(agent_card, "description", ""),
             "url": getattr(agent_card, "url", ""),
             "version": getattr(agent_card, "version", ""),
+            "protocolVersion": getattr(agent_card, "protocolVersion", ""),
+            "preferredTransport": getattr(agent_card, "preferredTransport", ""),
         }
         
         skills = []
@@ -97,6 +99,14 @@ def safe_pb_to_dict(agent_card) -> Dict[str, Any]:
         except Exception as e:
             print(f"[DEBUG]  Input/Output modes extraction failed: {e}")
         
+        try:
+            security_schemes = getattr(agent_card,"securitySchemes", None)
+            if security_schemes:
+                result["securitySchemes"] = dict(security_schemes)
+            else:
+                result["securitySchemes"] = {}
+        except Exception as e:
+            print(f"[DEBUG] Security schemes extraction failed: {e}")
         
         return result
         
@@ -109,41 +119,229 @@ def safe_pb_to_dict(agent_card) -> Dict[str, Any]:
         }
 
 def validate_agent_card_dict(card: Dict[str, Any], agent_id: str = None):
+    print("[DEBUG] Starting agent card validation")
     errors = []
     warnings = []
 
     name = card.get("name") or agent_id or "unknown"
 
-    if not card.get("name"):
-        errors.append(f" Missing name: {name}")
-    if not card.get("capabilities"):
-        warnings.append(f" Missing capabilities: {name}")
-    if not card.get("skills"):
-        errors.append(f" Missing skills: {name}")
+    # --------------------------------------------------
+    # REQUIRED ROOT FIELDS
+    # --------------------------------------------------
+
+    required_fields = [
+        "name",
+        "description",
+        "url",
+        "version",
+        "skills",
+        "capabilities",
+    ]
+
+    for field in required_fields:
+        
+        value = card.get(field)
+        print(
+           f"[DEBUG REQUIRED FIELD] {field} = "
+            f"{type(value)} :: {value}"
+        )
+        if value is None:
+            errors.append(f"Missing required field: {field}")
+
+        elif isinstance(value, str) and not value.strip():
+            errors.append(f"Empty required field: {field}")
+
+        elif isinstance(value, list) and len(value) == 0:
+            errors.append(f"Empty required field: {field}")
+
+        elif isinstance(value, dict) and len(value) == 0:
+            errors.append(f"Empty required field: {field}")
+
+
+    # --------------------------------------------------
+    # VALIDATE DEFAULT INPUT/OUTPUT MODES
+    # --------------------------------------------------
+
+    allowed_modes = [
+        "text/plain",
+        "application/json",
+    ]
+
+    default_input_modes = card.get("defaultInputModes", [])
+
+    if default_input_modes:
+
+        if not isinstance(default_input_modes, list):
+            errors.append("defaultInputModes must be array")
+
+        else:
+            for mode in default_input_modes:
+
+                if mode not in allowed_modes:
+                    errors.append(
+                        f"Invalid defaultInputMode: {mode}"
+                    )
+
+    default_output_modes = card.get("defaultOutputModes", [])
+
+    if default_output_modes:
+
+        if not isinstance(default_output_modes, list):
+            errors.append("defaultOutputModes must be array")
+
+        else:
+            for mode in default_output_modes:
+
+                if mode not in allowed_modes:
+                    errors.append(
+                        f"Invalid defaultOutputMode: {mode}"
+                    )
+
+    # --------------------------------------------------
+    # VALIDATE CAPABILITIES
+    # --------------------------------------------------
+
+    capabilities = card.get("capabilities", {})
+
+    if capabilities:
+
+        required_capabilities = [
+            "streaming",
+            "pushNotifications",
+        ]
+
+        for cap in required_capabilities:
+
+            if cap not in capabilities:
+                errors.append(
+                    f"Missing capability field: {cap}"
+                )
+
+            elif not isinstance(capabilities.get(cap), bool):
+                errors.append(
+                    f"Capability '{cap}' must be boolean"
+                )
+
+    # --------------------------------------------------
+    # VALIDATE SECURITY SCHEMES
+    # --------------------------------------------------
+
+    security_schemes = card.get("securitySchemes")
+
+    if security_schemes is not None:
+        print("[DEBUG SECURITY SCHEMES]")
+        print(type(security_schemes))
+        print(security_schemes)
+        if not isinstance(security_schemes, dict):
+            errors.append("securitySchemes must be object")
+
+        else:
+
+            for scheme_name, scheme in security_schemes.items():
+
+                if not isinstance(scheme, dict):
+                    errors.append(
+                        f"Invalid security scheme: {scheme_name}"
+                    )
+                    continue
+
+                scheme_type = scheme.get("type")
+
+                if scheme_type not in ["http", "apiKey", "oauth2"]:
+                    errors.append(
+                        f"Invalid security scheme type "
+                        f"for {scheme_name}: {scheme_type}"
+                    )
+
+    # --------------------------------------------------
+    # VALIDATE SKILLS
+    # --------------------------------------------------
+
     skills = card.get("skills") or []
 
+    if not isinstance(skills, list):
+        errors.append("skills must be array")
+        skills = []
+
     for skill in skills:
+
         skill_id = skill.get("id") or "unknown_skill"
 
-        input_schema = (
-            skill.get("inputSchema")
-            or skill.get("input_schema")
-            or skill.get("input_output", {}).get("input")
-            )
-        if not input_schema:
-            warnings.append(f"Skill '{skill_id}' missing inputSchema")
+        # ----------------------------------------------
+        # REQUIRED SKILL FIELDS
+        # ----------------------------------------------
 
-        output_schema = (
-            skill.get("outputSchema")
-            or skill.get("output_schema")
-            or skill.get("input_output", {}).get("output")
-        )
+        required_skill_fields = [
+            "id",
+            "name",
+            "description",
+        ]
 
-        if not output_schema:
-            warnings.append(f"Skill '{skill_id}' missing outputSchema")
+        for field in required_skill_fields:
 
-    return {"valid": len(errors) == 0, "errors": errors, "warnings": warnings}
+            value = skill.get(field)
 
+            if value is None:
+                errors.append(
+                    f"Skill '{skill_id}' missing field: {field}"
+                )
+
+            elif isinstance(value, str) and not value.strip():
+                errors.append(
+                    f"Skill '{skill_id}' has empty field: {field}"
+                )
+
+        # ----------------------------------------------
+        # INPUT MODES
+        # ----------------------------------------------
+
+        input_modes = skill.get("inputModes", [])
+
+        if input_modes:
+
+            if not isinstance(input_modes, list):
+                errors.append(
+                    f"Skill '{skill_id}' inputModes must be array"
+                )
+
+            else:
+
+                for mode in input_modes:
+
+                    if mode not in allowed_modes:
+                        errors.append(
+                            f"Skill '{skill_id}' invalid inputMode: {mode}"
+                        )
+
+        # ----------------------------------------------
+        # OUTPUT MODES
+        # ----------------------------------------------
+
+        output_modes = skill.get("outputModes", [])
+
+        if output_modes:
+
+            if not isinstance(output_modes, list):
+                errors.append(
+                    f"Skill '{skill_id}' outputModes must be array"
+                )
+
+            else:
+
+                for mode in output_modes:
+
+                    if mode not in allowed_modes:
+                        errors.append(
+                            f"Skill '{skill_id}' invalid outputMode: {mode}"
+                        )
+
+    print("[DEBUG VALIDATION ERRORS]", errors)
+    print("[DEBUG VALIDATION WARNINGS]", warnings)
+    return {
+        "valid": len(errors) == 0,
+        "errors": errors,
+        "warnings": warnings
+    }
 
 async def create_a2a_client(
 base_url: str,
@@ -187,16 +385,11 @@ agent_card_path: Optional[str] = None
 
         print("[DEBUG A2A] agent card fetched successfully")
 
-        client_factory = ClientFactory(
-            config=ClientConfig(
-                streaming=False,
-                httpx_client=httpx_client
-            )
+        client = A2AClient(
+                agent_card=agent_card,
+                httpx_client=httpx_client,
         )
 
-        print("[DEBUG A2A] creating SDK client...")
-
-        client = client_factory.create(agent_card)
 
         print(
             "[DEBUG A2A] SDK client created =",
@@ -253,7 +446,8 @@ async def validate_single_agent(
         )
 
         card_dict = safe_pb_to_dict(agent_card)
-
+        print("[DEBUG PARSED AGENT CARD]")
+        print(json.dumps(card_dict, indent=2, default=str))
     except Exception as e:
         errors.append(f"Failed to create A2A client: {str(e)}")
 
@@ -274,30 +468,21 @@ async def validate_single_agent(
 
     try:
 
-        if not card_dict.get("name"):
-            errors.append("Agent card missing name")
+        card_validation = validate_agent_card_dict(card_dict)
 
-        skills = card_dict.get("skills", [])
-
-        if not skills:
-            errors.append("Agent card missing skills")
-
+        errors.extend(card_validation.get("errors", []))
+        warnings.extend(card_validation.get("warnings", []))
+        
         capabilities = card_dict.get("capabilities", {})
-
+        skills = card_dict.get("skills") or []
         skill_id = None
 
         if skills:
             skill_id = skills[0].get("id")
 
 
-        agent_url = card_dict.get("url")
-        if not agent_url:
-            warnings.append(
-                "Agent card missing 'url'. Falling back to base_url"
-            )
-            rpc_endpoint = base_url
-        else:
-            rpc_endpoint = agent_url
+        agent_url = card_dict.get("url") or base_url
+        rpc_endpoint = agent_url
 
         if agent_card_path and agent_card_path in rpc_endpoint:
             rpc_endpoint = rpc_endpoint.replace(agent_card_path, "")
@@ -306,11 +491,7 @@ async def validate_single_agent(
 
         is_valid = (
             len(errors) == 0
-            and chat_status == 200
         )
-
-        if chat_response is None:
-            warnings.append("A2A agent returned no response")
 
         return {
             "valid": is_valid,
@@ -348,12 +529,7 @@ async def validate_single_agent(
 
     finally:
 
-        if client:
-            try:
-                await client.close()
-            except Exception as e:
-                print(f"[DEBUG] Error closing A2A client: {e}")
-
+        client = None
         if httpx_client:
             try:
                 await httpx_client.aclose()

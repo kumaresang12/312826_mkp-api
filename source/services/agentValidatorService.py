@@ -4,7 +4,9 @@ import json
 from a2a.types import (
     Message,
     TextPart,
+    DataPart,
     SendMessageRequest,
+    SendStreamingMessageRequest,
     MessageSendParams
 )
 from services.a2aValidatorService import (
@@ -14,6 +16,63 @@ from services.mcpValidatorService import validate_mcp_async
 from services.a2aValidatorService import validate_a2a_async
 from services.llmManifestAnalysisService import analyze_manifest_with_llm
 from connector.database.postgresConnector import get_db_pool
+
+
+def is_runtime_execution_error(chunk_data):
+
+    try:
+
+        if not isinstance(chunk_data, dict):
+            return None
+
+        error = chunk_data.get("error")
+
+        if not error:
+            return None
+
+        message = (
+            error.get("message")
+            or ""
+        ).lower()
+
+        runtime_patterns = [
+            "missing",
+            "required",
+            "invalid",
+            "validation",
+            "schema",
+            "parameter",
+            "field",
+            "input",
+            "payload",
+            "argument",
+        ]
+
+        if any(pattern in message for pattern in runtime_patterns):
+            return error.get("message")
+
+        return None
+
+    except Exception:
+        return None
+
+def build_message_part(test_message, input_modes):
+
+    modes = input_modes or ["text/plain"]
+
+    primary_mode = modes[0]
+
+    if primary_mode == "application/json":
+
+        return DataPart(
+            data={
+                "message": test_message
+            }
+        )
+
+    return TextPart(
+        text=test_message
+    )
 
 def validate_jsonrpc_response(response_data):
 
@@ -29,16 +88,18 @@ def validate_jsonrpc_response(response_data):
             "message": "Missing or invalid jsonrpc version"
         }
 
-    if "id" not in response_data:
-        return {
-            "valid": False,
-            "message": "Missing JSON-RPC id"
-        }
-
-    if "result" not in response_data and "error" not in response_data:
+    has_result = "result" in response_data
+    has_error = "error" in response_data
+    if not has_result and not has_error:
         return {
             "valid": False,
             "message": "Missing result/error field"
+        }
+
+    if has_result and "id" not in response_data:
+        return {
+            "valid": False,
+            "message": "Missing JSON-RPC id"
         }
 
     return {
@@ -50,14 +111,25 @@ def validate_output_mode(result, output_modes):
     if not output_modes:
         return {"valid": True}
 
-    message = result.get("message", {})
-    parts = message.get("parts", [])
+    parts = []
 
+    # direct message
+    message = result.get("message", {})
+
+    if message.get("parts"):
+        parts.extend(message.get("parts", []))
+
+    # streaming status message
+    status = result.get("status", {})
+    status_message = status.get("message", {})
+
+    if status_message.get("parts"):
+        parts.extend(status_message.get("parts", []))
     if not parts:
         return {
             "valid": False,
             "message": "No message parts found"
-        }
+         }
 
     allowed_modes = set(output_modes)
 
@@ -89,29 +161,70 @@ def validate_output_mode(result, output_modes):
 def validate_a2a_message_structure(result):
 
     if not isinstance(result, dict):
+
         return {
             "valid": False,
             "message": "A2A result is not object"
         }
 
+    # --------------------------------------------------
+    # Direct message
+    # --------------------------------------------------
+
     message = result.get("message")
 
-    if not message:
+    if message:
+
+        parts = message.get("parts")
+
+        if not isinstance(parts, list):
+
+            return {
+                "valid": False,
+                "message": "message.parts must be array"
+            }
+
         return {
-            "valid": False,
-            "message": "Missing message field"
+            "valid": True
         }
 
-    parts = message.get("parts")
+    # --------------------------------------------------
+    # Streaming status.message
+    # --------------------------------------------------
 
-    if not isinstance(parts, list):
+    status = result.get("status", {})
+    status_message = status.get("message")
+
+    if status_message:
+
+        parts = status_message.get("parts")
+
+        if not isinstance(parts, list):
+
+            return {
+                "valid": False,
+                "message": "status.message.parts must be array"
+            }
+
         return {
-            "valid": False,
-            "message": "message.parts must be array"
+            "valid": True
+        }
+
+    # --------------------------------------------------
+    # Task history
+    # --------------------------------------------------
+
+    history = result.get("history")
+
+    if isinstance(history, list):
+
+        return {
+            "valid": True
         }
 
     return {
-        "valid": True
+        "valid": False,
+        "message": "No valid A2A message structure found"
     }
 
 def validate_input_parameters(manifest, request_body):
@@ -152,59 +265,110 @@ def extract_a2a_text(chunk):
 
     try:
 
-        # SDK streaming may return tuple
+        # --------------------------------------------------
+        # tuple handling
+        # --------------------------------------------------
+
         if isinstance(chunk, tuple):
             chunk = chunk[0]
 
-        # SDK wrapper
-        if hasattr(chunk, "result"):
-            result = chunk.result
-        else:
-            result = chunk
 
-        # Task object
-        if hasattr(result, "status"):
+        if hasattr(chunk, "model_dump"):
 
-            status = result.status
+            chunk = chunk.model_dump(
+                mode="json",
+                exclude_none=True
+            )
 
-            if status and status.message:
+        elif hasattr(chunk, "dict"):
 
-                parts = getattr(status.message, "parts", [])
+            chunk = chunk.dict()
 
-                texts = []
+        # --------------------------------------------------
+        # dict validation
+        # --------------------------------------------------
 
-                for p in parts:
+        if not isinstance(chunk, dict):
+            return str(chunk)
 
-                    if hasattr(p, "root") and hasattr(p.root, "text"):
+        result = chunk.get("result", {})
 
-                        texts.append(p.root.text)
-                    elif hasattr(p, "text"):
+        texts = []
 
-                        texts.append(p.text)
+        # --------------------------------------------------
+        # STATUS UPDATE EVENT
+        # result.status.message.parts
+        # --------------------------------------------------
 
-                if texts:
-                    return "\n".join(texts)
+        status = result.get("status", {})
+        status_message = status.get("message", {})
+        status_parts = status_message.get("parts", [])
 
-        return str(chunk)
+        for part in status_parts:
 
-    except Exception:
-        return str(chunk)
+            if part.get("kind") == "text":
+                texts.append(part.get("text", ""))
 
+        # --------------------------------------------------
+        # DIRECT MESSAGE EVENT
+        # result.message.parts
+        # --------------------------------------------------
+
+        message = result.get("message", {})
+        message_parts = message.get("parts", [])
+
+        for part in message_parts:
+
+            if part.get("kind") == "text":
+                texts.append(part.get("text", ""))
+
+        # --------------------------------------------------
+        # TASK HISTORY EVENT
+        # result.history[].parts
+        # --------------------------------------------------
+
+        history = result.get("history", [])
+
+        for msg in history:
+
+            for part in msg.get("parts", []):
+
+                if part.get("kind") == "text":
+                    texts.append(part.get("text", ""))
+
+
+        if texts:
+            return "\n".join(texts)
+
+        return json.dumps(chunk, default=str)
+
+    except Exception as e:
+
+        return f"[extract_a2a_text ERROR] {str(e)}"
 
 async def execute_a2a_sdk_test(
     client,
     test_message,
     skill_id=None,
-    capabilities=None
+    capabilities=None,
+    input_modes=None,
+    output_modes=None
 ):
 
     try:
 
+        # --------------------------------------------------
+        # BUILD MESSAGE
+        # --------------------------------------------------
+
+        message_part = build_message_part(
+            test_message,
+            input_modes
+        )
+
         message = Message(
             role="user",
-            parts=[
-                TextPart(text=test_message)
-            ],
+            parts=[message_part],
             message_id=uuid4().hex,
         )
 
@@ -223,6 +387,207 @@ async def execute_a2a_sdk_test(
                     indent=2
                 )
             )
+
+        # --------------------------------------------------
+        # STREAMING SUPPORT
+        # --------------------------------------------------
+
+        streaming_config = (
+            capabilities or {}
+        ).get("streaming", {})
+
+        supports_streaming = (
+            streaming_config.get("supported", False)
+            if isinstance(streaming_config, dict)
+            else bool(streaming_config)
+        )
+
+        print(
+            "[DEBUG A2A] supports_streaming =",
+            supports_streaming
+        )
+
+        # ==================================================
+        # STREAMING PATH
+        # ==================================================
+
+        if supports_streaming:
+
+            streaming_request = SendStreamingMessageRequest(
+                id=str(uuid4()),
+                params=MessageSendParams(
+                    message=message
+                )
+            )
+
+            if hasattr(streaming_request, "model_dump"):
+
+                print(
+                    "[DEBUG A2A] streaming request =",
+                    json.dumps(
+                        streaming_request.model_dump(
+                            mode="json",
+                            exclude_none=True
+                        ),
+                        indent=2
+                    )
+                )
+
+            print(
+                "[DEBUG A2A] entering streaming execution path"
+            )
+
+            if hasattr(client, "send_message_streaming"):
+
+                print(
+                    "[DEBUG A2A] using send_message_streaming()"
+                )
+
+                stream_response = client.send_message_streaming(
+                    streaming_request
+                )
+
+            elif hasattr(client, "send_streaming_message"):
+
+                print(
+                    "[DEBUG A2A] using send_streaming_message()"
+                )
+
+                stream_response = client.send_streaming_message(
+                    streaming_request
+                )
+
+            else:
+
+                print(
+                    "[DEBUG A2A] streaming method not available. "
+                    "Falling back to send_message()"
+                )
+
+                fallback_request = SendMessageRequest(
+                    id=str(uuid4()),
+                    params=MessageSendParams(
+                        message=message
+                    )
+                )
+
+                response = await client.send_message(
+                    fallback_request
+                )
+
+                stream_response = [response]
+
+            chunks = []
+
+            async for chunk in stream_response:
+
+                print(
+                    "[DEBUG A2A] received stream chunk =",
+                    chunk
+                )
+
+                # ------------------------------------------
+                # normalize chunk
+                # ------------------------------------------
+
+                if hasattr(chunk, "model_dump"):
+
+                    chunk_data = chunk.model_dump(
+                        mode="json",
+                        exclude_none=True
+                    )
+
+                elif hasattr(chunk, "dict"):
+
+                    chunk_data = chunk.dict()
+
+                else:
+
+                    chunk_data = {
+                        "raw": str(chunk)
+                    }
+
+                print(
+                    "[DEBUG A2A] normalized chunk =",
+                    json.dumps(
+                        chunk_data,
+                        indent=2,
+                        default=str
+                    )
+                )
+
+                extracted_text = extract_a2a_text(
+                    chunk_data
+                )
+
+                # ------------------------------------------
+                # Detect runtime execution error
+                # ------------------------------------------
+
+                runtime_error = is_runtime_execution_error(
+                    chunk_data
+                )
+
+                # ------------------------------------------
+                # If runtime error → skip validations
+                # Agent is still A2A compliant
+                # ------------------------------------------
+
+                if runtime_error:
+
+                    print(
+                        "[DEBUG A2A] runtime execution error detected =",
+                        runtime_error
+                    )
+
+                    chunks.append({
+                        "raw": chunk_data,
+                        "text": extracted_text,
+                        "runtime_execution_error": True,
+                        "runtime_error_message": runtime_error,
+                        "jsonrpc_validation": None,
+                        "message_validation": None,
+                        "output_validation": None
+                    })
+
+                    continue
+
+                # ------------------------------------------
+                # Protocol validations
+                # ------------------------------------------
+
+                rpc_validation = validate_jsonrpc_response(
+                    chunk_data
+                )
+
+                message_validation = validate_a2a_message_structure(
+                    chunk_data.get("result", {})
+                )
+
+                output_validation = validate_output_mode(
+                    chunk_data.get("result", {}),
+                    output_modes or []
+                )
+
+                chunks.append({
+                    "raw": chunk_data,
+                    "text": extracted_text,
+                    "runtime_execution_error": False,
+                    "jsonrpc_validation": rpc_validation,
+                    "message_validation": message_validation,
+                    "output_validation": output_validation
+                })
+
+            return {
+                "status": "success",
+                "http_status": 200,
+                "response": chunks,
+                "protocol": "a2a-sdk-stream"
+            }
+
+        # ==================================================
+        # NON-STREAMING PATH
+        # ==================================================
 
         request = SendMessageRequest(
             id=str(uuid4()),
@@ -244,144 +609,134 @@ async def execute_a2a_sdk_test(
                 )
             )
 
-        streaming_config = (
-            capabilities or {}
-        ).get("streaming", {})
+        print(
+            "[DEBUG A2A] entering send_message execution path"
+        )
 
-        supports_streaming = (
-            streaming_config.get("supported", False)
-            if isinstance(streaming_config, dict)
-            else bool(streaming_config)
+        response = await client.send_message(
+            request
         )
 
         print(
-            "[DEBUG A2A] supports_streaming =",
-            supports_streaming
+            "[DEBUG A2A] raw response type =",
+            type(response)
+        )
+
+        print(
+            "[DEBUG A2A] raw response =",
+            response
         )
 
         # --------------------------------------------------
-        # STREAMING PATH
+        # normalize response
         # --------------------------------------------------
 
-        if supports_streaming:
+        if hasattr(response, "model_dump"):
 
-            print(
-                "[DEBUG A2A] entering streaming execution path"
-            )
-            print(
-                "[DEBUG A2A] client type =",
-                type(client)
+            chunk_data = response.model_dump(
+                mode="json",
+                exclude_none=True
             )
 
+        elif hasattr(response, "dict"):
+
+            chunk_data = response.dict()
+
+        else:
+
+            chunk_data = {
+                "raw": str(response)
+            }
+
+        print(
+            "[DEBUG A2A] normalized response =",
+            json.dumps(
+                chunk_data,
+                indent=2,
+                default=str
+            )
+        )
+
+        extracted_text = extract_a2a_text(
+            chunk_data
+        )
+
+        # --------------------------------------------------
+        # Detect runtime execution error
+        # --------------------------------------------------
+
+        runtime_error = is_runtime_execution_error(
+            chunk_data
+        )
+
+        # --------------------------------------------------
+        # Runtime error case
+        # Skip protocol validations
+        # --------------------------------------------------
+
+        if runtime_error:
+
             print(
-                "[DEBUG A2A] available client methods =",
-                [m for m in dir(client) if "send" in m.lower()]
+                "[DEBUG A2A] runtime execution error detected =",
+                runtime_error
             )
 
-
-
-            if hasattr(client, "send_message_streaming"):
-
-                print("[DEBUG A2A] using send_message_streaming()")
-
-                stream_response = client.send_message_streaming(
-                                    message
-                                    )
-
-            elif hasattr(client, "send_streaming_message"):
-
-                print("[DEBUG A2A] using send_streaming_message()")
-
-                stream_response = client.send_streaming_message(
-                                    message
-                                )
-
-            else:
-
-                print(
-                    "[DEBUG A2A] streaming method not available. "
-                    "Falling back to send_message()"
-                )
-
-                stream_response = client.send_message(message)
-
-            print(
-                    "[DEBUG A2A] stream_response type =",
-                    type(stream_response)
-                    )
-            chunks = []
-
-            async for chunk in stream_response:
-
-                chunk_data = extract_a2a_text(chunk)
-                chunks.append(chunk_data)
-
-            print(
-                "[DEBUG A2A] final stream chunks =",
-                json.dumps(chunks, indent=2, default=str)
-            )
+            chunks = [{
+                "raw": chunk_data,
+                "text": extracted_text,
+                "runtime_execution_error": True,
+                "runtime_error_message": runtime_error,
+                "jsonrpc_validation": None,
+                "message_validation": None,
+                "output_validation": None
+            }]
 
             return {
                 "status": "success",
                 "http_status": 200,
                 "response": chunks,
-                "protocol": "a2a-sdk-stream"
+                "protocol": "a2a-sdk"
             }
 
         # --------------------------------------------------
-        # NON-STREAMING PATH
+        # Protocol validations
         # --------------------------------------------------
 
-        print(
-            "[DEBUG A2A] entering send_message execution path"
+        rpc_validation = validate_jsonrpc_response(
+            chunk_data
         )
 
-        response_stream = client.send_message(
-                message
+        message_validation = validate_a2a_message_structure(
+            chunk_data.get("result", {})
         )
 
-        print(
-            "[DEBUG A2A] raw response type =",
-            type(response_stream)
+        output_validation = validate_output_mode(
+            chunk_data.get("result", {}),
+            output_modes or []
         )
 
-        print(
-            "[DEBUG A2A] raw response =",
-            response_stream
-        )
-
-        chunks = []
-
-        async for chunk in response_stream:
-
-            print(
-                "[DEBUG A2A] received response chunk =",
-                chunk
-            )
-
-            if hasattr(chunk, "model_dump"):
-
-                chunk_data = chunk.model_dump(
-                    mode="json",
-                    exclude_none=True
-                )
-
-            else:
-                chunk_data = str(chunk)
-
-            chunks.append(chunk_data)
+        chunks = [{
+            "raw": chunk_data,
+            "text": extracted_text,
+            "runtime_execution_error": False,
+            "jsonrpc_validation": rpc_validation,
+            "message_validation": message_validation,
+            "output_validation": output_validation
+        }]
 
         print(
             "[DEBUG A2A] final collected chunks =",
-            json.dumps(chunks, indent=2, default=str)
+            json.dumps(
+                chunks,
+                indent=2,
+                default=str
+            )
         )
-
-        normalized = chunks
 
         return {
             "status": "success",
             "http_status": 200,
-            "response": normalized,
+            "response": chunks,
             "protocol": "a2a-sdk"
         }
 
@@ -505,39 +860,76 @@ async def execute_chat_test(
                 skills = []
 
                 try:
-                    skills = [
-                        {
-                            "id": getattr(skill, "id", ""),
-                            "examples": list(
-                                getattr(skill, "examples", [])
-                            )
-                        }
-                        for skill in getattr(agent_card, "skills", [])
-                    ]
-                except Exception:
-                    pass
 
+                    for skill in getattr(agent_card, "skills", []):
+                        
+                        skill_dict = (
+                            skill.model_dump(mode="json", exclude_none=True)
+                            if hasattr(skill, "model_dump")
+                            else skill.dict()
+                            if hasattr(skill, "dict")
+                            else {}
+                        )
+                        print(
+                            "[DEBUG A2A] raw skill =",
+                            json.dumps(skill_dict, indent=2)
+                        )
+
+                        skills.append({
+                            "id": skill_dict.get("id", ""),
+                            "examples": skill_dict.get("examples", []),
+                            "inputModes": (
+                                skill_dict.get("inputModes")
+                                or skill_dict.get("input_modes")
+                                or []
+                                ),
+                            "outputModes": (
+                                skill_dict.get("outputModes")
+                                or skill_dict.get("output_modes")
+                                or []
+                                )
+                        })
+
+                except Exception as e:
+
+                    print("[DEBUG A2A] skill extraction failed =", str(e))
+                
                 test_message = "what can you do?"
-
+                selected_input_modes = ["text/plain"]
+                selected_output_modes = ["text/plain"]
                 for skill in skills:
 
                     examples = skill.get("examples") or []
 
                     if examples:
                         test_message = examples[0]
-                        break
+    
+                    selected_input_modes = (
+                       skill.get("inputModes")
+                        or ["text/plain"]
+                    )
+                    print(
+                       "[DEBUG A2A] selected_input_modes =",
+                        selected_input_modes
+                    )
+                    selected_output_modes = (
+                       skill.get("outputModes")
+                        or ["text/plain"]
+                    )
+                    break
 
                 result = await execute_a2a_sdk_test(
                     client=client,
                     test_message=test_message,
                     skill_id=skill_id,
-                    capabilities=capabilities
+                    capabilities=capabilities,
+                    input_modes=selected_input_modes,
+                    output_modes=selected_output_modes
                 )
                 print(
                 "\n[DEBUG A2A] execute_a2a_sdk_test result =",
                 json.dumps(result, indent=2, default=str)
                 )
-                await client.close()
 
                 if httpx_client:
                     await httpx_client.aclose()
@@ -761,45 +1153,27 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
         skills = agent_card.get("skills") or []
         if not skills:
 
-            warnings.append(
-                "Agent card has no skills defined. "
-                "Unable to determine input/output modes or execute skill-based validation."
+            raise Exception(
+                "A2A validation failed: "
+                "Agent card does not contain any skills"
             )
 
-            skill_id = None
+        primary_skill = skills[0]
 
-            input_modes = (
-                agent_card.get("defaultInputModes")
-                or ["text/plain"]
-            )
+        skill_id = primary_skill.get("id")
 
-            output_modes = (
-                agent_card.get("defaultOutputModes")
-                or ["text/plain"]
-            )
-
-        else:
-
-            primary_skill = skills[0]
-
-            skill_id = primary_skill.get("id")
-
-            input_modes = (
+        input_modes = (
             primary_skill.get("inputModes")
             or agent_card.get("defaultInputModes")
             or ["text/plain"]
             )
 
-            output_modes = (
+        output_modes = (
                 primary_skill.get("outputModes")
                 or agent_card.get("defaultOutputModes")
                 or ["text/plain"]
             )
-        if not skills:
 
-            raise Exception(
-                "A2A validation failed: Agent card does not contain any skills"
-            )
 
         chat_test = await execute_chat_test(
             manifest,
@@ -812,61 +1186,73 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
             output_modes=output_modes
         )
 
-        if chat_test.get("status") == "error":
-            error_code = chat_test.get("error_code")
-            protocol = chat_test.get("protocol")
-
-            if error_code == -32601 or protocol == "a2a-all-failed":
-                compliance_issues.append("Agent execution is not A2A compliant")
-
-                attempted_methods = ["send_message", "send_stream"]
-                compliance_issues.append(
-                    f"Attempted methods not supported: {', '.join(str(m) for m in attempted_methods)}"
-                )
-
-                compliance_issues.append(
-                    "Agent does not support standard A2A patterns (send_message, send_stream)"
-                )
-
-                a2a_details["a2a_execution_compliant"] = False
-
-            else:
-                warnings.append(
-                    f"Execution test issue: {chat_test.get('message', 'Unknown error')}"
-                )
-                a2a_details["a2a_execution_compliant"] = None
-        else:
-            a2a_details["a2a_execution_compliant"] = True
-
-        a2a_details["compliance_issues"] = compliance_issues
-
-        if chat_test.get("status") != "skipped":
-            a2a_details["chat_test"] = chat_test
+        a2a_details["chat_test"] = chat_test
         print(
-           "\n[DEBUG A2A] final chat_test =",
+            "\n[DEBUG A2A] final chat_test =",
             json.dumps(chat_test, indent=2, default=str)
         )
+
         chat_status, chat_response = extract_chat(
             chat_test,
             a2a_result.get("chat_status"),
             a2a_result.get("chat_response"),
         )
 
-        is_chat_success = chat_status == 200
+        runtime_http_status = (
+            chat_test.get("http_status")
+        )
 
-        if not is_chat_success:
-            raise Exception(f"A2A validation failed: Agent endpoint returned HTTP {chat_status}")
+        if runtime_http_status == 200:
 
+            a2a_details["a2a_execution_compliant"] = True
+            responses = chat_test.get("response") or []
+            runtime_execution_error = any(
+                                        isinstance(r, dict) and r.get("runtime_execution_error")
+                                        for r in responses                    
+                                        )
+            if runtime_execution_error:
+
+                warnings.append(
+                        "A2A agent returned runtime execution error "
+                        "but remained protocol compliant"
+                        )
+
+                a2a_details["skipped_protocol_validation"] = True
+
+            else:
+
+                a2a_details["skipped_protocol_validation"] = False
+
+        else:
+            a2a_details["a2a_execution_compliant"] = False
+            error_code = chat_test.get("error_code")
+            protocol = chat_test.get("protocol")
+            if (error_code == -32601 or protocol == "a2a-all-failed"):
+                compliance_issues.append("Agent execution is not A2A compliant")
+            raise Exception(
+            f"A2A validation failed: "
+            f"Agent endpoint returned HTTP "
+            f"{runtime_http_status}"
+            )
+
+        a2a_details["compliance_issues"] = (compliance_issues)
         if not a2a_result.get("valid_a2a", False):
-            warnings.append("Agent card validation failed (schema issues)")
-
+            raise Exception(
+                "A2A validation failed: "
+                f"Invalid agent card schema: "
+                f"{a2a_result.get('errors', [])}"
+        )
         return {
             "valid_manifest": True,
-            "errors": [],  
+            "errors": [],
             "warnings": warnings,
             "agent_name": agent_name,
             "agent_mode": "A2A",
-            "chat_status": str(chat_status) if chat_status else None,
+            "chat_status": (
+                str(chat_status)
+                if chat_status
+                else None
+            ),
             "chat_response": chat_response,
             "runtime_context": runtime_context,
             "a2a_details": a2a_details,
