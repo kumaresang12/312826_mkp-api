@@ -598,7 +598,7 @@ async def validate_a2a_agent_service(
 
         try:
             agent_response = await call_agent_with_a2a_sdk(
-                base_url=base_url,
+                base_url=agent_url,
                 card=agent_card,
                 auth=auth,
                 token=token,
