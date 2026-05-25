@@ -3,6 +3,7 @@ from uuid import uuid4
 from services.mcpValidatorService import validate_mcp_async
 from services.a2aValidatorService import validate_a2a_async
 from connector.database.postgresConnector import get_db_pool
+from services.agentValidation import AgentValidation
 
 def validate_input_parameters(manifest, request_body):
     try:
@@ -331,6 +332,32 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
     if route and not route.startswith("/"):
         route = "/" + route
 
+    chat_test = (
+        manifest.get("input_output", {})
+        .get("input", {})
+        .get("input_prompt", {})
+        .get("chat_test") or {}
+    )
+    agent_validation_input = {
+        "base_url": base_url,
+        "route": route or "",
+        "method": chat_test.get("method", "POST"),
+        "headers": {"Content-Type": "application/json"},
+        "timeout_seconds": 30,
+        "agent_name": agent_name,
+        "agent_description": manifest.get("description", ""),
+        "capabilities": manifest.get("capabilities", [])
+    }
+
+    agentValidator = AgentValidation(agent_validation_input)
+    agent_validator_response = await agentValidator.validate_agent()
+
+    if not agent_validator_response.get("isAgent", False):
+        raise ValueError(
+            f"Agent validation failed: {agent_validator_response.get('message')}. "
+            f"Reason: {agent_validator_response.get('details', {}).get('reason', 'Unknown')}"
+        )
+
     has_ui = str(deployment.get("hasUI", {}).get("enabled", False)).lower() == "true"
     has_mcp = mcp_config is not None
     has_a2a = a2a_config is not None
@@ -352,6 +379,7 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
         "full_url": full_url,
         "agent_name": agent_name,
     }
+
 
     if has_ui:
         chat = await execute_chat_test(manifest, base_url, pool, agent_mode="UI")
