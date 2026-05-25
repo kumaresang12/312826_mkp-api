@@ -8,7 +8,8 @@ from openai import AsyncAzureOpenAI
 from connector.database.postgresConnector import get_db_pool
 from services.agentAuthenticationServicegraphql import get_auth_by_agent_name
 
-load_dotenv()
+if(os.path.exists(".env")):
+    load_dotenv()
 
 client = AsyncAzureOpenAI(
     azure_endpoint=os.getenv("LANG_AZURE_OPENAI_ENDPOINT"),
