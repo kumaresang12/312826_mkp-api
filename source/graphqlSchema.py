@@ -43,6 +43,7 @@ from schemas.graphql.secretStoreSchema import FetchPrefixSecretsResponse
 from schemas.graphql.fetchSolutionSchema import SolutionOutputSchema
 from schemas.graphql.recommendAgentsSchema import RecommendAgentsOutputSchema
 from schemas.graphql.validateAgentSchema import ValidateAgentOutput, ValidateAgentInput
+from schemas.graphql.validateA2AAgentSchema import ValidateA2AAgentOutput, ValidateA2AAgentInput
 from schemas.graphql.fetchSectionsSchema import FetchCatalogOutput
 from schemas.graphql.fetchFavoritesSchema import FetchUserAssetsOutput
 from schemas.graphql.deleteVectorConfigSchema import DeleteVectorConfigOutputSchema
@@ -106,6 +107,7 @@ from resolvers.query.featuredAgentQuery import featured_assets_query
 from resolvers.query.recommendAgentsQuery import recommend_agents_query
 from resolvers.query.validationQuery import ValidationQuery
 from resolvers.query.validateAgentQuery import validate_agent
+from resolvers.query.validateA2AAgentQuery import validate_a2a_agent
 from resolvers.query.fetchFavoritesQuery import fetch_user_assets
 from resolvers.query.fetchSectionsQuery import fetch_sections
 from resolvers.query.fetchCatalogDataQuery import fetch_catalog_data_resolver
@@ -229,6 +231,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetch_favorite_agents = graphene.Field(FetchUserAssetsOutput,enterprise_id=graphene.String(required=True),lang=graphene.String(),resolver=fetch_user_assets)
     fetch_sections = graphene.Field(FetchCatalogOutput,resolver=fetch_sections)
     validateAgent = graphene.Field(ValidateAgentOutput,input=ValidateAgentInput(required=True),resolver=validate_agent)
+    validateA2AAgent = graphene.Field(ValidateA2AAgentOutput, input=ValidateA2AAgentInput(required=True), resolver=validate_a2a_agent)
     invokeAgentRuntime = graphene.Field(InvokeAgentRuntimeOutputSchema, asset_id=graphene.String(required=True), agent_runtime_type=graphene.String(required=True), username=graphene.String(required=True), user_prompt=graphene.String(required=True), session_id=graphene.String(required=True), extra_variables=GenericScalar(), lang=graphene.String(), resolver=runtime_invocation_handler)
     fetchCatalogData = graphene.Field(FetchCatalogDataResponseType, lang=graphene.String(), resolver=fetch_catalog_data_resolver)
     fetchLeftNavCatalogData = graphene.Field(FetchLeftNavCatalogResponseType, lang=graphene.String(), resolver=fetch_left_nav_catalog_data_resolver)
