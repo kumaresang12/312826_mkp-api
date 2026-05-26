@@ -12,7 +12,7 @@ from a2a.types import (
 from services.a2aValidatorService import (
     create_a2a_client
 )
-from services.mcpValidatorService import validate_mcp_async
+from services.mcpValidatorService import validate_mcp_async,check_endpoint_accessibility,build_mcp_auth_headers
 from services.a2aValidatorService import validate_a2a_async
 from services.llmManifestAnalysisService import analyze_manifest_with_llm
 from connector.database.postgresConnector import get_db_pool
@@ -227,6 +227,28 @@ def validate_a2a_message_structure(result):
         "message": "No valid A2A message structure found"
     }
 
+def is_empty_value(value):
+    if value is None:
+        return True
+
+    if isinstance(value, str):
+        return value.strip() == ""
+
+    if isinstance(value, dict):
+        if not value:
+            return True
+
+        return any(is_empty_value(v) for v in value.values())
+
+    if isinstance(value, list):
+        if not value:
+            return True
+
+        return any(is_empty_value(v) for v in value)
+
+    return False
+
+
 def validate_input_parameters(manifest, request_body):
     try:
         input_params = (
@@ -238,17 +260,23 @@ def validate_input_parameters(manifest, request_body):
         required_params = input_params.get("required", [])
 
         missing = []
+
         for param in required_params:
             name = param.get("name")
+
             if not name:
                 continue
 
-            if name not in request_body or request_body[name] in [None, ""]:
+            if name not in request_body:
+                missing.append(name)
+                continue
+
+            if is_empty_value(request_body.get(name)):
                 missing.append(name)
 
         return missing
 
-    except Exception as e:
+    except Exception:
         return []
 
 def extract_text(request_body):
@@ -757,6 +785,25 @@ async def execute_a2a_sdk_test(
             "http_status": 500
         }
 
+async def build_ui_auth_headers(agent_name, db_pool):
+    if not agent_name or not db_pool:
+        return {}
+
+    from services.agentAuthenticationServicegraphql import get_auth_by_agent_name
+
+    auth_record = await get_auth_by_agent_name(db_pool, agent_name)
+
+    if not auth_record:
+        return {}
+
+    auth_type = auth_record.get("auth_type", "").lower()
+
+    if not auth_type:
+        return {}
+
+    return await build_mcp_auth_headers(auth_type, auth_record)
+
+
 async def execute_chat_test(
     manifest,
     base_url,
@@ -802,8 +849,11 @@ async def execute_chat_test(
         else:
             test_url = f"{base_url.rstrip('/')}{endpoint}"
 
-        headers = {"Content-Type": "application/json"}
-        
+        content_type = input_config.get("content_type","application/json")
+
+        headers = {
+            "Content-Type": content_type}
+
         if agent_mode == "MCP":
             headers["Accept"] = "application/json, text/event-stream"
         
@@ -1071,24 +1121,37 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
     )
 
     if has_ui:
+        ui_headers = await build_ui_auth_headers(agent_name, pool)
+
+        try:
+            await check_endpoint_accessibility(
+                full_url,
+                ui_headers,
+                timeout=5
+            )
+        except Exception as e:
+            errors.append(str(e))
+
         chat = await execute_chat_test(manifest, base_url, pool, agent_mode="UI")
 
         if chat.get("status") != "success":
-            raise Exception(chat.get("message", "UI test failed"))
-
-        schema = validate_output_schema(manifest, chat.get("response"))
-        if not schema.get("valid"):
-            warnings.append(schema.get("message"))
-
+            message = chat.get("message", "UI test failed")
+            warnings.append(
+                f"UI runtime validation could not be fully completed: {message}"
+            )
+        if chat.get("status") == "success":
+            schema = validate_output_schema(manifest, chat.get("response"))
+            if not schema.get("valid"):
+                warnings.append(schema.get("message"))
+        valid_manifest = True if len(errors) == 0 else False
         return {
-            "valid_manifest": True,
+            "valid_manifest": valid_manifest,
             "errors": errors,
             "warnings": warnings,
             "agent_name": agent_name,
             "agent_mode": "UI",
             "chat_status": chat.get("http_status"),
             "chat_response": chat.get("response"),
-            "runtime_context": runtime_context,
             "llmAnalysis": llm_analysis,
         }
 

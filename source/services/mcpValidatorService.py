@@ -91,6 +91,8 @@ async def build_mcp_auth_headers(auth_type, auth_record):
         headers[header_name] = token
 
     elif auth_type == "oauth":
+        print("[DEBUG AUTH RECORD KEYS] =", auth_record.keys())
+        print("[DEBUG AUTH RECORD] =", auth_record)
         access_token = await fetch_oauth_token(auth_record)
         headers["Authorization"] = f"Bearer {access_token}"
 
