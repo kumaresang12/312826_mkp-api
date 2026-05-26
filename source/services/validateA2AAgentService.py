@@ -51,6 +51,21 @@ def join_url(base_url: str, path: str) -> str:
     return base_url.rstrip("/") + "/" + path.lstrip("/")
 
 
+def to_full_url(base_url: str, path: str) -> str:
+    if not path:
+        return base_url
+    path_str = str(path).strip()
+    if path_str.lower().startswith("http://") or path_str.lower().startswith("https://"):
+        return path_str
+    return join_url(base_url, path_str)
+
+
+def normalize_url(url: Optional[str]) -> Optional[str]:
+    if url is None:
+        return None
+    return str(url).strip().rstrip("/")
+
+
 def response_obj(
     status_code: int,
     status_message: str,
@@ -90,6 +105,135 @@ def build_auth_headers(
             headers[header_name] = api_key
 
     return headers
+
+
+def build_manifest_url_from_manifest(manifest: Dict[str, Any]) -> Optional[str]:
+    deployment = manifest.get("deployment") or {}
+    service_endpoint = deployment.get("service_endpoint") or {}
+    invocation_endpoint = deployment.get("invocation_endpoint") or {}
+
+    base_url = service_endpoint.get("base_url")
+    route = invocation_endpoint.get("route")
+
+    if not base_url or not route:
+        return None
+    return to_full_url(base_url, route)
+
+
+async def validate_health_check(
+    httpx_client: httpx.AsyncClient,
+    base_url: str,
+    health_config: Any,
+    auth: Optional[Dict[str, Any]],
+    token: Optional[str],
+    check_name: str,
+) -> Dict[str, Any]:
+    if not isinstance(health_config, dict):
+        return {
+            "valid": False,
+            "reason": f"{check_name} health config missing or invalid",
+            "url": None,
+        }
+
+    path = health_config.get("path")
+    if not path:
+        return {
+            "valid": False,
+            "reason": f"{check_name} health check missing path",
+            "url": None,
+        }
+
+    method = str(health_config.get("method", "GET")).upper()
+    expected_status_code = health_config.get("expected_status_code")
+    try:
+        expected_status_code = int(expected_status_code)
+    except (TypeError, ValueError):
+        expected_status_code = 200
+    health_url = to_full_url(base_url, path)
+    headers = build_auth_headers(auth, token)
+
+    try:
+        timeout_value = health_config.get("timeout_seconds", 10)
+        if isinstance(timeout_value, str) and timeout_value.isdigit():
+            timeout_value = int(timeout_value)
+        elif isinstance(timeout_value, str):
+            try:
+                timeout_value = float(timeout_value)
+            except ValueError:
+                timeout_value = 10
+
+        response = await httpx_client.request(method, health_url, headers=headers, timeout=timeout_value)
+        actual_status = response.status_code
+        valid = actual_status == expected_status_code
+        return {
+            "valid": valid,
+            "url": health_url,
+            "method": method,
+            "expected_status_code": expected_status_code,
+            "actual_status_code": actual_status,
+            "reason": None if valid else f"Expected {expected_status_code} but got {actual_status}",
+        }
+    except Exception as exc:
+        return {
+            "valid": False,
+            "url": health_url,
+            "method": method,
+            "expected_status_code": expected_status_code,
+            "actual_status_code": None,
+            "reason": f"Health check request failed: {str(exc)}",
+        }
+
+
+async def validate_manifest_health_checks(
+    manifest: Dict[str, Any],
+    auth: Optional[Dict[str, Any]],
+    token: Optional[str],
+) -> Dict[str, Any]:
+    deployment = manifest.get("deployment") or {}
+    service_endpoint = deployment.get("service_endpoint") or {}
+    health = deployment.get("health") or {}
+
+    base_url = service_endpoint.get("base_url")
+    if not base_url:
+        return {"valid": False, "reason": "manifest deployment.service_endpoint.base_url is missing"}
+
+    readiness = health.get("readiness")
+    liveness = health.get("liveness")
+
+    readiness_has_path = readiness and isinstance(readiness, dict) and readiness.get("path")
+    liveness_has_path = liveness and isinstance(liveness, dict) and liveness.get("path")
+
+    if not readiness_has_path and not liveness_has_path:
+        return {
+            "valid": True,
+            "reason": "Health checks not configured in manifest (optional)",
+            "readiness": None,
+            "liveness": None,
+        }
+
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True) as httpx_client:
+        readiness_result = await validate_health_check(httpx_client, base_url, readiness, auth, token, "readiness") if readiness_has_path else None
+        liveness_result = await validate_health_check(httpx_client, base_url, liveness, auth, token, "liveness") if liveness_has_path else None
+
+    valid = True
+    reasons = []
+
+    if readiness_has_path and readiness_result and not readiness_result.get("valid"):
+        valid = False
+        reasons.append(f"readiness: {readiness_result.get('reason')}")
+
+    if liveness_has_path and liveness_result and not liveness_result.get("valid"):
+        valid = False
+        reasons.append(f"liveness: {liveness_result.get('reason')}")
+
+    reason = "; ".join(r for r in reasons if r) if not valid else None
+
+    return {
+        "valid": valid,
+        "readiness": readiness_result,
+        "liveness": liveness_result,
+        "reason": reason,
+    }
 
 
 async def get_oauth_token(
@@ -145,7 +289,7 @@ async def fetch_json(
     return response.json()
 
 
-def validate_agent_card_with_sdk(card: Dict[str, Any]) -> (bool, Optional[str]):
+def validate_agent_card_with_sdk(card: Dict[str, Any]) -> tuple[bool, Optional[str]]:
     try:
         from a2a.types import AgentCard
 
@@ -388,11 +532,14 @@ async def call_agent_with_a2a_sdk(
     card: Dict[str, Any],
     auth: Optional[Dict[str, Any]],
     token: Optional[str],
+    agent_card_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     headers = build_auth_headers(auth, token)
     input_mode = choose_input_mode(card)
     message_text = get_validation_message_text(card)
     json_payload = build_json_validation_payload(card)
+
+    resolver_agent_card_path = agent_card_path or AGENT_CARD_WELL_KNOWN_PATH
 
     async with httpx.AsyncClient(
         headers=headers,
@@ -402,7 +549,7 @@ async def call_agent_with_a2a_sdk(
         resolver = A2ACardResolver(
             httpx_client=httpx_client,
             base_url=base_url.rstrip("/"),
-            agent_card_path=AGENT_CARD_WELL_KNOWN_PATH,
+            agent_card_path=resolver_agent_card_path,
         )
 
         public_card = await resolver.get_agent_card()
@@ -464,11 +611,37 @@ def build_agent_response_summary(
 async def validate_a2a_agent_service(
     a2a_config: Dict[str, Any],
     agent_name: Optional[str] = None,
+    manifest_file: Optional[Any] = None,
 ) -> Dict[str, Any]:
     try:
         input_data = a2a_config if isinstance(a2a_config, dict) else json.loads(a2a_config)
         deployment = input_data.get("deployment", {})
         agent_as_a2a = deployment.get("agentAsA2A", {})
+
+        manifest_data = manifest_file if manifest_file is not None else input_data.get("manifestFile")
+        if manifest_data is None:
+            return response_obj(
+                400,
+                "Manifest file is required for A2A validation",
+                {"field": "manifestFile"},
+            )
+
+        if isinstance(manifest_data, str):
+            try:
+                manifest_data = json.loads(manifest_data)
+            except Exception as exc:
+                return response_obj(
+                    400,
+                    "Unable to parse manifestFile JSON",
+                    {"error": str(exc)},
+                )
+
+        if not isinstance(manifest_data, dict):
+            return response_obj(
+                400,
+                "manifestFile must be a JSON object",
+                {"field": "manifestFile"},
+            )
 
         if not agent_as_a2a.get("enabled", False):
             return response_obj(
@@ -479,18 +652,26 @@ async def validate_a2a_agent_service(
 
         server = agent_as_a2a.get("server", {})
         base_url = server.get("base_url")
-        rpc_path = server.get("rpc_path", "/")
         agent_card_path = server.get("agent_card_path", "/.well-known/agent-card.json")
 
         if not base_url:
             return response_obj(400, "Missing server.base_url")
 
-        submitted_agent_url = join_url(base_url, rpc_path)
+        submitted_agent_url = base_url
         agent_card_url = join_url(submitted_agent_url, agent_card_path)
 
-        # Determine authentication strictly from DB auth record for the provided agent_name.
+        manifest_agent_url = build_manifest_url_from_manifest(manifest_data)
+        if not manifest_agent_url:
+            return response_obj(
+                400,
+                "Manifest invocation endpoint is missing or invalid",
+                {"manifest_agent_url": manifest_agent_url},
+            )
+
         auth = None
         token = None
+
+        # Determine authentication strictly from DB auth record for the provided agent_name.
 
         if not agent_name:
             return response_obj(
@@ -583,6 +764,18 @@ async def validate_a2a_agent_service(
                 },
             )
 
+        normalized_agent_url = normalize_url(agent_url)
+        normalized_manifest_url = normalize_url(manifest_agent_url)
+        if normalized_agent_url != normalized_manifest_url:
+            return response_obj(
+                422,
+                "Agent Card execution URL does not match manifest invocation URL",
+                {
+                    "agent_card_execution_url": agent_url,
+                    "agent_manifest_url": manifest_agent_url,
+                },
+            )
+
         endpoint_warning = None
         if submitted_agent_url.rstrip("/") != agent_url.rstrip("/"):
             endpoint_warning = {
@@ -590,6 +783,18 @@ async def validate_a2a_agent_service(
                 "submitted_agent_url": submitted_agent_url,
                 "agent_card_execution_url": agent_url,
             }
+
+        manifest_health_result = await validate_manifest_health_checks(manifest_data, auth, token)
+        if not manifest_health_result.get("valid", False):
+            return response_obj(
+                422,
+                "Agent manifest health checks failed",
+                {
+                    "agent_card_execution_url": agent_url,
+                    "agent_manifest_url": manifest_agent_url,
+                    "manifest_health_result": manifest_health_result,
+                },
+            )
 
         input_mode = choose_input_mode(agent_card)
         streaming = is_streaming_enabled(agent_card)
@@ -602,6 +807,7 @@ async def validate_a2a_agent_service(
                 card=agent_card,
                 auth=auth,
                 token=token,
+                agent_card_path=agent_card_path,
             )
         except Exception as exc:
             return response_obj(
@@ -611,11 +817,13 @@ async def validate_a2a_agent_service(
                     "submitted_agent_url": submitted_agent_url,
                     "agent_card_execution_url": agent_url,
                     "agent_card_url": agent_card_url,
+                    "agent_manifest_url": manifest_agent_url,
                     "streaming": streaming,
                     "input_mode": input_mode,
                     "skill_example_used": skill_example_used,
                     "validation_message_text": validation_message_text,
                     "endpoint_warning": endpoint_warning,
+                    "manifest_health_result": manifest_health_result,
                     "error": str(exc),
                 },
             )
@@ -653,6 +861,7 @@ async def validate_a2a_agent_service(
                 "submitted_agent_url": submitted_agent_url,
                 "agent_card_execution_url": agent_url,
                 "agent_card_url": agent_card_url,
+                "agent_manifest_url": manifest_agent_url,
                 "streaming": streaming,
                 "input_mode": input_mode,
                 "response_kind": response_kind,
@@ -661,6 +870,7 @@ async def validate_a2a_agent_service(
                 "validation_message_text": validation_message_text,
                 "sdk_warning": sdk_error,
                 "endpoint_warning": endpoint_warning,
+                "manifest_health_result": manifest_health_result,
                 "agent_response_summary": agent_response_summary,
                 "raw_agent_response": agent_response,
             },
