@@ -320,53 +320,42 @@ async def call_agent_with_manifest_fallback(
     if not agent_url:
         return {"valid": False, "reason": "Agent URL is required for fallback request", "events": None}
 
-    message = build_message_from_manifest_request_body(fallback["request_body"])
-    if message is None:
-        return {"valid": False, "reason": "Manifest request_body could not be converted to a Message", "events": None}
+    # Use the entire manifest request_body and POST it to the agent execution URL
+    request_body = fallback.get("request_body")
 
     try:
-        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as httpx_client:
-            resolver = A2ACardResolver(
-                httpx_client=httpx_client,
-                base_url=agent_url.rstrip("/"),
-                agent_card_path=agent_card_path or AGENT_CARD_WELL_KNOWN_PATH,
-            )
+        headers = build_auth_headers(auth, token) or {}
+        # Ensure JSON content type
+        if not any(k.lower() == "content-type" for k in headers.keys()):
+            headers["Content-Type"] = "application/json"
 
-            public_card = await resolver.get_agent_card()
-            client = ClientFactory(
-                config=ClientConfig(
-                    streaming=False,
-                    httpx_client=httpx_client,
-                )
-            ).create(public_card)
-
-            events = []
+        async with httpx.AsyncClient(timeout=60, follow_redirects=True, headers=headers) as httpx_client:
+            resp = await httpx_client.post(agent_url, json=request_body)
+            resp.raise_for_status()
             try:
-                async for chunk in client.send_message(message):
-                    dumped = safe_model_dump(chunk)
-                    if isinstance(dumped, list):
-                        events.extend(dumped)
-                    else:
-                        events.append(dumped)
-            finally:
-                try:
-                    await client.close()
-                except Exception:
-                    pass
+                resp_json = resp.json()
+            except Exception:
+                resp_json = None
 
-        agent_response = {"events": events}
-        task_state = extract_task_state(agent_response)
-        is_valid_message = is_valid_a2a_message_response(agent_response)
-        valid = task_state in VALID_TASK_STATES or is_valid_message
+        if not is_valid_manifest_fallback_response(resp_json):
+            return {
+                "valid": False,
+                "url": agent_url,
+                "method": "POST",
+                "events": None,
+                "task_state": None,
+                "is_valid_message": False,
+                "reason": "Fallback response did not satisfy JSON-RPC expectations",
+            }
 
         return {
-            "valid": valid,
+            "valid": True,
             "url": agent_url,
             "method": "POST",
-            "events": events,
-            "task_state": task_state,
-            "is_valid_message": is_valid_message,
-            "reason": None if valid else "Fallback response did not satisfy A2A SDK response expectations",
+            "events": [resp_json],
+            "task_state": extract_task_state({"events": [resp_json]}),
+            "is_valid_message": is_valid_a2a_message_response({"events": [resp_json]}),
+            "reason": None,
         }
     except Exception as exc:
         return {
@@ -1084,3 +1073,4 @@ async def validate_a2a_agent_service(
 
     except Exception as exc:
         return response_obj(500, "Unexpected validation error", {"error": str(exc)})
+
