@@ -236,6 +236,150 @@ async def validate_manifest_health_checks(
     }
 
 
+def get_manifest_fallback_request(manifest: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    input_output = manifest.get("input_output") or {}
+    input_section = input_output.get("input") or {}
+    input_prompt = input_section.get("input_prompt") or {}
+    rpc = input_prompt.get("json_rpc_send_message") or {}
+
+    if not isinstance(rpc, dict):
+        return None
+
+    request_body = rpc.get("request_body")
+    if not request_body:
+        return None
+
+    return {
+        "request_body": request_body,
+    }
+
+
+def is_valid_manifest_fallback_response(response: Any) -> bool:
+    return (
+        isinstance(response, dict)
+        and bool(response.get("jsonrpc"))
+        and bool(response.get("id"))
+        and response.get("result") is not None
+    )
+
+
+def build_message_from_manifest_request_body(request_body: Any) -> Optional[Message]:
+    if not isinstance(request_body, dict):
+        return None
+
+    rpc_method = request_body.get("method")
+    params = request_body.get("params")
+    if rpc_method == "message/send" and isinstance(params, dict):
+        message = params.get("message")
+    else:
+        message = request_body.get("message")
+
+    if not isinstance(message, dict):
+        return None
+
+    role = message.get("role")
+    message_id = message.get("messageId") or message.get("message_id") or uuid.uuid4().hex
+    parts = message.get("parts")
+    if not role or not isinstance(parts, list):
+        return None
+
+    sdk_parts = []
+    for part in parts:
+        if not isinstance(part, dict):
+            continue
+        kind = str(part.get("kind", "text")).lower()
+        if kind == "data":
+            sdk_parts.append(DataPart(data=part.get("data")))
+        else:
+            text_value = part.get("text")
+            if text_value is None:
+                text_value = json.dumps(part, default=str)
+            sdk_parts.append(TextPart(text=str(text_value)))
+
+    if not sdk_parts:
+        return None
+
+    return Message(
+        role=role,
+        parts=sdk_parts,
+        messageId=str(message_id),
+    )
+
+
+async def call_agent_with_manifest_fallback(
+    manifest: Dict[str, Any],
+    auth: Optional[Dict[str, Any]],
+    token: Optional[str],
+    agent_url: str,
+    agent_card_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    fallback = get_manifest_fallback_request(manifest)
+    if not fallback:
+        return {"valid": False, "reason": "Manifest fallback request is not configured", "events": None}
+
+    if not agent_url:
+        return {"valid": False, "reason": "Agent URL is required for fallback request", "events": None}
+
+    message = build_message_from_manifest_request_body(fallback["request_body"])
+    if message is None:
+        return {"valid": False, "reason": "Manifest request_body could not be converted to a Message", "events": None}
+
+    try:
+        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as httpx_client:
+            resolver = A2ACardResolver(
+                httpx_client=httpx_client,
+                base_url=agent_url.rstrip("/"),
+                agent_card_path=agent_card_path or AGENT_CARD_WELL_KNOWN_PATH,
+            )
+
+            public_card = await resolver.get_agent_card()
+            client = ClientFactory(
+                config=ClientConfig(
+                    streaming=False,
+                    httpx_client=httpx_client,
+                )
+            ).create(public_card)
+
+            events = []
+            try:
+                async for chunk in client.send_message(message):
+                    dumped = safe_model_dump(chunk)
+                    if isinstance(dumped, list):
+                        events.extend(dumped)
+                    else:
+                        events.append(dumped)
+            finally:
+                try:
+                    await client.close()
+                except Exception:
+                    pass
+
+        agent_response = {"events": events}
+        task_state = extract_task_state(agent_response)
+        is_valid_message = is_valid_a2a_message_response(agent_response)
+        valid = task_state in VALID_TASK_STATES or is_valid_message
+
+        return {
+            "valid": valid,
+            "url": agent_url,
+            "method": "POST",
+            "events": events,
+            "task_state": task_state,
+            "is_valid_message": is_valid_message,
+            "reason": None if valid else "Fallback response did not satisfy A2A SDK response expectations",
+        }
+    except Exception as exc:
+        return {
+            "valid": False,
+            "url": agent_url,
+            "method": "POST",
+            "events": None,
+            "task_state": None,
+            "is_valid_message": False,
+            "reason": f"Fallback request failed: {str(exc)}",
+        }
+
+
 async def get_oauth_token(
     auth: Optional[Dict[str, Any]]
 ) -> Optional[str]:
@@ -800,6 +944,7 @@ async def validate_a2a_agent_service(
         streaming = is_streaming_enabled(agent_card)
         skill_example_used = get_first_skill_example(agent_card)
         validation_message_text = get_validation_message_text(agent_card)
+        fallback_available = get_manifest_fallback_request(manifest_data) is not None
 
         try:
             agent_response = await call_agent_with_a2a_sdk(
@@ -810,6 +955,33 @@ async def validate_a2a_agent_service(
                 agent_card_path=agent_card_path,
             )
         except Exception as exc:
+            if fallback_available:
+                fallback_result = await call_agent_with_manifest_fallback(manifest_data, auth, token, agent_url, agent_card_path)
+                if fallback_result.get("valid"):
+                    return response_obj(
+                        200,
+                        "A2A agent validated successfully via manifest fallback",
+                        {
+                            "submitted_agent_url": submitted_agent_url,
+                            "agent_card_execution_url": agent_url,
+                            "agent_card_url": agent_card_url,
+                            "agent_manifest_url": manifest_agent_url,
+                            "streaming": streaming,
+                            "input_mode": input_mode,
+                            "skill_example_used": skill_example_used,
+                            "validation_message_text": validation_message_text,
+                            "endpoint_warning": endpoint_warning,
+                            "manifest_health_result": manifest_health_result,
+                            "fallback_result": fallback_result,
+                        },
+                    )
+            else:
+                fallback_result = {
+                    "valid": False,
+                    "reason": "Manifest request_body not present; fallback not attempted",
+                    "events": None,
+                }
+
             return response_obj(
                 400,
                 "A2A SDK failed to send validation message to agent",
@@ -824,6 +996,7 @@ async def validate_a2a_agent_service(
                     "validation_message_text": validation_message_text,
                     "endpoint_warning": endpoint_warning,
                     "manifest_health_result": manifest_health_result,
+                    "fallback_result": fallback_result,
                     "error": str(exc),
                 },
             )
@@ -834,6 +1007,38 @@ async def validate_a2a_agent_service(
         agent_response_summary = build_agent_response_summary(agent_response, task_state)
 
         if task_state not in VALID_TASK_STATES and not is_valid_message:
+            if fallback_available:
+                fallback_result = await call_agent_with_manifest_fallback(manifest_data, auth, token, agent_url, agent_card_path)
+                if fallback_result.get("valid"):
+                    return response_obj(
+                        200,
+                        "A2A agent validated successfully via manifest fallback",
+                        {
+                            "submitted_agent_url": submitted_agent_url,
+                            "agent_card_execution_url": agent_url,
+                            "agent_card_url": agent_card_url,
+                            "agent_manifest_url": manifest_agent_url,
+                            "streaming": streaming,
+                            "input_mode": input_mode,
+                            "response_kind": response_kind,
+                            "task_state": task_state,
+                            "skill_example_used": skill_example_used,
+                            "validation_message_text": validation_message_text,
+                            "sdk_warning": sdk_error,
+                            "endpoint_warning": endpoint_warning,
+                            "manifest_health_result": manifest_health_result,
+                            "agent_response_summary": agent_response_summary,
+                            "raw_agent_response": agent_response,
+                            "fallback_result": fallback_result,
+                        },
+                    )
+            else:
+                fallback_result = {
+                    "valid": False,
+                    "reason": "Manifest request_body not present; fallback not attempted",
+                    "events": None,
+                }
+
             return response_obj(
                 422,
                 "Agent responded, but response is not a valid task or message",
@@ -851,6 +1056,7 @@ async def validate_a2a_agent_service(
                     "agent_response_summary": agent_response_summary,
                     "raw_agent_response": agent_response,
                     "endpoint_warning": endpoint_warning,
+                    "fallback_result": fallback_result,
                 },
             )
 
