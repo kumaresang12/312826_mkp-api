@@ -1,6 +1,9 @@
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.objectStoreSchema import FetchObjectStoreOutputSchema, ObjectStoreModel
+from services.auth.check_kcrole_settings import check_roles_data_list
+from services.auth.contibution_roles import ADMIN,CONTRIBUTOR,USER,REVIEWER
 
+@check_roles_data_list(FetchObjectStoreOutputSchema, ADMIN, CONTRIBUTOR, REVIEWER)
 async def fetch_object_store_data(root,info):
     try:
         db_pool = await get_db_pool()

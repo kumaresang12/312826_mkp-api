@@ -9,7 +9,10 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 from mcp.client.sse import sse_client
 from schemas.graphql.mcpConnectContributionSchema import McpConnectContributionData, McpConnectContributionOutput, McpConnectToolItem
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
+@require_roles_with_response(McpConnectContributionOutput, ADMIN, CONTRIBUTOR)
 async def mcp_connect_contribution(root, info, **kwargs):
     try:
         payload = kwargs

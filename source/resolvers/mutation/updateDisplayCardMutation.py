@@ -6,7 +6,8 @@ from schemas.graphql.updateDisplayCardSchema import (
     UpdateDisplayCardItemsInput,
     UpdateDisplayCardItemsResponseType
 )
-
+from services.auth.check_kcrole_settings import check_roles_status
+from services.auth.contibution_roles import ADMIN
 
 class UpdateDisplayCardItems(graphene.Mutation):
 
@@ -15,6 +16,7 @@ class UpdateDisplayCardItems(graphene.Mutation):
 
     Output = UpdateDisplayCardItemsResponseType
 
+    @check_roles_status(UpdateDisplayCardItemsResponseType, ADMIN)
     async def mutate(self, info, input):
         """
         Mutation to toggle display card items active/inactive

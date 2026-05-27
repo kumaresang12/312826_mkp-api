@@ -5,7 +5,8 @@ from graphene import Mutation, String, List, Int
 from schemas.graphql.objectStoreSchema import ObjectStoreConfigOutputSchema
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from services.encryption.encryptionData import decrypt_key, encrypt_key
-
+from services.auth.check_kcrole_settings import check_roles_object_store_config
+from services.auth.contibution_roles import ADMIN
 
 class ObjectStoreConfiguration(Mutation):
     class Arguments:
@@ -19,6 +20,7 @@ class ObjectStoreConfiguration(Mutation):
 
     object_storage_config_output = List(ObjectStoreConfigOutputSchema)
 
+    @check_roles_object_store_config(ObjectStoreConfigOutputSchema, ADMIN)
     async def mutate(self, info, **kwargs):
         result = []
 

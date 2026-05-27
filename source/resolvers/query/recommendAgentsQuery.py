@@ -6,6 +6,8 @@ from schemas.graphql.recommendAgentsSchema import RecommendAgentsOutputSchema
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from resolvers.query.fetchAgentsQuery import fetch_agents_query
 from services.languageTranslationService import get_agents
+from services.auth.check_kcrole_settings import check_roles_data_list
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN, USER
 
 
 
@@ -163,6 +165,7 @@ async def get_metadata_similar_agents_query_with_cold_start(root, info, **kwargs
 
             return result
 
+@check_roles_data_list(RecommendAgentsOutputSchema, USER, CONTRIBUTOR, REVIEWER, ADMIN)
 async def recommend_agents_query(root, info, **kwargs):
     print("recommend_agents_query called with args:", kwargs)
     user_name = kwargs.get("name")

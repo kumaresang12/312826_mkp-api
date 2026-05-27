@@ -3,7 +3,8 @@ from graphene import Mutation
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from services.createVectorDbConfig import create_vector_config
 from schemas.graphql.createVectorDbConfigSchema import CreateVectorOutputSchema
-
+from services.auth.check_kcrole_settings import check_roles_vector
+from services.auth.contibution_roles import ADMIN
 
 class CreateVectorConfig(graphene.Mutation):
 
@@ -16,6 +17,7 @@ class CreateVectorConfig(graphene.Mutation):
 
     Output = CreateVectorOutputSchema
 
+    @check_roles_vector(CreateVectorOutputSchema, ADMIN)
     async def mutate(self, info, **kwargs):
 
         vector_type = kwargs["vector_type"]

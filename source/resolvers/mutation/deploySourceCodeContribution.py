@@ -6,6 +6,8 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.deploySourceCodeContributionSchema import DeploySourceCodeContributionResponseSchema
 from services.contributeService import fetch_agent_details
 from services.customRunDeployContribution import run_deploy_source_code_contribution
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 from services.fetchSCMConfigService import fetch_scm_config
 
 if os.path.exists(".env"):
@@ -25,6 +27,7 @@ class DeploySourceCodeContributionMutation(Mutation):
 
     Output = DeploySourceCodeContributionResponseSchema
 
+    @require_roles_with_response(DeploySourceCodeContributionResponseSchema, ADMIN, CONTRIBUTOR)
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()

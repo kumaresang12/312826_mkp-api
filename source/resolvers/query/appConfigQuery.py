@@ -5,7 +5,8 @@ from schemas.graphql.appConfigTypeSchema import (
     AppConfigResponseType,
     AppConfigListResponseType
 )
-
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN,CONTRIBUTOR,USER,REVIEWER
 
 class AppConfigQuery(graphene.ObjectType):
     fetch_config_by_type_and_name = graphene.Field(
@@ -21,7 +22,7 @@ class AppConfigQuery(graphene.ObjectType):
         AppConfigListResponseType,
         config_type=graphene.String(required=True)
     )
-
+    @require_roles_with_response(AppConfigListResponseType, ADMIN, CONTRIBUTOR, REVIEWER)
     async def resolve_fetch_config_by_type_and_name(self, info, config_type, config_name):
         try:
             pool = await get_db_pool()
@@ -44,6 +45,7 @@ class AppConfigQuery(graphene.ObjectType):
                 data=None
             )
 
+    @require_roles_with_response(AppConfigListResponseType, ADMIN, CONTRIBUTOR, REVIEWER)
     async def resolve_fetch_config_by_id(self, info, config_id):
         try:
             pool = await get_db_pool()
@@ -65,7 +67,7 @@ class AppConfigQuery(graphene.ObjectType):
                 status_message=str(e),
                 data=None
             )
-
+    @require_roles_with_response(AppConfigListResponseType, ADMIN, CONTRIBUTOR, REVIEWER)
     async def resolve_fetch_configs_by_type(self, info, config_type):
         try:
             pool = await get_db_pool()

@@ -11,6 +11,8 @@ from services.contributeService import (
 from services.manifestDetailsService import extract_activation_manifest_details, decode_configmap_values
 from services.customRunDeployContribution import deploy_chart_from_repo
 from services.createAgentEmbeddingsService import create_agent_embeddings
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, REVIEWER
 from services.fetchSCMConfigService import fetch_scm_config
 
 
@@ -21,6 +23,7 @@ class ActivateAgentContributionMutation(Mutation):
 
     Output = ActivateAgentContributionResponseSchema
 
+    @require_roles_with_response(ActivateAgentContributionResponseSchema, ADMIN, REVIEWER)
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()
