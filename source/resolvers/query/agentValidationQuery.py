@@ -1,7 +1,7 @@
 import json
 
 from services.manualAgentValidation import AgentValidation, MCPAgentValidation
-from source.connector.database.postgresConnector import get_db_pool
+from connector.database.postgresConnector import get_db_pool
 from schemas.graphql.agentValidationSchema import AgentValidationResponseType
 
 
