@@ -22,6 +22,7 @@ async def agent_validation(root, info, manifestFile, mcpConfigFile=None):
         if not agent_endpoint:
             raise ValueError("Agent endpoint URL is required for validation.")
 
+        # Case 1: Explicit MCP config is provided
         if mcpConfigFile:
             mcp_content = await mcpConfigFile.read()
             mcp_config = json.loads(mcp_content.decode("utf-8"))
@@ -47,6 +48,7 @@ async def agent_validation(root, info, manifestFile, mcpConfigFile=None):
                 valid_agent=False
             )
 
+        # Case 2: Try normal REST/chat agent validation first
         validator = AgentValidation(
             agent_endpoint=agent_endpoint,
             agent_name=agent_name,
@@ -58,13 +60,42 @@ async def agent_validation(root, info, manifestFile, mcpConfigFile=None):
         if is_valid:
             return AgentValidationResponseType(
                 status_code=200,
-                status_message="Agent is valid",
+                status_message="Normal agent is valid",
                 valid_agent=True
             )
 
+        # Case 3: Normal validation failed, but error indicates JSON-RPC/MCP/A2A
+        if validator.is_jsonrpc_error(validator.last_error):
+            mcp_validator = MCPAgentValidation(
+                endpoint=agent_endpoint,
+                agent_name=agent_name,
+                pool=pool
+            )
+
+            mcp_result = await mcp_validator.validate_mcp_agent()
+
+            if mcp_result.get("valid_agent"):
+                return AgentValidationResponseType(
+                    status_code=200,
+                    status_message="MCP/JSON-RPC agent is valid",
+                    valid_agent=True
+                )
+
+            return AgentValidationResponseType(
+                status_code=400,
+                status_message=(
+                    "JSON-RPC/A2A style agent detected, but MCP tools discovery failed. "
+                    "Agent method/schema, A2A card, or MCP-compatible tools/list support is required."
+                ),
+                valid_agent=False
+            )
+
+        # Case 4: Neither normal nor MCP
         return AgentValidationResponseType(
             status_code=400,
-            status_message="Agent is invalid",
+            status_message=(
+                f"Agent is invalid. Last error: {validator.last_error}"
+            ),
             valid_agent=False
         )
 
