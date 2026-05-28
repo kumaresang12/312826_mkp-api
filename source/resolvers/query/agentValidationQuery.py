@@ -9,23 +9,27 @@ async def agent_validation(root, info, manifestFile, mcpConfigFile=None):
     try:
         content = await manifestFile.read()
         data = json.loads(content.decode("utf-8"))
-
         agent_name = data.get("stepName") or data.get("agentName", "")
-
         deployment = data.get("deployment", {})
-        agent_base_url = deployment.get("base_url", "")
+
+        service_endpoint = deployment.get("service_endpoint", {})
+        agent_base_url = service_endpoint.get("base_url", "").rstrip("/")
 
         invocation_endpoint = deployment.get("invocation_endpoint", {})
-        agent_route = invocation_endpoint.get("route", "") if isinstance(invocation_endpoint, dict) else ""
+        agent_route = invocation_endpoint.get("route", "/")
+
+        if not isinstance(agent_route, str):
+            agent_route = "/"
+
+        if not agent_base_url:
+            raise ValueError("Agent base URL is required for validation.")
 
         agent_endpoint = (
-            f"{agent_base_url.rstrip('/')}/{agent_route.lstrip('/')}"
-            if agent_base_url and agent_route
-            else deployment.get("url", "").rstrip("/")
+            agent_base_url
+            if agent_route == "/"
+            else f"{agent_base_url}/{agent_route.lstrip('/')}"
         )
-
         agent_usecases = data.get("useCases", [])
-
         pool = await get_db_pool()
 
         if not agent_name:
@@ -36,7 +40,6 @@ async def agent_validation(root, info, manifestFile, mcpConfigFile=None):
 
         # Case 1: Explicit MCP config is provided
         if mcpConfigFile:
-            mcp_content = await mcpConfigFile.read()
             mcp_validator = MCPAgentValidation(
                 endpoint=agent_endpoint,
                 agent_name=agent_name,
