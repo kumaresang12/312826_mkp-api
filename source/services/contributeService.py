@@ -45,6 +45,86 @@ async def create_agent(db_pool, **data):
 
     except Exception as e:
         return False, None, str(e)
+
+
+async def create_skill(db_pool, **data):
+    try:
+        async with db_pool.acquire() as conn:
+            existing = await conn.fetchval(
+                "SELECT id FROM neump.skill WHERE name = $1",
+                data.get("name")
+            )
+            if existing:
+                return False, None, "Skill already exists"
+
+            usage = data.get("usage")
+            usage_json = json.dumps(usage) if usage is not None else json.dumps({"rating": "4.8", "total_runs": "10"})
+
+            skill_id = await conn.fetchval(
+                """
+                INSERT INTO neump.skill (
+                    contribution_id,
+                    name,
+                    description,
+                    type,
+                    version,
+                    publisher,
+                    license,
+                    executable,
+                    domain,
+                    department,
+                    capabilities,
+                    integrations,
+                    published,
+                    active,
+                    status,
+                    validation_status,
+                    merge_ref,
+                    catalog,
+                    catalog_data,
+                    runtime,
+                    deployed,
+                    usage,
+                    created_by,
+                    updated_by
+                )
+                VALUES (
+                    $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+                    $11,$12,$13,$14,$15,$16,$17,$18,
+                    $19,$20,$21,$22::jsonb,$23,$24
+                )
+                RETURNING id
+                """,
+                data.get("contribution_id"),
+                data.get("name"),
+                data.get("description"),
+                data.get("skill_type"),
+                data.get("version"),
+                data.get("publisher") or data.get("created_by"),
+                data.get("license"),
+                data.get("executable", True),
+                data.get("domain"),
+                data.get("department"),
+                data.get("capabilities"),
+                data.get("integrations"),
+                False,
+                True,
+                "submitted",
+                "not_started",
+                "",
+                data.get("catalog", []),
+                data.get("catalog_data", []),
+                data.get("runtime"),
+                data.get("skill_type") == "deployed",
+                usage_json,
+                data.get("created_by"),
+                data.get("updated_by") or data.get("created_by"),
+            )
+
+        return True, skill_id, None
+
+    except Exception as e:
+        return False, None, str(e)
     
 async def get_validations_by_names(db_pool, validators: list, department_id: int):
     async with db_pool.acquire() as conn:
@@ -183,6 +263,72 @@ async def update_review_status( db_pool, agent_id: int, merge_ref: str ) -> bool
             WHERE agent_id = $2
             """,
             merge_ref, agent_id
+        )
+
+        return result == "UPDATE 1"
+
+
+async def update_skill_review_status(db_pool, skill_id: int, merge_ref: str) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.skill
+            SET status = 'in_review',
+                merge_ref = $1,
+                last_updated = now()
+            WHERE id = $2
+            """,
+            merge_ref,
+            skill_id,
+        )
+
+        return result == "UPDATE 1"
+
+
+async def update_skill_approve_status(db_pool, skill_id: int) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.skill
+            SET status = 'approved',
+                merge_ref = '',
+                last_updated = now()
+            WHERE id = $1
+            """,
+            skill_id,
+        )
+
+        return result == "UPDATE 1"
+
+
+async def update_skill_reject_status(db_pool, skill_id: int) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.skill
+            SET status = 'rejected',
+                published = FALSE,
+                merge_ref = '',
+                last_updated = now()
+            WHERE id = $1
+            """,
+            skill_id,
+        )
+
+        return result == "UPDATE 1"
+
+
+async def update_skill_status(db_pool, skill_id: int, status: str) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.skill
+            SET status = $1,
+                last_updated = now()
+            WHERE id = $2
+            """,
+            status,
+            skill_id,
         )
 
         return result == "UPDATE 1"
@@ -891,6 +1037,24 @@ async def fetch_agent_details(db_pool, agent_id: int):
     return dict(row) if row else None
 
 
+async def fetch_skill_details(db_pool, skill_id: int):
+    query = """
+        SELECT
+            id,
+            contribution_id,
+            status,
+            active
+        FROM neump.skill
+        WHERE id = $1
+        LIMIT 1
+    """
+
+    async with db_pool.acquire() as connection:
+        row = await connection.fetchrow(query, skill_id)
+
+    return dict(row) if row else None
+
+
 async def update_agent_runtime_and_status_by_contribution_id(db_pool, contribution_id: str, runtime_name: str, agent_endpoint: str | None = None, has_ui: bool | None = None) -> bool:
     query = """
         UPDATE neump.agent
@@ -919,6 +1083,20 @@ async def activate_agent_contribution(db_pool, agent_id: int) -> bool:
 
     async with db_pool.acquire() as connection:
         result = await connection.execute(query, agent_id)
+
+    return result == "UPDATE 1"
+
+
+async def activate_skill_contribution(db_pool, skill_id: int) -> bool:
+    query = """
+        UPDATE neump.skill
+        SET published = TRUE,
+            last_updated = now()
+        WHERE id = $1
+    """
+
+    async with db_pool.acquire() as connection:
+        result = await connection.execute(query, skill_id)
 
     return result == "UPDATE 1"
 
