@@ -43,7 +43,7 @@ from schemas.graphql.secretStoreSchema import FetchPrefixSecretsResponse
 from schemas.graphql.fetchSolutionSchema import SolutionOutputSchema
 from schemas.graphql.recommendAgentsSchema import RecommendAgentsOutputSchema
 from schemas.graphql.validateAgentSchema import ValidateAgentOutput, ValidateAgentInput
-from schemas.graphql.validateA2AAgentSchema import ValidateA2AAgentOutput, ValidateA2AAgentInput
+from schemas.graphql.validateA2AAgentSchema import ValidateA2AAgentOutput
 from schemas.graphql.fetchSectionsSchema import FetchCatalogOutput
 from schemas.graphql.fetchFavoritesSchema import FetchUserAssetsOutput
 from schemas.graphql.deleteVectorConfigSchema import DeleteVectorConfigOutputSchema
@@ -233,7 +233,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetch_favorite_agents = graphene.Field(FetchUserAssetsOutput,enterprise_id=graphene.String(required=True),lang=graphene.String(),resolver=fetch_user_assets)
     fetch_sections = graphene.Field(FetchCatalogOutput,resolver=fetch_sections)
     validateAgent = graphene.Field(ValidateAgentOutput,input=ValidateAgentInput(required=True),resolver=validate_agent)
-    validateA2AAgent = graphene.Field(ValidateA2AAgentOutput, input=ValidateA2AAgentInput(required=True), resolver=validate_a2a_agent)
+    validateA2AAgent = graphene.Field(ValidateA2AAgentOutput,manifestFile=Upload(required=True),a2aConfig=Upload(required=True),resolver=validate_a2a_agent)
     invokeAgentRuntime = graphene.Field(InvokeAgentRuntimeOutputSchema, asset_id=graphene.String(required=True), agent_runtime_type=graphene.String(required=True), username=graphene.String(required=True), user_prompt=graphene.String(required=True), session_id=graphene.String(required=True), extra_variables=GenericScalar(), lang=graphene.String(), resolver=runtime_invocation_handler)
     fetchCatalogData = graphene.Field(FetchCatalogDataResponseType, lang=graphene.String(), resolver=fetch_catalog_data_resolver)
     fetchLeftNavCatalogData = graphene.Field(FetchLeftNavCatalogResponseType, lang=graphene.String(), resolver=fetch_left_nav_catalog_data_resolver)

@@ -1,3 +1,4 @@
+import json
 from services.validateA2AAgentService import validate_a2a_agent_service
 
 
@@ -8,20 +9,37 @@ class ValidateA2AAgentResponse:
         self.data = data
 
 
-async def validate_a2a_agent(parent, info, input):
-    try:
-        a2a_config = input.get("a2aConfig")
-        manifest_file = input.get("manifestFile")
-        agent_name = input.get("agentName")
+async def load_json_file(uploaded_file):
+    if not uploaded_file:
+        return None
 
+    try:
+        content = await uploaded_file.read()
+        text = content.decode("utf-8")
+        return json.loads(text)
+
+    except json.JSONDecodeError:
+        raise Exception(f"Invalid JSON in file: {uploaded_file.filename}")
+
+    except UnicodeDecodeError:
+        raise Exception(f"Unable to decode file: {uploaded_file.filename}")
+
+
+async def validate_a2a_agent(parent, info, manifestFile, a2aConfig):
+    try:
+        manifest = await load_json_file(manifestFile)
+        if manifest is None:
+            raise ValueError("manifestFile is required")
+
+        a2a_config = await load_json_file(a2aConfig)
         if a2a_config is None:
             raise ValueError("a2aConfig is required")
-        if manifest_file is None:
-            raise ValueError("manifestFile is required")
-        if not agent_name:
-            raise ValueError("agentName is required")
 
-        result = await validate_a2a_agent_service(a2a_config, agent_name, manifest_file)
+        agent_name = manifest.get("stepName") or manifest.get("step_name")
+        if not agent_name:
+            raise ValueError("stepName is required in manifest to derive agentName")
+
+        result = await validate_a2a_agent_service(a2a_config, agent_name, manifest)
 
         return ValidateA2AAgentResponse(
             status_code=result.get("status_code", 500),
