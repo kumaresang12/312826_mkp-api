@@ -1001,18 +1001,7 @@ async def validate_a2a_agent_service(
             )
 
         server = agent_as_a2a.get("server", {})
-        base_url = server.get("base_url")
-        agent_card_path = server.get("agent_card_path", "/.well-known/agent-card.json")
-
-        if not base_url:
-            llm_analysis = await get_llm_analysis_for_failed_response(
-                {"server": server},
-                "missing_server_base_url",
-            )
-            return response_obj(400, "Missing server.base_url", {"llm_analysis": llm_analysis})
-
-        submitted_agent_url = base_url
-        agent_card_url = join_url(submitted_agent_url, agent_card_path)
+        agent_card_url = server.get("agent_card_path_url")
 
         manifest_agent_url = build_manifest_url_from_manifest(manifest_data)
         if not manifest_agent_url:
@@ -1025,6 +1014,30 @@ async def validate_a2a_agent_service(
                 "Manifest invocation endpoint is missing or invalid",
                 {"manifest_agent_url": manifest_agent_url, "llm_analysis": llm_analysis},
             )
+
+        if not agent_card_url:
+            llm_analysis = await get_llm_analysis_for_failed_response(
+                {"server": server},
+                "missing_agent_card_path_url",
+            )
+            return response_obj(
+                400,
+                "Missing deployment.agentAsA2A.server.agent_card_path_url",
+                {"llm_analysis": llm_analysis},
+            )
+
+        submitted_agent_url = manifest_agent_url
+
+        agent_card_path = None
+        if agent_card_url.startswith(manifest_agent_url):
+            agent_card_path = agent_card_url[len(manifest_agent_url):]
+            if not agent_card_path:
+                agent_card_path = "/"
+            elif not agent_card_path.startswith("/"):
+                agent_card_path = "/" + agent_card_path
+        else:
+            # If the agent card URL is not under the manifest URL, fall back to the standard well-known path.
+            agent_card_path = AGENT_CARD_WELL_KNOWN_PATH
 
         auth = None
         token = None
