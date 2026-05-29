@@ -43,7 +43,6 @@ CREATE TABLE ILL GENERATED ALWAYS AS IDENTITY,
     published BOOLEAN DEFAULT FALSE,
     active BOOLEAN DEFAULT TRUE,
     status VARCHAR(50) DEFAULT 'draft',
-    validation_status VARCHAR(50) DEFAULT 'not_started',
     merge_ref VARCHAR(255),
     catalog INTEGER[],
     catalog_data INTEGER[],
@@ -142,57 +141,5 @@ BEFORE UPDATE ON neump.skill
 FOR EACH ROW
 EXECUTE FUNCTION neump.skill_id_guard();
 
--- =========================
--- TRIGGER FUNCTION: VALIDATION STATUS SYNC
--- =========================
-CREATE OR REPLACE FUNCTION neump.skill_validation_status()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    -- Run only when status actually changes
-    IF NEW.validator_status IS DISTINCT FROM OLD.validator_status THEN
-
-        -- Ensure no validations are in_progress
-        IF NOT EXISTS (
-            SELECT 1
-            FROM neump.contribution_validation cv
-            WHERE cv.contribution_id = NEW.contribution_id
-              AND cv.validator_status = 'in_progress'
-        ) THEN
-
-            -- If ANY validation FAILED -> mark skill as failed
-            IF EXISTS (
-                SELECT 1
-                FROM neump.contribution_validation cv
-                WHERE cv.contribution_id = NEW.contribution_id
-                  AND cv.validator_status = 'failed'
-            ) THEN
-                UPDATE neump.skill
-                SET validation_status = 'failed',
-                    last_updated = now()
-                WHERE contribution_id = NEW.contribution_id;
-
-            -- Else all completed validations are passed -> mark validated
-            ELSE
-                UPDATE neump.skill
-                SET validation_status = 'validated',
-                    last_updated = now()
-                WHERE contribution_id = NEW.contribution_id;
-            END IF;
-
-        END IF;
-
-    END IF;
-
-    RETURN NEW;
-END;
-$$;
-
-DROP TRIGGER IF EXISTS trg_skill_validation ON neump.contribution_validation;
-CREATE TRIGGER trg_skill_validation
-AFTER UPDATE OF validator_status
-ON neump.contribution_validation
-FOR EACH ROW
-EXECUTE FUNCTION neump.skill_validation_status();
+-- Skill status lifecycle is handled by skill contribution APIs.
 

@@ -78,7 +78,6 @@ async def create_skill(db_pool, **data):
                     published,
                     active,
                     status,
-                    validation_status,
                     merge_ref,
                     catalog,
                     catalog_data,
@@ -90,8 +89,8 @@ async def create_skill(db_pool, **data):
                 )
                 VALUES (
                     $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-                    $11,$12,$13,$14,$15,$16,$17,$18,
-                    $19,$20,$21,$22::jsonb,$23,$24
+                    $11,$12,$13,$14,$15,$16,$17,
+                    $18,$19,$20,$21::jsonb,$22,$23
                 )
                 RETURNING id
                 """,
@@ -110,7 +109,6 @@ async def create_skill(db_pool, **data):
                 False,
                 True,
                 "submitted",
-                "not_started",
                 "",
                 data.get("catalog", []),
                 data.get("catalog_data", []),
