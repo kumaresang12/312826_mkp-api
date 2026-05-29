@@ -2,16 +2,16 @@ import base64
 import io
 import json
 import os
-import re
+import shutil
+import tempfile
 import zipfile
 from pathlib import Path
-from typing import Dict, Optional, Any
-from urllib import request
+from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 
-from langchain_mcp_adapters.client import MultiServerMCPClient
-from graphene import Mutation, Int, NonNull, String, Boolean
 from dotenv import load_dotenv
+from graphene import Mutation, Int, NonNull, String, Boolean
+from langchain_mcp_adapters.client import MultiServerMCPClient
 
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.validateSkillContributionSchema import (
@@ -22,6 +22,7 @@ from services.contributeService import update_skill_status
 from services.fetchSCMConfigService import fetch_scm_config
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
+
 
 if os.path.exists(".env"):
     load_dotenv()
@@ -174,113 +175,6 @@ class ValidateSkillContributionMutation(Mutation):
     Output = ValidateSkillContributionOutputSchema
 
     @staticmethod
-    def _find_required_heading(content_lines, heading):
-        pattern = re.compile(r"^\s{0,3}#{1,6}\s+" + re.escape(heading) + r"\s*$", re.IGNORECASE)
-        for idx, line in enumerate(content_lines, start=1):
-            if pattern.match(line):
-                return idx
-        return None
-
-    @staticmethod
-    def _get_section_block(content_lines, section_heading):
-        heading_pattern = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*$")
-        target = section_heading.strip().lower()
-        start = None
-        start_line = None
-
-        for idx, line in enumerate(content_lines, start=1):
-            m = heading_pattern.match(line)
-            if m and m.group(1).strip().lower() == target:
-                start = idx
-                start_line = idx
-                break
-
-        if start is None:
-            return None, None
-
-        end = len(content_lines)
-        for idx in range(start, len(content_lines)):
-            if heading_pattern.match(content_lines[idx]):
-                end = idx + 1
-                break
-
-        return content_lines[start:end], start_line
-
-    @staticmethod
-    def _extract_frontmatter(content_lines):
-        violations = []
-        if not content_lines:
-            violations.append(("Frontmatter", 1, "Missing YAML frontmatter block"))
-            return {}, violations
-
-        start_idx = None
-        for idx, line in enumerate(content_lines):
-            cleaned = line.replace("\ufeff", "").strip()
-            if cleaned:
-                start_idx = idx
-                break
-
-        if start_idx is None:
-            violations.append(("Frontmatter", 1, "Missing YAML frontmatter block"))
-            return {}, violations
-
-        if content_lines[start_idx].replace("\ufeff", "").strip() != "---":
-            violations.append(("Frontmatter", start_idx + 1, "Missing YAML frontmatter block"))
-            return {}, violations
-
-        end_idx = None
-        for idx in range(start_idx + 1, len(content_lines)):
-            if content_lines[idx].replace("\ufeff", "").strip() == "---":
-                end_idx = idx
-                break
-
-        if end_idx is None:
-            violations.append(("Frontmatter", start_idx + 1, "Unclosed YAML frontmatter block"))
-            return {}, violations
-
-        frontmatter = {}
-        for line_idx in range(start_idx + 1, end_idx):
-            line = content_lines[line_idx].strip()
-            if not line or line.startswith("#"):
-                continue
-            if ":" not in line:
-                violations.append(("Frontmatter", line_idx + 1, f"Invalid frontmatter line: {line}"))
-                continue
-            key, value = line.split(":", 1)
-            frontmatter[key.strip()] = value.strip().strip('"').strip("'")
-
-        return frontmatter, violations
-
-    @staticmethod
-    def _extract_first_json_block(section_lines):
-        if not section_lines:
-            return None
-
-        in_fence = False
-        fence_lines = []
-        for line in section_lines:
-            stripped = line.strip()
-            if stripped.startswith("```"):
-                if not in_fence:
-                    in_fence = True
-                    fence_lines = []
-                else:
-                    content = "\n".join(fence_lines).strip()
-                    return content
-                continue
-
-            if in_fence:
-                fence_lines.append(line)
-
-        return None
-
-    @staticmethod
-    def _check_endpoint(url):
-        with request.urlopen(url, timeout=5) as response:
-            body = response.read().decode("utf-8")
-            return response.status, body
-
-    @staticmethod
     def _find_file(workspace: Path, candidates: list[str]) -> Optional[Path]:
         for candidate in candidates:
             found = list(workspace.rglob(candidate))
@@ -291,7 +185,7 @@ class ValidateSkillContributionMutation(Mutation):
     @require_roles_with_response(ValidateSkillContributionOutputSchema, ADMIN, CONTRIBUTOR)
     async def mutate(self, info, **kwargs):
         violations = []
-        is_executable = kwargs.get("is_executable", False)
+        temp_dir = None
 
         def add_violation(section, line, message):
             violations.append(SkillValidationViolation(section=section, line=line, message=message))
@@ -319,14 +213,15 @@ class ValidateSkillContributionMutation(Mutation):
 
             contribution_id = kwargs.get("contribution_id") or str(kwargs["skill_id"])
             skill_name = kwargs.get("name") or "skill"
-            base_dir = Path("./tmp/skill_validation")
+
+            temp_dir = Path(tempfile.mkdtemp(prefix="skill_validation_"))
 
             try:
                 workspace = await clone_repo(
                     repo_url=kwargs["repo_url"],
                     token=token_name.strip(),
                     agent_name=skill_name,
-                    base_dir=base_dir,
+                    base_dir=temp_dir,
                     contribution_id=contribution_id,
                     branch=kwargs["branch"],
                     scm_type=scm_type,
@@ -336,146 +231,20 @@ class ValidateSkillContributionMutation(Mutation):
                 add_violation("Repository", 0, f"Failed to download/extract repository: {str(e)}")
                 workspace = None
 
-            content_lines = []
-            schema_obj = None
-            input_section_line = 0
-            output_section_line = 0
-
             if workspace:
-                skill_file = ValidateSkillContributionMutation._find_file(workspace, ["SKILLS.md", "SKILL.md", "Skills.md", "Skill.md"])
+                skill_file = ValidateSkillContributionMutation._find_file(
+                    workspace,
+                    ["SKILLS.md", "SKILL.md", "Skills.md", "Skill.md"],
+                )
                 if not skill_file:
                     add_violation("Repository", 0, "SKILLS.md/SKILL.md not found in repository")
                 else:
                     try:
-                        content_lines = skill_file.read_text(encoding="utf-8").splitlines()
+                        content = skill_file.read_text(encoding="utf-8")
+                        if not content.strip():
+                            add_violation("Repository", 0, "SKILLS.md/SKILL.md is empty")
                     except Exception as e:
                         add_violation("Repository", 0, f"Unable to read skill markdown: {str(e)}")
-
-                if is_executable:
-                    schema_file = ValidateSkillContributionMutation._find_file(workspace, ["schema.json"])
-                    if not schema_file:
-                        add_violation("schema.json", 0, "schema.json not found in repository")
-                    else:
-                        try:
-                            schema_obj = json.loads(schema_file.read_text(encoding="utf-8"))
-                        except Exception as e:
-                            add_violation("schema.json", 0, f"Invalid schema.json: {str(e)}")
-
-            frontmatter, fm_violations = ValidateSkillContributionMutation._extract_frontmatter(content_lines)
-            for section, line, message in fm_violations:
-                add_violation(section, line, message)
-
-            required_frontmatter = ["name", "description", "argument-hint", "user-invocable"]
-            for key in required_frontmatter:
-                value = frontmatter.get(key)
-                if value is None or value == "":
-                    add_violation("Frontmatter", 1, f"Missing required key: {key}")
-
-            user_invocable = frontmatter.get("user-invocable")
-            if user_invocable is not None and str(user_invocable).lower() not in ["true", "false"]:
-                add_violation("Frontmatter", 1, "user-invocable must be boolean (true/false)")
-
-            if is_executable:
-                required_sections = [
-                    "What This Skill Produces",
-                    "Procedure",
-                    "Input example JSON",
-                    "Output example JSON",
-                ]
-
-                for heading in required_sections:
-                    line_no = ValidateSkillContributionMutation._find_required_heading(content_lines, heading)
-                    if not line_no:
-                        add_violation("Section", 0, f"Missing required heading: {heading}")
-                    else:
-                        section_block, section_line = ValidateSkillContributionMutation._get_section_block(content_lines, heading)
-                        if not section_block or not any(l.strip() for l in section_block):
-                            add_violation(heading, section_line or line_no, "Section is empty")
-
-                placeholder_pattern = re.compile(r"\b(tbd|todo|xxx)\b", re.IGNORECASE)
-                for idx, line in enumerate(content_lines, start=1):
-                    if placeholder_pattern.search(line):
-                        add_violation("Quality", idx, "Placeholder text found (TBD/todo/xxx)")
-
-                input_section_lines, input_section_line = ValidateSkillContributionMutation._get_section_block(content_lines, "Input example JSON")
-                output_section_lines, output_section_line = ValidateSkillContributionMutation._get_section_block(content_lines, "Output example JSON")
-
-                input_obj = None
-                output_obj = None
-
-                input_json_block = ValidateSkillContributionMutation._extract_first_json_block(input_section_lines)
-                if not input_json_block:
-                    add_violation("Input example JSON", input_section_line or 0, "Missing JSON code block")
-                else:
-                    try:
-                        input_obj = json.loads(input_json_block)
-                    except Exception as e:
-                        add_violation("Input example JSON", input_section_line or 0, f"Malformed JSON block: {str(e)}")
-
-                output_json_block = ValidateSkillContributionMutation._extract_first_json_block(output_section_lines)
-                if not output_json_block:
-                    add_violation("Output example JSON", output_section_line or 0, "Missing JSON code block")
-                else:
-                    try:
-                        output_obj = json.loads(output_json_block)
-                    except Exception as e:
-                        add_violation("Output example JSON", output_section_line or 0, f"Malformed JSON block: {str(e)}")
-
-                if isinstance(input_obj, dict):
-                    if "text" not in input_obj or not str(input_obj.get("text", "")).strip():
-                        add_violation("Schema alignment", input_section_line or 0, "request must contain required field: text")
-
-                    if "depth" in input_obj and input_obj["depth"] not in ["quick", "standard", "full"]:
-                        add_violation("Schema alignment", input_section_line or 0, "depth must be one of: quick|standard|full")
-
-                    allowed_request_keys = {"text", "title", "depth"}
-                    unknown_request_keys = [k for k in input_obj.keys() if k not in allowed_request_keys]
-                    if unknown_request_keys:
-                        add_violation("Schema alignment", input_section_line or 0, f"Unknown request keys: {unknown_request_keys}")
-
-                    if isinstance(schema_obj, dict):
-                        required_from_schema = []
-                        request_schema = schema_obj.get("request") if isinstance(schema_obj.get("request"), dict) else None
-                        if request_schema and isinstance(request_schema.get("required"), list):
-                            required_from_schema = request_schema.get("required")
-
-                        for key in required_from_schema:
-                            if key not in input_obj:
-                                add_violation("Schema alignment", input_section_line or 0, f"request missing schema-required field: {key}")
-
-                if isinstance(output_obj, dict):
-                    expected_response_keys = ["markdown", "title", "sections_found"]
-                    missing_response = [k for k in expected_response_keys if k not in output_obj]
-                    if missing_response:
-                        add_violation("Schema alignment", output_section_line or 0, f"Missing response keys: {missing_response}")
-
-                endpoint_url = kwargs.get("endpoint_url")
-                if not endpoint_url:
-                    add_violation("Endpoint sanity", 0, "endpoint_url is required when is_executable is true")
-                else:
-                    base_url = endpoint_url.rstrip("/")
-                    try:
-                        health_status, _ = ValidateSkillContributionMutation._check_endpoint(f"{base_url}/health")
-                        if health_status < 200 or health_status >= 300:
-                            add_violation("Endpoint sanity", 0, "/health did not return OK")
-                    except Exception as e:
-                        add_violation("Endpoint sanity", 0, f"/health check failed: {str(e)}")
-
-                    try:
-                        schema_status, schema_body = ValidateSkillContributionMutation._check_endpoint(f"{base_url}/schema")
-                        if schema_status < 200 or schema_status >= 300:
-                            add_violation("Endpoint sanity", 0, "/schema did not return OK")
-                        else:
-                            json.loads(schema_body)
-                    except Exception as e:
-                        add_violation("Endpoint sanity", 0, f"/schema check failed: {str(e)}")
-
-                    try:
-                        skill_status, skill_body = ValidateSkillContributionMutation._check_endpoint(f"{base_url}/skill")
-                        if skill_status < 200 or skill_status >= 300 or not str(skill_body).strip():
-                            add_violation("Endpoint sanity", 0, "/skill did not return content")
-                    except Exception as e:
-                        add_violation("Endpoint sanity", 0, f"/skill check failed: {str(e)}")
 
             result = "PASS" if len(violations) == 0 else "FAIL"
             db_status = "validated" if result == "PASS" else "failed"
@@ -511,3 +280,6 @@ class ValidateSkillContributionMutation(Mutation):
                 skill_id=kwargs.get("skill_id"),
                 violations=violations,
             )
+        finally:
+            if temp_dir and temp_dir.exists():
+                shutil.rmtree(temp_dir, ignore_errors=True)

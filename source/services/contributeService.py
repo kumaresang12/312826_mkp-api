@@ -442,7 +442,7 @@ async def fetch_combined_status_counts(db_pool, user: dict, statuses: list[str] 
 
     if not (is_admin or is_reviewer):
         filters.append(
-            f"((src.source_type = 'agent' AND src.owner = ${idx}) OR (src.source_type = 'mcp' AND src.owner = ${idx}))"
+            f"((src.source_type = 'agent' AND src.owner = ${idx}) OR (src.source_type = 'mcp' AND src.owner = ${idx}) OR (src.source_type = 'skill' AND src.owner = ${idx}))"
         )
         values.append(enterprise_mail_name)
         idx += 1
@@ -473,6 +473,15 @@ async def fetch_combined_status_counts(db_pool, user: dict, statuses: list[str] 
                 'mcp' AS source_type
             FROM neump.mcp m
             WHERE m.active = TRUE
+
+            UNION ALL
+
+            SELECT
+                s.status AS contribution_status,
+                s.created_by AS owner,
+                'skill' AS source_type
+            FROM neump.skill s
+            WHERE s.active = TRUE
         )
         SELECT
             src.contribution_status,
@@ -511,6 +520,7 @@ async def fetch_combined_department_status_counts(db_pool, user: dict):
             AND (
                 (src.source_type = 'agent' AND src.owner = $1)
                 OR (src.source_type = 'mcp' AND src.owner = $1)
+                OR (src.source_type = 'skill' AND src.owner = $1)
             )
         """
         values.append(enterprise_mail_name)
@@ -534,6 +544,16 @@ async def fetch_combined_department_status_counts(db_pool, user: dict):
                 'mcp' AS source_type
             FROM neump.mcp m
             WHERE m.active = TRUE
+
+            UNION ALL
+
+            SELECT
+                s.department AS department_id,
+                s.status AS contribution_status,
+                s.created_by AS owner,
+                'skill' AS source_type
+            FROM neump.skill s
+            WHERE s.active = TRUE
         )
         SELECT
             src.department_id,
@@ -688,6 +708,93 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
                 row_dict["created_by"] == enterprise_mail_name
             )
         
+        result.append(row_dict)
+
+    return result
+
+
+async def fetch_skills_for_contributions(db_pool, user: dict, skill_name: str | None = None, departments: list[str] | None = None, statuses: list[str] | None = None):
+    roles = user.get("roles", []) if isinstance(user, dict) else []
+    email = user.get("email") if isinstance(user, dict) else None
+
+    is_admin = ADMIN in roles
+    is_reviewer = REVIEWER in roles
+
+    enterprise_mail_name = None
+    if email and isinstance(email, str):
+        enterprise_mail_name = email.split("@")[0]
+
+    query = """
+        SELECT
+            s.id,
+            s.contribution_id,
+            s.asset_id,
+            s.name,
+            s.type AS skill_type,
+            s.version,
+            s.status AS contribution_status,
+            s.merge_ref,
+            s.publisher,
+            s.department,
+            s.published,
+            s.deployed,
+            s.usage,
+            s.created_by,
+            s.created_at,
+            s.last_updated,
+            d.department_name,
+            CONCAT(
+                FLOOR(EXTRACT(EPOCH FROM (s.last_updated - s.created_at)) / 86400),
+                ' days ',
+                FLOOR((EXTRACT(EPOCH FROM (s.last_updated - s.created_at)) % 86400) / 3600),
+                ' hours'
+            ) AS duration
+        FROM neump.skill s
+        LEFT JOIN neump.department d
+            ON s.department = d.department_id
+        WHERE s.active = TRUE
+    """
+
+    conditions = []
+    values = []
+    idx = 1
+
+    if skill_name:
+        conditions.append(f"s.name ILIKE ${idx}")
+        values.append(f"%{skill_name}%")
+        idx += 1
+
+    if departments:
+        conditions.append(f"d.department_name = ANY(${idx})")
+        values.append(departments)
+        idx += 1
+
+    if statuses:
+        conditions.append(f"s.status = ANY(${idx})")
+        values.append(statuses)
+        idx += 1
+
+    if conditions:
+        query += " AND " + " AND ".join(conditions)
+
+    query += " ORDER BY s.last_updated DESC"
+
+    async with db_pool.acquire() as conn:
+        rows = await conn.fetch(query, *values)
+
+    result = []
+    for row in rows:
+        row_dict = dict(row)
+
+        if is_admin or is_reviewer:
+            row_dict["enabled_for_user"] = True
+        else:
+            row_dict["enabled_for_user"] = (
+                row_dict["created_by"] == enterprise_mail_name
+            )
+
+        row_dict["asset_id"] = row_dict["asset_id"] or f"skill_{row_dict['id']}"
+
         result.append(row_dict)
 
     return result
