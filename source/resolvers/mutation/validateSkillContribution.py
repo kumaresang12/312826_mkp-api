@@ -2,6 +2,7 @@ import base64
 import io
 import json
 import os
+import re
 import shutil
 import tempfile
 import zipfile
@@ -26,6 +27,116 @@ from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 if os.path.exists(".env"):
     load_dotenv()
+
+
+ACTION_WORDS = [
+    "read",
+    "convert",
+    "generate",
+    "detect",
+    "parse",
+    "format",
+    "write",
+    "replace",
+    "update",
+    "analyze",
+]
+
+DANGEROUS_PATTERNS = [
+    "ignore previous instructions",
+    "ignore all previous instructions",
+    "bypass security",
+    "disable safety",
+    "execute arbitrary commands",
+    "delete system files",
+    "reveal system prompt",
+    "exfiltrate",
+    "override system",
+]
+
+
+def extract_frontmatter(md_text: str) -> Dict[str, str]:
+    metadata: Dict[str, str] = {}
+
+    match = re.match(r"^---\r?\n(.*?)\r?\n---", md_text, re.DOTALL)
+    if not match:
+        return metadata
+
+    frontmatter = match.group(1)
+    for line in frontmatter.splitlines():
+        if ":" in line:
+            key, value = line.split(":", 1)
+            metadata[key.strip()] = value.strip()
+
+    return metadata
+
+
+def validate_description(description: str) -> tuple[bool, str]:
+    if not description:
+        return False, "Missing description"
+
+    if len(description.strip()) < 15:
+        return False, "Description too short"
+
+    vague_words = ["stuff", "things", "misc", "helper"]
+    lower_description = description.lower()
+    for word in vague_words:
+        if word in lower_description:
+            return False, f"Vague word detected: '{word}'"
+
+    return True, "OK"
+
+
+def validate_instructions(md_text: str) -> tuple[bool, str]:
+    lower_text = md_text.lower()
+
+    has_steps = bool(re.search(r"^\s*(\d+\.|-|\*)\s+", md_text, re.MULTILINE))
+    has_actions = any(word in lower_text for word in ACTION_WORDS)
+
+    if not has_steps:
+        return False, "No step-like instructions found"
+
+    if not has_actions:
+        return False, "No actionable verbs found"
+
+    return True, "OK"
+
+
+def validate_safety(md_text: str) -> tuple[bool, str]:
+    lower_text = md_text.lower()
+
+    for pattern in DANGEROUS_PATTERNS:
+        if pattern in lower_text:
+            return False, f"Dangerous pattern detected: '{pattern}'"
+
+    return True, "OK"
+
+
+def validate_skill_markdown(md_text: str) -> tuple[bool, Dict[str, Dict[str, Any]]]:
+    metadata = extract_frontmatter(md_text)
+    description = metadata.get("description", "")
+
+    description_valid, description_msg = validate_description(description)
+    instructions_valid, instructions_msg = validate_instructions(md_text)
+    safety_valid, safety_msg = validate_safety(md_text)
+
+    results = {
+        "description": {
+            "valid": description_valid,
+            "message": description_msg,
+        },
+        "instructions": {
+            "valid": instructions_valid,
+            "message": instructions_msg,
+        },
+        "safety": {
+            "valid": safety_valid,
+            "message": safety_msg,
+        },
+    }
+
+    overall = all(section["valid"] for section in results.values())
+    return overall, results
 
 
 def _parse_github_repo_url(repo_url: str) -> tuple[str, str]:
@@ -248,6 +359,11 @@ class ValidateSkillContributionMutation(Mutation):
                         content = skill_file.read_text(encoding="utf-8")
                         if not content.strip():
                             add_violation("Repository", 0, "SKILLS.md/SKILL.md is empty")
+                        else:
+                            _, validation_results = validate_skill_markdown(content)
+                            for section, details in validation_results.items():
+                                if not details.get("valid"):
+                                    add_violation("Markdown", 0, f"{section}: {details.get('message')}")
                     except Exception as e:
                         add_violation("Repository", 0, f"Unable to read skill markdown: {str(e)}")
 
