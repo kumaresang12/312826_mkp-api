@@ -15,9 +15,9 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 -- =========================
 -- SKILL TABLE
 -- =========================
-CREATE TABLE ILL GENERATED ALWAYS AS IDENTITY,
-    contribution_id UUID NOT NULL DEFAULT uuid_generate_v4(),F NOT EXISTS neump.skill (
-    id INTEGER NOT NU
+CREATE TABLE IF NOT EXISTS neump.skill (
+    id INTEGER GENERATED ALWAYS AS IDENTITY,
+    contribution_id UUID NOT NULL DEFAULT uuid_generate_v4(),
     asset_id VARCHAR(100) NOT NULL,
     name VARCHAR(255) NOT NULL,
     description TEXT,
