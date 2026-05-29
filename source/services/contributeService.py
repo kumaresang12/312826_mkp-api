@@ -266,40 +266,44 @@ async def update_review_status( db_pool, agent_id: int, merge_ref: str ) -> bool
         return result == "UPDATE 1"
 
 
-async def update_skill_review_status(db_pool, skill_id: int, merge_ref: str) -> bool:
+async def update_skill_review_status(db_pool, skill_id: int, merge_ref: str, updated_by: str | None = None) -> bool:
     async with db_pool.acquire() as conn:
         result = await conn.execute(
             """
             UPDATE neump.skill
             SET status = 'in_review',
                 merge_ref = $1,
+                updated_by = $2,
                 last_updated = now()
-            WHERE id = $2
+            WHERE id = $3
             """,
             merge_ref,
+            updated_by,
             skill_id,
         )
 
         return result == "UPDATE 1"
 
 
-async def update_skill_approve_status(db_pool, skill_id: int) -> bool:
+async def update_skill_approve_status(db_pool, skill_id: int, updated_by: str | None = None) -> bool:
     async with db_pool.acquire() as conn:
         result = await conn.execute(
             """
             UPDATE neump.skill
             SET status = 'approved',
                 merge_ref = '',
+                updated_by = $1,
                 last_updated = now()
-            WHERE id = $1
+            WHERE id = $2
             """,
+            updated_by,
             skill_id,
         )
 
         return result == "UPDATE 1"
 
 
-async def update_skill_reject_status(db_pool, skill_id: int) -> bool:
+async def update_skill_reject_status(db_pool, skill_id: int, updated_by: str | None = None) -> bool:
     async with db_pool.acquire() as conn:
         result = await conn.execute(
             """
@@ -307,25 +311,29 @@ async def update_skill_reject_status(db_pool, skill_id: int) -> bool:
             SET status = 'rejected',
                 published = FALSE,
                 merge_ref = '',
+                updated_by = $1,
                 last_updated = now()
-            WHERE id = $1
+            WHERE id = $2
             """,
+            updated_by,
             skill_id,
         )
 
         return result == "UPDATE 1"
 
 
-async def update_skill_status(db_pool, skill_id: int, status: str) -> bool:
+async def update_skill_status(db_pool, skill_id: int, status: str, updated_by: str | None = None) -> bool:
     async with db_pool.acquire() as conn:
         result = await conn.execute(
             """
             UPDATE neump.skill
             SET status = $1,
+                updated_by = $2,
                 last_updated = now()
-            WHERE id = $2
+            WHERE id = $3
             """,
             status,
+            updated_by,
             skill_id,
         )
 
@@ -1192,16 +1200,17 @@ async def activate_agent_contribution(db_pool, agent_id: int) -> bool:
     return result == "UPDATE 1"
 
 
-async def activate_skill_contribution(db_pool, skill_id: int) -> bool:
+async def activate_skill_contribution(db_pool, skill_id: int, updated_by: str | None = None) -> bool:
     query = """
         UPDATE neump.skill
         SET published = TRUE,
+            updated_by = $1,
             last_updated = now()
-        WHERE id = $1
+        WHERE id = $2
     """
 
     async with db_pool.acquire() as connection:
-        result = await connection.execute(query, skill_id)
+        result = await connection.execute(query, updated_by, skill_id)
 
     return result == "UPDATE 1"
 

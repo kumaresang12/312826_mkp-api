@@ -186,6 +186,11 @@ class ValidateSkillContributionMutation(Mutation):
     async def mutate(self, info, **kwargs):
         violations = []
         temp_dir = None
+        user = info.context.get("user") if info and info.context else {}
+        updated_by = (
+            user.get("username")
+            or ((user.get("email") or "").split("@")[0] if isinstance(user, dict) else None)
+        ) if isinstance(user, dict) else None
 
         def add_violation(section, line, message):
             violations.append(SkillValidationViolation(section=section, line=line, message=message))
@@ -253,6 +258,7 @@ class ValidateSkillContributionMutation(Mutation):
                 db_pool=db_pool,
                 skill_id=kwargs["skill_id"],
                 status=db_status,
+                updated_by=updated_by,
             )
 
             if not updated:

@@ -25,6 +25,12 @@ class ApproveSkillContributionMutation(Mutation):
     @require_roles_with_response(ApproveContributionOutputSchema, ADMIN, REVIEWER)
     async def mutate(self, info, **kwargs):
         try:
+            user = info.context.get("user") if info and info.context else {}
+            updated_by = (
+                user.get("username")
+                or ((user.get("email") or "").split("@")[0] if isinstance(user, dict) else None)
+            ) if isinstance(user, dict) else None
+
             db_pool = await get_db_pool()
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
@@ -66,7 +72,8 @@ class ApproveSkillContributionMutation(Mutation):
 
             updated = await update_skill_approve_status(
                 db_pool=db_pool,
-                skill_id=kwargs["skill_id"]
+                skill_id=kwargs["skill_id"],
+                updated_by=updated_by,
             )
 
             if not updated:

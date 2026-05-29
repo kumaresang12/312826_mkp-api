@@ -23,6 +23,12 @@ class ActivateSkillContributionMutation(Mutation):
     @require_roles_with_response(ActivateSkillContributionResponseSchema, ADMIN, REVIEWER)
     async def mutate(self, info, **kwargs):
         try:
+            user = info.context.get("user") if info and info.context else {}
+            updated_by = (
+                user.get("username")
+                or ((user.get("email") or "").split("@")[0] if isinstance(user, dict) else None)
+            ) if isinstance(user, dict) else None
+
             db_pool = await get_db_pool()
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
@@ -47,7 +53,7 @@ class ActivateSkillContributionMutation(Mutation):
             file_path = f"contribution/skill/{contribution_id}/manifest/manifest.json"
             manifest_raw = await fetch_from_object_store(file_path=file_path, file_name="manifest.json")
 
-            updated = await activate_skill_contribution(db_pool, skill_id)
+            updated = await activate_skill_contribution(db_pool, skill_id, updated_by=updated_by)
             if not updated:
                 return ActivateSkillContributionResponseSchema(
                     status_code=500,
