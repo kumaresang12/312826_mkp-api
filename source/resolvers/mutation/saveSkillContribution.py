@@ -1,6 +1,7 @@
 from uuid import uuid4
 import json
 import os
+from datetime import datetime, timezone
 
 from graphene import Mutation, String, Int, NonNull, List, Boolean, JSONString
 from dotenv import load_dotenv
@@ -137,13 +138,11 @@ class SaveSkillContributionMutation(Mutation):
             if isinstance(manifest, str):
                 manifest = json.loads(manifest)
 
-            type_options = manifest.get("type_options") or {}
-            source_code = type_options.get("source_code") or {}
-            source_code["repo_url"] = repo_details["data"]["repo"]["url"]
-            source_code["feature_branch"] = repo_details["data"]["repo"]["feature_branch"]
-            source_code["provider"] = scm_type
-            type_options["source_code"] = source_code
-            manifest["type_options"] = type_options
+            source = manifest.get("source") or {}
+            source["repoUrl"] = repo_details["data"]["repo"]["url"]
+            source["branch"] = repo_details["data"]["repo"]["feature_branch"]
+            manifest["source"] = source
+            manifest["lastUpdated"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
             tool_response = await upload_to_object_store(
                 content=manifest,
