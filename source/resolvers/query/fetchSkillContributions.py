@@ -45,6 +45,8 @@ async def fetch_skill_contributions(root, info, **kwargs):
                 skill_type=row["skill_type"],
                 version=row["version"],
                 contribution_status=row["contribution_status"],
+                repo_url=row.get("repo_url"),
+                branch=row.get("branch"),
                 merge_ref=row["merge_ref"],
                 duration=row["duration"],
                 publisher=row["publisher"],

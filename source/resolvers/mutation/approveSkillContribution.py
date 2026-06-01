@@ -1,7 +1,7 @@
 from graphene import Mutation, String, Int, NonNull
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.approveContributionSchema import ApproveContributionOutputSchema
-from services.contributeService import update_skill_approve_status
+from services.contributeService import update_skill_approve_status, fetch_skill_details, build_skill_repo_identifier
 from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import merge_repo_pr
 from services.auth.contribution_authorization import require_roles_with_response
@@ -35,6 +35,14 @@ class ApproveSkillContributionMutation(Mutation):
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
 
+            skill = await fetch_skill_details(db_pool, kwargs["skill_id"])
+            if not skill:
+                return ApproveContributionOutputSchema(
+                    status_code=404,
+                    status_message="Failed",
+                    status_details="Skill contribution not found",
+                )
+
             scm_details = await fetch_scm_config()
             scm = scm_details[0]
 
@@ -54,16 +62,52 @@ class ApproveSkillContributionMutation(Mutation):
                 "GitLab": "gitlab",
             }.get(scm.scm_name)
 
+            skill_name = kwargs.get("name") or skill.get("name")
+            merge_ref = kwargs.get("merge_ref") or skill.get("merge_ref")
+
+            if not skill_name:
+                return ApproveContributionOutputSchema(
+                    status_code=400,
+                    status_message="Failed",
+                    status_details="Skill name is missing",
+                )
+
+            if not merge_ref:
+                return ApproveContributionOutputSchema(
+                    status_code=400,
+                    status_message="Failed",
+                    status_details="Merge reference is missing",
+                )
+
+            repo_identifier = build_skill_repo_identifier(organization, skill_name)
+
+            if not repo_identifier or "/" not in repo_identifier:
+                return ApproveContributionOutputSchema(
+                    status_code=400,
+                    status_message="Failed",
+                    status_details="Unable to build repository identifier",
+                )
+
             merge_details = await merge_repo_pr(
                 base_url=base_url,
-                repo=f"{organization}/{kwargs['name'].replace(' ', '')}",
+                repo=repo_identifier,
                 token=token_name.strip(),
-                merge_ref=kwargs["merge_ref"],
+                merge_ref=merge_ref,
                 mcp_servers=MCP_SERVERS,
                 scm_type=scm_type
             )
 
-            if not merge_details or merge_details.get("status") == "error" or not merge_details.get("data") or not merge_details["data"].get("target_branch"):
+            merged_default_branch = (
+                merge_details.get("data", {}).get("target_branch")
+                if merge_details and isinstance(merge_details, dict)
+                else None
+            ) or (
+                merge_details.get("data", {}).get("default_branch")
+                if merge_details and isinstance(merge_details, dict)
+                else None
+            )
+
+            if not merge_details or merge_details.get("status") == "error" or not merge_details.get("data") or not merged_default_branch:
                 return ApproveContributionOutputSchema(
                     status_code=500,
                     status_message="Failed",
@@ -73,6 +117,7 @@ class ApproveSkillContributionMutation(Mutation):
             updated = await update_skill_approve_status(
                 db_pool=db_pool,
                 skill_id=kwargs["skill_id"],
+                branch=merged_default_branch,
                 updated_by=updated_by,
             )
 

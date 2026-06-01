@@ -1,7 +1,7 @@
 from graphene import Mutation, String, Int, NonNull
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.reviewContributionSchema import ReviewContributionOutputSchema
-from services.contributeService import update_skill_review_status
+from services.contributeService import update_skill_review_status, fetch_skill_details, build_skill_repo_identifier
 from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import create_repo_pr
 from services.auth.contribution_authorization import require_roles_with_response
@@ -35,6 +35,14 @@ class ReviewSkillContributionMutation(Mutation):
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
 
+            skill = await fetch_skill_details(db_pool, kwargs["skill_id"])
+            if not skill:
+                return ReviewContributionOutputSchema(
+                    status_code=404,
+                    status_message="Failed",
+                    status_details="Skill contribution not found",
+                )
+
             scm_details = await fetch_scm_config()
             scm = scm_details[0]
 
@@ -54,12 +62,38 @@ class ReviewSkillContributionMutation(Mutation):
                 "GitLab": "gitlab",
             }.get(scm.scm_name)
 
+            skill_name = kwargs.get("name") or skill.get("name")
+            skill_branch = kwargs.get("branch") or skill.get("branch")
+
+            if not skill_name:
+                return ReviewContributionOutputSchema(
+                    status_code=400,
+                    status_message="Failed",
+                    status_details="Skill name is missing",
+                )
+
+            if not skill_branch:
+                return ReviewContributionOutputSchema(
+                    status_code=400,
+                    status_message="Failed",
+                    status_details="Skill branch is missing",
+                )
+
+            repo_identifier = build_skill_repo_identifier(organization, skill_name)
+
+            if not repo_identifier or "/" not in repo_identifier:
+                return ReviewContributionOutputSchema(
+                    status_code=400,
+                    status_message="Failed",
+                    status_details="Unable to build repository identifier",
+                )
+
             pr_details = await create_repo_pr(
                 base_url=base_url,
-                repo=f"{organization}/{kwargs['name'].replace(' ', '')}",
+                repo=repo_identifier,
                 token=token_name.strip(),
-                branch=kwargs["branch"],
-                title=f"{kwargs['name']} skill contribution",
+                branch=skill_branch,
+                title=f"{skill_name} skill contribution",
                 description="",
                 mcp_servers=MCP_SERVERS,
                 scm_type=scm_type

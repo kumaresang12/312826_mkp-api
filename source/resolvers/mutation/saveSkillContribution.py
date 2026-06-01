@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.saveSkillContributionSchema import SaveSkillContributionOutputSchema
-from services.contributeService import create_skill, upload_to_object_store
+from services.contributeService import create_skill, upload_to_object_store, build_skill_repo_name
 from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import create_repo
 from services.auth.contribution_authorization import require_roles_with_response
@@ -82,7 +82,7 @@ class SaveSkillContributionMutation(Mutation):
             repo_details = await create_repo(
                 base_url=base_url,
                 org_name=organization,
-                repo_name=kwargs["name"],
+                repo_name=build_skill_repo_name(kwargs["name"]),
                 admin_token=token_name.strip(),
                 collaborator_username=kwargs["created_by"],
                 visibility="private",
@@ -97,10 +97,31 @@ class SaveSkillContributionMutation(Mutation):
                 or not repo_details.get("data")
                 or not repo_details["data"].get("repo")
             ):
+                repo_error_message = (
+                    repo_details.get("message", "Repository creation failed") if repo_details else "Repository creation failed"
+                )
+                if "Name has already been taken" in str(repo_error_message):
+                    repo_error_message = "Repository for this skill name already exists. Please use a different skill name."
+
                 return SaveSkillContributionOutputSchema(
                     status_code=500,
                     status_message="Failed",
-                    status_details=repo_details.get("message", "Repository creation failed") if repo_details else "Repository creation failed",
+                    status_details=repo_error_message,
+                    contribution_id=None,
+                    skill_id=None,
+                    repo_url=None,
+                    branch=None,
+                    final_manifest=None,
+                )
+
+            repo_url = repo_details["data"]["repo"].get("url")
+            feature_branch = repo_details["data"]["repo"].get("feature_branch")
+
+            if not repo_url or not feature_branch:
+                return SaveSkillContributionOutputSchema(
+                    status_code=500,
+                    status_message="Failed",
+                    status_details="Repository URL or feature branch missing from repository creation response",
                     contribution_id=None,
                     skill_id=None,
                     repo_url=None,
@@ -113,8 +134,8 @@ class SaveSkillContributionMutation(Mutation):
             data = {
                 **kwargs,
                 "contribution_id": contribution_id,
-                "repo_url": repo_details["data"]["repo"]["url"],
-                "branch": repo_details["data"]["repo"]["feature_branch"],
+                "repo_url": repo_url,
+                "branch": feature_branch,
             }
 
             created, skill_id, reason = await create_skill(
@@ -139,8 +160,8 @@ class SaveSkillContributionMutation(Mutation):
                 manifest = json.loads(manifest)
 
             source = manifest.get("source") or {}
-            source["repoUrl"] = repo_details["data"]["repo"]["url"]
-            source["branch"] = repo_details["data"]["repo"]["feature_branch"]
+            source["repoUrl"] = repo_url
+            source["branch"] = feature_branch
             manifest["source"] = source
             manifest["lastUpdated"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
@@ -171,8 +192,8 @@ class SaveSkillContributionMutation(Mutation):
                 status_details="Skill contribution submitted successfully",
                 contribution_id=str(contribution_id),
                 skill_id=skill_id,
-                repo_url=repo_details["data"]["repo"]["url"],
-                branch=repo_details["data"]["repo"]["feature_branch"],
+                repo_url=repo_url,
+                branch=feature_branch,
                 final_manifest=manifest,
             )
 

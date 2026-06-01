@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS neump.skill (
     published BOOLEAN DEFAULT FALSE,
     active BOOLEAN DEFAULT TRUE,
     status VARCHAR(50) DEFAULT 'draft',
+    repo_url VARCHAR(500),
+    branch VARCHAR(255),
     merge_ref VARCHAR(255),
     catalog INTEGER[],
     catalog_data INTEGER[],
@@ -83,11 +85,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_skill_name_ci
 CREATE OR REPLACE FUNCTION neump.skill_name_guard()
 RETURNS TRIGGER AS $$
 BEGIN
+    NEW.name := btrim(NEW.name);
+
+    IF NEW.name = '' THEN
+        RAISE EXCEPTION 'Skill name cannot be empty';
+    END IF;
+
     IF EXISTS (
         SELECT 1
         FROM neump.skill s
-        WHERE lower(btrim(s.name)) = lower(btrim(NEW.name))
-          AND (TG_OP = 'INSERT' OR s.id <> NEW.id)
+        WHERE lower(btrim(s.name)) = lower(NEW.name)
+          AND s.id IS DISTINCT FROM NEW.id
     ) THEN
         RAISE EXCEPTION 'Skill name "%" already exists. Please choose a different name.', NEW.name
             USING ERRCODE = '23505';

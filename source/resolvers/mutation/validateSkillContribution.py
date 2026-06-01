@@ -19,7 +19,7 @@ from schemas.graphql.validateSkillContributionSchema import (
     ValidateSkillContributionOutputSchema,
     SkillValidationViolation,
 )
-from services.contributeService import update_skill_status
+from services.contributeService import update_skill_status, fetch_skill_details
 from services.fetchSCMConfigService import fetch_scm_config
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
@@ -276,8 +276,8 @@ async def clone_repo(
 class ValidateSkillContributionMutation(Mutation):
     class Arguments:
         skill_id = NonNull(Int)
-        repo_url = NonNull(String)
-        branch = NonNull(String)
+        repo_url = String()
+        branch = String()
         name = String()
         contribution_id = String()
         is_executable = Boolean(default_value=False)
@@ -327,25 +327,43 @@ class ValidateSkillContributionMutation(Mutation):
                 }
             }
 
-            contribution_id = kwargs.get("contribution_id") or str(kwargs["skill_id"])
-            skill_name = kwargs.get("name") or "skill"
+            skill_details = await fetch_skill_details(db_pool, kwargs["skill_id"])
+            if not skill_details:
+                return ValidateSkillContributionOutputSchema(
+                    status_code=404,
+                    status_message="Skill contribution not found",
+                    result="FAIL",
+                    skill_id=kwargs["skill_id"],
+                    violations=violations,
+                )
+
+            repo_url = kwargs.get("repo_url") or skill_details.get("repo_url")
+            branch = kwargs.get("branch") or skill_details.get("branch")
+            contribution_id = kwargs.get("contribution_id") or str(skill_details.get("contribution_id") or kwargs["skill_id"])
+            skill_name = kwargs.get("name") or skill_details.get("name") or "skill"
+
+            if not repo_url:
+                add_violation("Repository", 0, "repo_url is missing for this skill contribution")
+            if not branch:
+                add_violation("Repository", 0, "branch is missing for this skill contribution")
 
             temp_dir = Path(tempfile.mkdtemp(prefix="skill_validation_"))
 
-            try:
-                workspace = await clone_repo(
-                    repo_url=kwargs["repo_url"],
-                    token=token_name.strip(),
-                    agent_name=skill_name,
-                    base_dir=temp_dir,
-                    contribution_id=contribution_id,
-                    branch=kwargs["branch"],
-                    scm_type=scm_type,
-                    mcp_servers=mcp_servers,
-                )
-            except Exception as e:
-                add_violation("Repository", 0, f"Failed to download/extract repository: {str(e)}")
-                workspace = None
+            workspace = None
+            if repo_url and branch:
+                try:
+                    workspace = await clone_repo(
+                        repo_url=repo_url,
+                        token=token_name.strip(),
+                        agent_name=skill_name,
+                        base_dir=temp_dir,
+                        contribution_id=contribution_id,
+                        branch=branch,
+                        scm_type=scm_type,
+                        mcp_servers=mcp_servers,
+                    )
+                except Exception as e:
+                    add_violation("Repository", 0, f"Failed to download/extract repository: {str(e)}")
 
             if workspace:
                 skill_file = ValidateSkillContributionMutation._find_file(

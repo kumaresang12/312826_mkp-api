@@ -15,6 +15,26 @@ from services.encryption.encryptionData import decrypt_key
 if os.path.exists(".env"):
     load_dotenv()
 
+
+def build_skill_repo_name(name: str | None) -> str:
+    if not name or not isinstance(name, str):
+        return ""
+
+    words = [word for word in name.split() if word]
+    if len(words) <= 1:
+        return words[0] if words else ""
+
+    return "".join(word[:1].upper() + word[1:] for word in words)
+
+
+def build_skill_repo_identifier(organization: str | None, name: str | None) -> str:
+    repo_name = build_skill_repo_name(name)
+
+    if organization:
+        return f"{organization}/{repo_name}"
+
+    return repo_name
+
 async def create_agent(db_pool, **data):
     try:
         async with db_pool.acquire() as conn:
@@ -78,6 +98,8 @@ async def create_skill(db_pool, **data):
                     published,
                     active,
                     status,
+                    repo_url,
+                    branch,
                     merge_ref,
                     catalog,
                     catalog_data,
@@ -89,8 +111,8 @@ async def create_skill(db_pool, **data):
                 )
                 VALUES (
                     $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-                    $11,$12,$13,$14,$15,$16,$17,
-                    $18,$19,$20,$21::jsonb,$22,$23
+                    $11,$12,$13,$14,$15,$16,$17,$18,
+                    $19,$20,$21,$22,$23::jsonb,$24,$25
                 )
                 RETURNING id
                 """,
@@ -109,6 +131,8 @@ async def create_skill(db_pool, **data):
                 False,
                 True,
                 "submitted",
+                data.get("repo_url"),
+                data.get("branch"),
                 "",
                 data.get("catalog", []),
                 data.get("catalog_data", []),
@@ -285,17 +309,19 @@ async def update_skill_review_status(db_pool, skill_id: int, merge_ref: str, upd
         return result == "UPDATE 1"
 
 
-async def update_skill_approve_status(db_pool, skill_id: int, updated_by: str | None = None) -> bool:
+async def update_skill_approve_status(db_pool, skill_id: int, branch: str | None = None, updated_by: str | None = None) -> bool:
     async with db_pool.acquire() as conn:
         result = await conn.execute(
             """
             UPDATE neump.skill
             SET status = 'approved',
+                branch = COALESCE($1, branch),
                 merge_ref = '',
-                updated_by = $1,
+                updated_by = $2,
                 last_updated = now()
-            WHERE id = $2
+            WHERE id = $3
             """,
+            branch,
             updated_by,
             skill_id,
         )
@@ -739,6 +765,8 @@ async def fetch_skills_for_contributions(db_pool, user: dict, skill_name: str | 
             s.type AS skill_type,
             s.version,
             s.status AS contribution_status,
+            s.repo_url,
+            s.branch,
             s.merge_ref,
             s.publisher,
             s.department,
@@ -1155,6 +1183,10 @@ async def fetch_skill_details(db_pool, skill_id: int):
         SELECT
             id,
             contribution_id,
+            name,
+            repo_url,
+            branch,
+            merge_ref,
             status,
             active
         FROM neump.skill

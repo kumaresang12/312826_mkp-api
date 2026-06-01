@@ -1,7 +1,7 @@
 from graphene import Mutation, String, Int, NonNull
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.rejectContributionSchema import RejectContributionOutputSchema
-from services.contributeService import update_skill_reject_status
+from services.contributeService import update_skill_reject_status, fetch_skill_details, build_skill_repo_identifier
 from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import reject_repo_pr
 from services.auth.contribution_authorization import require_roles_with_response
@@ -35,6 +35,14 @@ class RejectSkillContributionMutation(Mutation):
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
 
+            skill = await fetch_skill_details(db_pool, kwargs["skill_id"])
+            if not skill:
+                return RejectContributionOutputSchema(
+                    status_code=404,
+                    status_message="Failed",
+                    status_details="Skill contribution not found",
+                )
+
             scm_details = await fetch_scm_config()
             scm = scm_details[0]
 
@@ -54,11 +62,37 @@ class RejectSkillContributionMutation(Mutation):
                 "GitLab": "gitlab",
             }.get(scm.scm_name)
 
+            skill_name = kwargs.get("name") or skill.get("name")
+            merge_ref = kwargs.get("merge_ref") or skill.get("merge_ref")
+
+            if not skill_name:
+                return RejectContributionOutputSchema(
+                    status_code=400,
+                    status_message="Failed",
+                    status_details="Skill name is missing",
+                )
+
+            if not merge_ref:
+                return RejectContributionOutputSchema(
+                    status_code=400,
+                    status_message="Failed",
+                    status_details="Merge reference is missing",
+                )
+
+            repo_identifier = build_skill_repo_identifier(organization, skill_name)
+
+            if not repo_identifier or "/" not in repo_identifier:
+                return RejectContributionOutputSchema(
+                    status_code=400,
+                    status_message="Failed",
+                    status_details="Unable to build repository identifier",
+                )
+
             reject_details = await reject_repo_pr(
                 base_url=base_url,
-                repo=f"{organization}/{kwargs['name'].replace(' ', '')}",
+                repo=repo_identifier,
                 token=token_name.strip(),
-                merge_ref=kwargs["merge_ref"],
+                merge_ref=merge_ref,
                 mcp_servers=MCP_SERVERS,
                 scm_type=scm_type
             )

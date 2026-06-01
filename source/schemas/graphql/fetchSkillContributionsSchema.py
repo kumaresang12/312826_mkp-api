@@ -10,6 +10,8 @@ class SkillContributionItemModel(graphene.ObjectType):
     skill_type = graphene.String()
     version = graphene.String()
     contribution_status = graphene.String()
+    repo_url = graphene.String()
+    branch = graphene.String()
     merge_ref = graphene.String()
     duration = graphene.String()
     publisher = graphene.String()
