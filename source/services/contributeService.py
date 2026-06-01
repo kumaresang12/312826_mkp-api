@@ -1236,6 +1236,7 @@ async def activate_skill_contribution(db_pool, skill_id: int, updated_by: str | 
     query = """
         UPDATE neump.skill
         SET published = TRUE,
+            deployed = TRUE,
             updated_by = $1,
             last_updated = now()
         WHERE id = $2
