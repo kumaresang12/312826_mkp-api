@@ -43,6 +43,7 @@ async def fetch_skill_contributions(root, info, **kwargs):
                 asset_id=row["asset_id"],
                 name=row["name"],
                 skill_type=row["skill_type"],
+                executable=row.get("executable"),
                 version=row["version"],
                 contribution_status=row["contribution_status"],
                 repo_url=row.get("repo_url"),

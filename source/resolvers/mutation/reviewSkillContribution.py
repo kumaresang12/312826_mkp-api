@@ -1,4 +1,4 @@
-from graphene import Mutation, String, Int, NonNull
+from graphene import Mutation, Int, NonNull
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.reviewContributionSchema import ReviewContributionOutputSchema
 from services.contributeService import update_skill_review_status, fetch_skill_details, build_skill_repo_identifier
@@ -17,8 +17,6 @@ if(os.path.exists(".env")):
 class ReviewSkillContributionMutation(Mutation):
     class Arguments:
         skill_id = NonNull(Int)
-        name = String()
-        branch = String()
 
     Output = ReviewContributionOutputSchema
 
@@ -43,6 +41,27 @@ class ReviewSkillContributionMutation(Mutation):
                     status_details="Skill contribution not found",
                 )
 
+            if (skill.get("type") or "").strip().lower() == "deployed":
+                updated = await update_skill_review_status(
+                    db_pool=db_pool,
+                    skill_id=kwargs["skill_id"],
+                    merge_ref="",
+                    updated_by=updated_by,
+                )
+
+                if not updated:
+                    return ReviewContributionOutputSchema(
+                        status_code=500,
+                        status_message="Failed",
+                        status_details="Review status update failed",
+                    )
+
+                return ReviewContributionOutputSchema(
+                    status_code=200,
+                    status_message="Success",
+                    status_details="Skill moved to review successfully",
+                )
+
             scm_details = await fetch_scm_config()
             scm = scm_details[0]
 
@@ -62,8 +81,8 @@ class ReviewSkillContributionMutation(Mutation):
                 "GitLab": "gitlab",
             }.get(scm.scm_name)
 
-            skill_name = kwargs.get("name") or skill.get("name")
-            skill_branch = kwargs.get("branch") or skill.get("branch")
+            skill_name = skill.get("name")
+            skill_branch = skill.get("branch")
 
             if not skill_name:
                 return ReviewContributionOutputSchema(

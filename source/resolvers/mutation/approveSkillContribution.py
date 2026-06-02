@@ -1,4 +1,4 @@
-from graphene import Mutation, String, Int, NonNull
+from graphene import Mutation, Int, NonNull
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.approveContributionSchema import ApproveContributionOutputSchema
 from services.contributeService import update_skill_approve_status, fetch_skill_details, build_skill_repo_identifier
@@ -17,8 +17,6 @@ if(os.path.exists(".env")):
 class ApproveSkillContributionMutation(Mutation):
     class Arguments:
         skill_id = NonNull(Int)
-        name = String()
-        merge_ref = String()
 
     Output = ApproveContributionOutputSchema
 
@@ -43,6 +41,27 @@ class ApproveSkillContributionMutation(Mutation):
                     status_details="Skill contribution not found",
                 )
 
+            if (skill.get("type") or "").strip().lower() == "deployed":
+                updated = await update_skill_approve_status(
+                    db_pool=db_pool,
+                    skill_id=kwargs["skill_id"],
+                    branch=None,
+                    updated_by=updated_by,
+                )
+
+                if not updated:
+                    return ApproveContributionOutputSchema(
+                        status_code=500,
+                        status_message="Failed",
+                        status_details="Approval status update failed",
+                    )
+
+                return ApproveContributionOutputSchema(
+                    status_code=200,
+                    status_message="Success",
+                    status_details="Skill approved successfully",
+                )
+
             scm_details = await fetch_scm_config()
             scm = scm_details[0]
 
@@ -62,8 +81,8 @@ class ApproveSkillContributionMutation(Mutation):
                 "GitLab": "gitlab",
             }.get(scm.scm_name)
 
-            skill_name = kwargs.get("name") or skill.get("name")
-            merge_ref = kwargs.get("merge_ref") or skill.get("merge_ref")
+            skill_name = skill.get("name")
+            merge_ref = skill.get("merge_ref")
 
             if not skill_name:
                 return ApproveContributionOutputSchema(

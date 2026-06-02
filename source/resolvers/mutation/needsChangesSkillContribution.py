@@ -1,7 +1,7 @@
 from graphene import Mutation, Int, NonNull
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.needsChangesContributionSchema import NeedsChangesContributionOutputSchema
-from services.contributeService import update_skill_status
+from services.contributeService import update_skill_status, fetch_skill_details
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, REVIEWER
 
@@ -30,6 +30,14 @@ class NeedsChangesSkillContributionMutation(Mutation):
             db_pool = await get_db_pool()
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
+
+            skill = await fetch_skill_details(db_pool, kwargs["skill_id"])
+            if not skill:
+                return NeedsChangesContributionOutputSchema(
+                    status_code=404,
+                    status_message="Failed",
+                    status_details="Skill contribution not found"
+                )
 
             updated = await update_skill_status(
                 db_pool=db_pool,

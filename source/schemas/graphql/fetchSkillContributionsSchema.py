@@ -8,6 +8,7 @@ class SkillContributionItemModel(graphene.ObjectType):
     asset_id = graphene.String()
     name = graphene.String()
     skill_type = graphene.String()
+    executable = graphene.Boolean()
     version = graphene.String()
     contribution_status = graphene.String()
     repo_url = graphene.String()

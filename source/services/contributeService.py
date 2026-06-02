@@ -70,13 +70,6 @@ async def create_agent(db_pool, **data):
 async def create_skill(db_pool, **data):
     try:
         async with db_pool.acquire() as conn:
-            existing = await conn.fetchval(
-                "SELECT id FROM neump.skill WHERE name = $1",
-                data.get("name")
-            )
-            if existing:
-                return False, None, "Skill already exists"
-
             usage = data.get("usage")
             usage_json = json.dumps(usage) if usage is not None else json.dumps({"rating": "4.8", "total_runs": "10"})
 
@@ -146,6 +139,12 @@ async def create_skill(db_pool, **data):
         return True, skill_id, None
 
     except Exception as e:
+        if getattr(e, "sqlstate", None) == "23505":
+            return False, None, "Skill name already exists"
+
+        if "Skill name" in str(e) and "already exists" in str(e):
+            return False, None, "Skill name already exists"
+
         return False, None, str(e)
     
 async def get_validations_by_names(db_pool, validators: list, department_id: int):
@@ -763,6 +762,7 @@ async def fetch_skills_for_contributions(db_pool, user: dict, skill_name: str | 
             s.asset_id,
             s.name,
             s.type AS skill_type,
+            s.executable,
             s.version,
             s.status AS contribution_status,
             s.repo_url,
@@ -1184,6 +1184,8 @@ async def fetch_skill_details(db_pool, skill_id: int):
             id,
             contribution_id,
             name,
+            type,
+            executable,
             repo_url,
             branch,
             merge_ref,
