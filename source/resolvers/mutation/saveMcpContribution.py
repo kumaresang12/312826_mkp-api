@@ -128,6 +128,15 @@ class SaveMcpContribution(graphene.Mutation):
             has_auth_details = isinstance(auth_details, dict) and len(auth_details) > 0
 
             async with db_pool.acquire() as connection:
+                existing_mcp = await connection.fetchval("SELECT 1 FROM neump.mcp WHERE LOWER(name) = LOWER($1) LIMIT 1", payload.get("name"))
+
+                if existing_mcp:
+                    return SaveMcpContributionOutput(
+                        status="failed",
+                        status_message="MCP already exists",
+                        data=SaveMcpContributionData(mcp_details=[]),
+                    )
+
                 async with connection.transaction():
                     try:
                         created = await connection.fetchrow(
