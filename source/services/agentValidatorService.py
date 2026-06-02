@@ -355,6 +355,12 @@ async def validate_ui_response_time(
 
 async def validate_security_headers(url, headers=None):
     warnings = []
+    security_headers = {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": ["DENY", "SAMEORIGIN"],
+            "Strict-Transport-Security": None,
+            "Content-Security-Policy": None,
+        }
 
     try:
         async with httpx.AsyncClient(
@@ -366,13 +372,6 @@ async def validate_security_headers(url, headers=None):
                 url,
                 headers=headers or {}
             )
-
-        security_headers = {
-            "X-Content-Type-Options": "nosniff",
-            "X-Frame-Options": ["DENY", "SAMEORIGIN"],
-            "Strict-Transport-Security": None,
-            "Content-Security-Policy": None,
-        }
 
         for header, expected in security_headers.items():
             actual = response.headers.get(header)
