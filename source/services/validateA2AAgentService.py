@@ -78,8 +78,50 @@ def response_obj(
     return {
         "status_code": status_code,
         "status_message": status_message,
-        "data": data or {},
+        "data": build_a2a_agent_response_data(status_code, status_message, data),
     }
+
+
+def build_a2a_agent_response_data(
+    status_code: int,
+    status_message: str,
+    data: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    data = data.copy() if isinstance(data, dict) else {}
+
+    llm_analysis = data.get("llm_analysis")
+    agent_name = data.get("agentName") or data.get("agent_name") or "Solution Configuration Agent"
+    warnings = data.get("warnings")
+    if warnings is None:
+        warnings = []
+
+    endpoint_warning = data.get("endpoint_warning")
+    if isinstance(endpoint_warning, dict):
+        endpoint_warning_text = endpoint_warning.get("warning")
+        if endpoint_warning_text and endpoint_warning_text not in warnings:
+            warnings.append(endpoint_warning_text)
+
+    suggestions = data.get("suggestions")
+    if suggestions is None:
+        suggestions = []
+        if llm_analysis:
+            suggestions.append(llm_analysis)
+
+    base_data = {
+        "validManifest": data.get("validManifest", status_code == 200),
+        "validA2Aagent": data.get("validA2Aagent", status_code == 200),
+        "errors": data.get("errors") if data.get("errors") is not None else (
+            [status_message] if status_code != 200 else None
+        ),
+        "warnings": warnings,
+        "suggestions": suggestions,
+        "agentName": agent_name,
+        "agentMode": data.get("agentMode", data.get("agent_mode", "a2aagent")),
+    }
+
+    # Preserve existing data fields, while ensuring the requested static fields are always present.
+    merged = {**base_data, **data}
+    return merged
 
 
 def scrub_sensitive_data(obj: Any, depth: int = 0, max_depth: int = 10) -> Any:
@@ -949,6 +991,11 @@ async def validate_a2a_agent_service(
         deployment = input_data.get("deployment", {})
         agent_as_a2a = deployment.get("agentAsA2A", {})
 
+        common_response_data = {
+            "agentName": agent_name,
+            "agentMode": "A2A",
+        }
+
         manifest_data = manifest_file if manifest_file is not None else input_data.get("manifestFile")
         if manifest_data is None:
             llm_analysis = await get_llm_analysis_for_failed_response(
@@ -958,7 +1005,7 @@ async def validate_a2a_agent_service(
             return response_obj(
                 400,
                 "Manifest file is required for A2A validation",
-                {"field": "manifestFile", "llm_analysis": llm_analysis},
+                {**common_response_data, "field": "manifestFile", "llm_analysis": llm_analysis},
             )
 
         if isinstance(manifest_data, str):
@@ -972,7 +1019,7 @@ async def validate_a2a_agent_service(
                 return response_obj(
                     400,
                     "Unable to parse manifestFile JSON",
-                    {"error": str(exc), "llm_analysis": llm_analysis},
+                    {**common_response_data, "error": str(exc), "llm_analysis": llm_analysis},
                 )
 
         if not isinstance(manifest_data, dict):
@@ -983,11 +1030,16 @@ async def validate_a2a_agent_service(
             return response_obj(
                 400,
                 "manifestFile must be a JSON object",
-                {"field": "manifestFile", "llm_analysis": llm_analysis},
+                {**common_response_data, "field": "manifestFile", "llm_analysis": llm_analysis},
             )
 
         if not agent_name:
             agent_name = get_agent_name_from_manifest(manifest_data)
+
+        common_response_data = {
+            "agentName": agent_name,
+            "agentMode": "A2A",
+        }
 
         if not agent_as_a2a.get("enabled", False):
             llm_analysis = await get_llm_analysis_for_failed_response(
@@ -997,7 +1049,7 @@ async def validate_a2a_agent_service(
             return response_obj(
                 400,
                 "A2A is not enabled in input JSON",
-                {"field": "deployment.agentAsA2A.enabled", "llm_analysis": llm_analysis},
+                {**common_response_data, "field": "deployment.agentAsA2A.enabled", "llm_analysis": llm_analysis},
             )
 
         server = agent_as_a2a.get("server", {})
@@ -1012,7 +1064,7 @@ async def validate_a2a_agent_service(
             return response_obj(
                 400,
                 "Manifest invocation endpoint is missing or invalid",
-                {"manifest_agent_url": manifest_agent_url, "llm_analysis": llm_analysis},
+                {**common_response_data, "manifest_agent_url": manifest_agent_url, "llm_analysis": llm_analysis},
             )
 
         if not agent_card_url:
@@ -1023,7 +1075,7 @@ async def validate_a2a_agent_service(
             return response_obj(
                 400,
                 "Missing deployment.agentAsA2A.server.agent_card_path_url",
-                {"llm_analysis": llm_analysis},
+                {**common_response_data, "llm_analysis": llm_analysis},
             )
 
         submitted_agent_url = manifest_agent_url
@@ -1052,7 +1104,7 @@ async def validate_a2a_agent_service(
             return response_obj(
                 400,
                 "agentName is required for A2A validation and auth lookup",
-                {"field": "agentName", "llm_analysis": llm_analysis},
+                {**common_response_data, "field": "agentName", "llm_analysis": llm_analysis},
             )
 
         db_pool = await get_db_pool()
@@ -1157,7 +1209,7 @@ async def validate_a2a_agent_service(
             return response_obj(
                 400,
                 "Agent card required field validation failed",
-                {"errors": required_field_errors, "agent_card": agent_card, "llm_analysis": llm_analysis},
+                {**common_response_data, "errors": required_field_errors, "agent_card": agent_card, "llm_analysis": llm_analysis},
             )
 
         agent_url = get_agent_execution_url_from_card(agent_card)
@@ -1170,6 +1222,7 @@ async def validate_a2a_agent_service(
                 400,
                 "Agent execution URL not found in Agent Card",
                 {
+                    **common_response_data,
                     "submitted_agent_url": submitted_agent_url,
                     "agent_card_url": agent_card_url,
                     "llm_analysis": llm_analysis,
@@ -1187,6 +1240,7 @@ async def validate_a2a_agent_service(
                 422,
                 "Agent Card execution URL does not match manifest invocation URL",
                 {
+                    **common_response_data,
                     "agent_card_execution_url": agent_url,
                     "agent_manifest_url": manifest_agent_url,
                     "llm_analysis": llm_analysis,
@@ -1211,6 +1265,7 @@ async def validate_a2a_agent_service(
                 422,
                 "Agent manifest health checks failed",
                 {
+                    **common_response_data,
                     "agent_card_execution_url": agent_url,
                     "agent_manifest_url": manifest_agent_url,
                     "manifest_health_result": manifest_health_result,
@@ -1240,6 +1295,7 @@ async def validate_a2a_agent_service(
                         200,
                         "A2A agent validated successfully via manifest fallback",
                         {
+                            **common_response_data,
                             "submitted_agent_url": submitted_agent_url,
                             "agent_card_execution_url": agent_url,
                             "agent_card_url": agent_card_url,
@@ -1268,6 +1324,7 @@ async def validate_a2a_agent_service(
                 400,
                 "A2A SDK failed to send validation message to agent",
                 {
+                    **common_response_data,
                     "submitted_agent_url": submitted_agent_url,
                     "agent_card_execution_url": agent_url,
                     "agent_card_url": agent_card_url,
@@ -1297,6 +1354,7 @@ async def validate_a2a_agent_service(
                         200,
                         "A2A agent validated successfully via manifest fallback",
                         {
+                            **common_response_data,
                             "submitted_agent_url": submitted_agent_url,
                             "agent_card_execution_url": agent_url,
                             "agent_card_url": agent_card_url,
@@ -1332,6 +1390,7 @@ async def validate_a2a_agent_service(
                 422,
                 "Agent responded, but response is not a valid task or message",
                 {
+                    **common_response_data,
                     "submitted_agent_url": submitted_agent_url,
                     "agent_card_execution_url": agent_url,
                     "agent_card_url": agent_card_url,
@@ -1354,6 +1413,7 @@ async def validate_a2a_agent_service(
             200,
             "A2A agent validated successfully",
             {
+                **common_response_data,
                 "submitted_agent_url": submitted_agent_url,
                 "agent_card_execution_url": agent_url,
                 "agent_card_url": agent_card_url,
@@ -1377,4 +1437,4 @@ async def validate_a2a_agent_service(
             {"error": str(exc)},
             "unexpected_error",
         )
-        return response_obj(500, "Unexpected validation error", {"error": str(exc), "llm_analysis": llm_analysis})
+        return response_obj(500, "Unexpected validation error", {**common_response_data, "error": str(exc), "llm_analysis": llm_analysis})
