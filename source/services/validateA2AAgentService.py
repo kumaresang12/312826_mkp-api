@@ -12,7 +12,7 @@ from a2a.utils.constants import AGENT_CARD_WELL_KNOWN_PATH
 from connector.database.postgresConnector import get_db_pool
 from services.agentAuthenticationServicegraphql import get_auth_by_agent_name
 from services.encryption.encryptionData import decrypt_key
-from services.mcpValidatorService import fetch_oauth_token
+from services.mcpOnlyValidatorService import fetch_oauth_token
 from langchain_openai import AzureChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
 
@@ -1155,7 +1155,6 @@ async def validate_a2a_agent_service(
 
         elif auth_type in ["oauth", "oauth2"]:
             try:
-                from services.mcpValidatorService import fetch_oauth_token
                 token = await fetch_oauth_token(auth_record)
                 auth = {
                     "type": "oauth2",
