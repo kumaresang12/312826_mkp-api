@@ -4,8 +4,10 @@ from schemas.graphql.fetchVectorConfigSchema import (
     fetchVectorConfigOutputSchema
 )
 from services.languageTranslationService import get_agents
+from services.auth.check_kcrole_settings import check_roles_data_list
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, USER, REVIEWER
 
-
+@check_roles_data_list(fetchVectorConfigOutputSchema, ADMIN, CONTRIBUTOR, USER, REVIEWER)
 async def fetch_vectorConfig(root, info, **kwargs):
     try:
         db_pool = await get_db_pool()

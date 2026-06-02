@@ -60,6 +60,7 @@ from schemas.graphql.fetchDepartmentCatalogSchema import FetchDepartmentCatalogR
 from schemas.graphql.updateDepartmentCatalogSchema import UpdateDepartmentCatalogResponseType
 from schemas.graphql.fetchMcpContributionsSchema import FetchMcpContributionsOutputSchema
 from schemas.graphql.mcpConnectContributionSchema import McpConnectContributionOutput
+from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 
 
 #Query
@@ -179,6 +180,16 @@ from resolvers.mutation.activateMcpContribution import ActivateMcpContribution
 from resolvers.mutation.packageUpdateDeployStatusMutation import PackageUpdateDeployStatusMutation
 from resolvers.mutation.addManifestToObjectStoreMutation import AddManifestToObjectStore
 from resolvers.mutation.approveDeployedAgentMutation import ApproveDeployedAgentMutation
+from resolvers.mutation.containerRegistryMutation import (
+    TestRegistryConnectivityMutation,
+    TestImagePullMutation,
+    TestImagePushMutation,
+)
+from resolvers.mutation.saveRegistryConfigMutation import (
+    SaveRegistryConfigMutation,
+    fetch_registry_config_resolver,
+)
+from resolvers.mutation.manifestLanguageTranslationMutation import ManifestLanguageTranslationMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, lang=graphene.String() ,resolver=fetch_asset_types)
@@ -224,7 +235,8 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchDisplayCardItems = graphene.Field(FetchDisplayCardResponseType, lang=graphene.String(), resolver=fetch_display_card_resolver)
     fetchChatHistory = graphene.Field(ChatHistoryOutputSchema, session_id=graphene.String(required=True), asset_id=graphene.String(required=True), username=graphene.String(required=True), lang=graphene.String(), resolver=fetch_chat_history)
     fetchDepartmentCatalog = graphene.Field(FetchDepartmentCatalogResponseType,department_id=graphene.Int(required=True),lang=graphene.String(), resolver=fetch_department_catalog_resolver)
-    mcpConnectContribution = graphene.Field( McpConnectContributionOutput, mcp_name=graphene.String(required=True), url=graphene.String(required=True), transport=graphene.String(required=True),lang=graphene.String(), authentication_type=graphene.String(required=True), auth_details=graphene.types.generic.GenericScalar(), resolver=mcp_connect_contribution )
+    mcpConnectContribution = graphene.Field( McpConnectContributionOutput, mcp_name=graphene.String(required=True), url=graphene.String(required=True),lang=graphene.String(), transport=graphene.String(required=True), authentication_type=graphene.String(required=True), auth_details=graphene.types.generic.GenericScalar(), custom_headers=graphene.types.generic.GenericScalar(), connection_settings=graphene.types.generic.GenericScalar(), env_values=graphene.types.generic.GenericScalar(), resolver=mcp_connect_contribution, )
+    fetchRegistryConfig = graphene.Field(FetchRegistryConfigOutput, resolver=fetch_registry_config_resolver)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
@@ -273,5 +285,10 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     packageUpdateDeployStatus = PackageUpdateDeployStatusMutation.Field()
     addManifestToObjectStore = AddManifestToObjectStore.Field()
     approveDeployedAgent = ApproveDeployedAgentMutation.Field()
+    testRegistryConnectivity = TestRegistryConnectivityMutation.Field()
+    testImagePull = TestImagePullMutation.Field()
+    testImagePush = TestImagePushMutation.Field()
+    saveRegistryConfig = SaveRegistryConfigMutation.Field()
+    manifestLanguageTranslation = ManifestLanguageTranslationMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 

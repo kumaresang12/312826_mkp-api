@@ -37,6 +37,7 @@ global:
     STORAGE_MCP_URL: ""
     DB_MCP_URL: ""
     MILVUS_MCP_URL: ""
+    ENCRYPTION_KEY: ""
     CLOUDFRONT_COOKIE_PATHS: ""
     SECRET_STORE_MCP_URL: ""
     BASE_PATH: ""
@@ -55,9 +56,6 @@ global:
     HELMCHART_GEN_URL: ""
     CLOUDFRONT_PRIV_KEY: ""
     FOUNDRY_API_KEY: ""
-    # AWS Credentials
-    AWS_ACCESS_KEY_ID: ""
-    AWS_SECRET_ACCESS_KEY: ""
     # Azure Credentials
     AZURE_SUBSCRIPTION_ID: ""
     AZURE_TENANT_ID: ""
@@ -65,6 +63,7 @@ global:
     AZURE_CLIENT_SECRET: ""
     # GCP Credentials (The entire JSON content goes here)
     GCP_CREDENTIALS_JSON: ""
+    LANGUAGE_TRANSLATE_AGENT_URL: ""
 
 deployment:
   # Annotations to add to deployment
@@ -162,10 +161,10 @@ resources:
   # resources, such as Minikube. If you do want to specify resources, uncomment the following
   # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
   requests:
-    cpu: 1
-    memory: 1024Mi
+    cpu: 100m
+    memory: 1Gi
   limits:
-    cpu: 2
+    cpu: 200m
     memory: 2Gi
 
 ###########Configmap File Values###############
@@ -212,6 +211,7 @@ configmap:
     SCM_MCP_URL: "{{- .Values.global.config.SCM_MCP_URL }}"
     DB_MCP_URL: "{{- .Values.global.config.DB_MCP_URL }}"
     MILVUS_MCP_URL: "{{- .Values.global.config.MILVUS_MCP_URL }}"
+    ENCRYPTION_KEY: "{{- .Values.global.config.ENCRYPTION_KEY }}"
     STORAGE_MCP_URL: "{{- .Values.global.config.STORAGE_MCP_URL }}"
     CLOUDFRONT_COOKIE_PATHS: "{{- .Values.global.config.CLOUDFRONT_COOKIE_PATHS }}"
     SECRET_STORE_MCP_URL: "{{- .Values.global.config.SECRET_STORE_MCP_URL }}"
@@ -227,6 +227,7 @@ configmap:
     IMAGE_REGISTRY_USERNAME: "{{- .Values.global.config.IMAGE_REGISTRY_USERNAME }}"
     IMAGE_REGISTRY_PASSWORD: "{{- .Values.global.config.IMAGE_REGISTRY_PASSWORD }}"
     HELMCHART_GEN_URL: "{{- .Values.global.config.HELMCHART_GEN_URL }}"
+    LANGUAGE_TRANSLATE_AGENT_URL: "{{- .Values.global.config.LANGUAGE_TRANSLATE_AGENT_URL }}"
 
 
 

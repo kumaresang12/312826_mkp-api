@@ -97,8 +97,6 @@ jobs:
         {
           "global.config.CLOUDFRONT_PRIV_KEY": "${{ secrets.CLOUDFRONT_PRIV_KEY }}",
           "global.config.GCP_CREDENTIALS_JSON": "${{ secrets.GCP_CREDENTIALS_JSON }}",
-          "global.config.AWS_ACCESS_KEY_ID": "${{ secrets.AWS_ACCESS_KEY_ID }}",
-          "global.config.AWS_SECRET_ACCESS_KEY": "${{ secrets.AWS_SECRET_ACCESS_KEY }}",
           "global.config.AZURE_SUBSCRIPTION_ID": "${{ secrets.AZURE_SUBSCRIPTION_ID }}",
           "global.config.AZURE_TENANT_ID": "${{ secrets.AZURE_TENANT_ID }}",
           "global.config.AZURE_CLIENT_ID": "${{ secrets.AZURE_CLIENT_ID }}",
@@ -131,6 +129,8 @@ jobs:
           "global.config.IMAGE_REGISTRY_HOST": "${{ secrets.IMAGE_REGISTRY_HOST }}",
           "global.config.IMAGE_REGISTRY_USERNAME": "${{ secrets.IMAGE_REGISTRY_USERNAME }}",
           "global.config.IMAGE_REGISTRY_PASSWORD": "${{ secrets.IMAGE_REGISTRY_PASSWORD }}",
+          "global.config.ENCRYPTION_KEY": "${{ secrets.ENCRYPTION_KEY }}",
           "global.config.HELMCHART_GEN_URL": "${{ secrets.HELMCHART_GEN_URL }}",
-          "global.config.FOUNDRY_API_KEY": "${{ secrets.FOUNDRY_API_KEY }}"
+          "global.config.FOUNDRY_API_KEY": "${{ secrets.FOUNDRY_API_KEY }}",
+          "global.config.LANGUAGE_TRANSLATE_AGENT_URL": "${{ secrets.LANGUAGE_TRANSLATE_AGENT_URL }}"
         }

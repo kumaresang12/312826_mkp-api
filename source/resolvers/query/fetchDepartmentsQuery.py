@@ -2,7 +2,10 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchDepartmentSchema import DepartmentOutputSchema, DepartmentModel
 from services.auth.graphql_auth import graphql_require_auth
 from services.languageTranslationService import get_agents
+from services.auth.check_kcrole_settings import check_roles_data_list
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, USER, REVIEWER
 
+@check_roles_data_list(DepartmentOutputSchema, ADMIN, CONTRIBUTOR, USER, REVIEWER)
 async def fetch_departments(root,info, **kwargs):
 
     try:

@@ -1,14 +1,15 @@
 import graphene
 
 
-class DepartmentCatalogToggleInput(graphene.InputObjectType):
+class DepartmentCatalogDataToggleInput(graphene.InputObjectType):
     catalog_id = graphene.Int(required=True)
+    catalog_data_id = graphene.Int(required=True)
     is_active = graphene.Boolean(required=True)
 
 
 class UpdateDepartmentCatalogInput(graphene.InputObjectType):
     department_id = graphene.Int(required=True)
-    catalogs = graphene.List(DepartmentCatalogToggleInput)
+    catalog_items = graphene.List(DepartmentCatalogDataToggleInput)
 
 
 class UpdateDepartmentCatalogResponseType(graphene.ObjectType):

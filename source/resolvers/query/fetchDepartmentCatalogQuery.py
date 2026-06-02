@@ -1,14 +1,16 @@
 import graphene
 from connector.database.postgresConnector import get_db_pool
 import services.fetchDepartmentCatalogService as service
+from services.auth.check_kcrole_settings import check_roles_data_none
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, USER, REVIEWER
 from services.languageTranslationService import get_agents
 
 from schemas.graphql.fetchDepartmentCatalogSchema import (
     FetchDepartmentCatalogResponseType
 )
 
-
-async def fetch_department_catalog_resolver(root, info, department_id: int, **kwargs):
+@check_roles_data_none(FetchDepartmentCatalogResponseType, ADMIN, CONTRIBUTOR, USER, REVIEWER)
+async def fetch_department_catalog_resolver(root, info, department_id: int,**kwargs):
 
     try:
         pool = await get_db_pool()

@@ -3,8 +3,8 @@ from connector.database.postgresConnector import get_db_pool
 import services.validationServicegraphql as service
 from schemas.graphql.validationTypeSchema import ValidationListResponseType
 from services.languageTranslationService import get_agents
-
-
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN,CONTRIBUTOR,USER,REVIEWER
 class ValidationQuery(graphene.ObjectType):
 
     fetch_validations_by_department = graphene.Field(
@@ -13,6 +13,7 @@ class ValidationQuery(graphene.ObjectType):
         lang=graphene.String()
     )
 
+    @require_roles_with_response(ValidationListResponseType, ADMIN, CONTRIBUTOR, REVIEWER)
     async def resolve_fetch_validations_by_department(self, info, department_id, lang="en-English"):
         pool = await get_db_pool()
         data = await service.get_validations_by_department(pool, department_id)
@@ -31,7 +32,8 @@ class ValidationQuery(graphene.ObjectType):
         contribution_type=graphene.String(required=True),
         lang=graphene.String()
     )
-
+    
+    @require_roles_with_response(ValidationListResponseType, ADMIN,CONTRIBUTOR,REVIEWER )
     async def resolve_fetch_active_validations(
         self, info, department_id, asset_type, contribution_type,lang="en-English"
     ):

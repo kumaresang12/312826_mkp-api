@@ -3,10 +3,10 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchContributionsSchema import FetchContributionsOutputSchema, ContributionItemModel, ValidationItemModel
 from services.contributeService import fetch_agents_with_validations
 from services.auth.contribution_authorization import require_roles_with_response
-from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
 from services.languageTranslationService import get_agents
 
-@require_roles_with_response(FetchContributionsOutputSchema, ADMIN, CONTRIBUTOR)
+@require_roles_with_response(FetchContributionsOutputSchema, ADMIN, CONTRIBUTOR, REVIEWER)
 async def fetch_contributions(root, info, **kwargs):
     try:
         user = info.context.get("user")

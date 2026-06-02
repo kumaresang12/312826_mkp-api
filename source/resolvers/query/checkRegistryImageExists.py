@@ -2,7 +2,10 @@ import httpx
 import urllib.parse
 from schemas.graphql.checkRegistryImageExistsSchema import CheckImageExistsOutput
 from services.fetchSCMConfigService import fetch_scm_config
+from services.auth.agent_contribution_authorization import check_roles_with_response
+from services.auth.contibution_roles import ADMIN,  CONTRIBUTOR
 
+@check_roles_with_response(CheckImageExistsOutput, ADMIN, CONTRIBUTOR, unauthorized_kwargs={"data":None})
 async def check_image_exists(root, info, **kwargs):
     try:
         scm_details = await fetch_scm_config()

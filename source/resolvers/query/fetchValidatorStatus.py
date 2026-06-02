@@ -5,9 +5,11 @@ from schemas.graphql.fetchValidatorStatusSchema import (
     ValidatorStatusModel
 )
 from services.contributeService import fetch_validator_status_by_contribution
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 from services.languageTranslationService import get_agents
 
-
+@require_roles_with_response(FetchValidatorStatusOutputSchema, ADMIN, CONTRIBUTOR)
 async def fetch_validator_status(root, info, **kwargs):
     try:
         contribution_id = kwargs.get("contribution_id")

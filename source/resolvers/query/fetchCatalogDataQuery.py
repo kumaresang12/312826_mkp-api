@@ -2,6 +2,8 @@ import graphene
 from connector.database.postgresConnector import get_db_pool
 import services.fetchCatalogDataService as service
 from services.languageTranslationService import get_agents
+from services.auth.check_kcrole_settings import check_roles_data_list
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, USER, REVIEWER
 
 from schemas.graphql.fetchCatalogDataSchema import (
     FetchCatalogDataResponseType,
@@ -9,7 +11,7 @@ from schemas.graphql.fetchCatalogDataSchema import (
     CatalogDataType
 )
 
-
+@check_roles_data_list(FetchCatalogDataResponseType, ADMIN, CONTRIBUTOR, USER, REVIEWER)
 async def fetch_catalog_data_resolver(root, info, **kwargs):
 
     try:

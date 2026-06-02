@@ -6,7 +6,8 @@ from schemas.graphql.updateDepartmentCatalogSchema import (
     UpdateDepartmentCatalogInput,
     UpdateDepartmentCatalogResponseType
 )
-
+from services.auth.check_kcrole_settings import check_roles_status
+from services.auth.contibution_roles import ADMIN
 
 class UpdateDepartmentCatalog(graphene.Mutation):
 
@@ -15,6 +16,7 @@ class UpdateDepartmentCatalog(graphene.Mutation):
 
     Output = UpdateDepartmentCatalogResponseType
 
+    @check_roles_status(UpdateDepartmentCatalogResponseType, ADMIN)
     async def mutate(self, info, input):
 
         try:
