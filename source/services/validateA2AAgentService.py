@@ -90,7 +90,7 @@ def build_a2a_agent_response_data(
     data = data.copy() if isinstance(data, dict) else {}
 
     llm_analysis = data.get("llm_analysis")
-    agent_name = data.get("agentName") or data.get("agent_name") or "Solution Configuration Agent"
+    agent_name = data.get("agentName") or data.get("agent_name")
     warnings = data.get("warnings")
     if warnings is None:
         warnings = []
@@ -107,6 +107,10 @@ def build_a2a_agent_response_data(
         if llm_analysis:
             suggestions.append(llm_analysis)
 
+    raw_agent_response = data.get("rawAgentResponse", data.get("raw_agent_response"))
+    if (raw_agent_response is None or raw_agent_response == {}) and data.get("fallback_result") is not None:
+        raw_agent_response = data.get("fallback_result")
+
     base_data = {
         "validManifest": data.get("validManifest", status_code == 200),
         "validA2Aagent": data.get("validA2Aagent", status_code == 200),
@@ -117,6 +121,13 @@ def build_a2a_agent_response_data(
         "suggestions": suggestions,
         "agentName": agent_name,
         "agentMode": data.get("agentMode", data.get("agent_mode", "a2aagent")),
+        "streaming": data.get("streaming", False),
+        "inputMode": data.get("inputMode", data.get("input_mode")),
+        "responseKind": data.get("responseKind", data.get("response_kind")),
+        "taskState": data.get("taskState", data.get("task_state")),
+        "agentResponseSummary": data.get("agentResponseSummary", data.get("agent_response_summary")),
+        "rawAgentResponse": raw_agent_response,
+        "manifestHealthResult": data.get("manifestHealthResult", data.get("manifest_health_result")),
     }
 
     # Preserve existing data fields, while ensuring the requested static fields are always present.
@@ -1438,3 +1449,4 @@ async def validate_a2a_agent_service(
             "unexpected_error",
         )
         return response_obj(500, "Unexpected validation error", {**common_response_data, "error": str(exc), "llm_analysis": llm_analysis})
+

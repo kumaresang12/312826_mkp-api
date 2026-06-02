@@ -48,7 +48,25 @@ async def validate_a2a_agent(parent, info, manifestFile, a2aConfig):
         )
     except Exception as exc:
         return ValidateA2AAgentResponse(
-            status_code=500,
-            status_message=f"Validation resolver error: {str(exc)}",
-            data={"error": str(exc)},
+            status_code=400,
+            status_message="A2A validation failed",
+            data={
+                "validManifest": False,
+                "validA2Aagent": False,
+                "errors": [str(exc)],
+                "warnings": [],
+                "suggestions": [
+                    "Ensure manifestFile and a2aConfig are valid JSON files.",
+                    "Ensure the manifest includes stepName or step_name to derive agentName.",
+                ],
+                "agentName": None,
+                "agentMode": "A2A",
+                "streaming": None,
+                "inputMode": None,
+                "responseKind": None,
+                "taskState": None,
+                "agentResponseSummary": None,
+                "rawAgentResponse": None,
+                "manifestHealthResult": None,
+            },
         )
