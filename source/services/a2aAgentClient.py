@@ -302,9 +302,15 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                 # for text in streaming_response_results:
                 #     text = getattr(text.root, "text", str(text))
                 #     result += text
+                print(type(result))
+                # If the agent returned a JSON string, parse it so the UI receives a structured object
+                try:
+                    parsed_result = json.loads(result)
+                except (json.JSONDecodeError, TypeError):
+                    parsed_result = result
                 await save_chat_history(session_id, chat_history + [{"role": "agent", "content": result}])
                 await streaming_client.close()
-                return {"response": result, "input_required": None}
+                return {"response": parsed_result, "input_required": None}
             elif decide_response.action == "respond_text":
                 print('LLM decided to respond with text directly in the UI...')
                 await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decide_response.text_response}])
