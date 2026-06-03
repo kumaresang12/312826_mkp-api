@@ -623,8 +623,8 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             a2a_response = await a2a_agent_client(auth_details, agent_endpoint, session_id, user_prompt, agent_id)
             agent_response = a2a_response.get("response", "") if isinstance(a2a_response, dict) else str(a2a_response)
             # Serialize structured responses (dict/list) to JSON string for downstream pipeline (translation, GraphQL schema)
-            if isinstance(agent_response, (dict, list)):
-                agent_response = json.dumps(agent_response)
+            # if isinstance(agent_response, (dict, list)):
+            #     agent_response = json.dumps(agent_response)
             print("Response from A2A agent client inside invoke funtion: ", agent_response)
             mcp_input_required = a2a_response.get("input_required") if isinstance(a2a_response, dict) else None
             print("A2A input required flag from A2A agent client inside invoke funtion: ", mcp_input_required)
