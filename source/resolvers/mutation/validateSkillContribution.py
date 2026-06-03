@@ -25,8 +25,6 @@ from schemas.graphql.validateSkillContributionSchema import (
 from services.contributeService import (
     update_skill_status,
     fetch_skill_details,
-    fetch_from_object_store,
-    upload_to_object_store,
 )
 from services.fetchSCMConfigService import fetch_scm_config
 from services.auth.contribution_authorization import require_roles_with_response
@@ -675,50 +673,10 @@ class ValidateSkillContributionMutation(Mutation):
             skill_type = (skill_details.get("type") or "").strip().lower()
 
             if skill_type == "deployed":
-                contribution_id = db_contribution_id or str(kwargs["skill_id"])
-                file_path = f"contribution/skill/{contribution_id}/manifest/manifest.json"
-
-                manifest_raw = await fetch_from_object_store(file_path=file_path, file_name="manifest.json")
-                manifest = _parse_manifest_payload(manifest_raw)
-
-                deployed_violations, updated_manifest = _validate_deployed_manifest(manifest)
-                violations.extend(deployed_violations)
-
-                updated_manifest["validation"] = {
-                    "result": "PASS" if len(violations) == 0 else "FAIL",
-                    "validated_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-                    "validated_by": updated_by,
-                }
-
-                await upload_to_object_store(
-                    content=updated_manifest,
-                    file_name="manifest.json",
-                    file_path=file_path,
-                )
-
-                result = "PASS" if len(violations) == 0 else "FAIL"
-                db_status = "validated" if result == "PASS" else "failed"
-
-                updated = await update_skill_status(
-                    db_pool=db_pool,
-                    skill_id=kwargs["skill_id"],
-                    status=db_status,
-                    updated_by=updated_by,
-                )
-
-                if not updated:
-                    return ValidateSkillContributionOutputSchema(
-                        status_code=500,
-                        status_message="Failed to update skill validation status",
-                        result=result,
-                        skill_id=kwargs["skill_id"],
-                        violations=violations,
-                    )
-
                 return ValidateSkillContributionOutputSchema(
-                    status_code=200,
-                    status_message="Skill validation completed",
-                    result=result,
+                    status_code=400,
+                    status_message="Use validateDeployedSkillContribution for deployed skill validation",
+                    result="FAIL",
                     skill_id=kwargs["skill_id"],
                     violations=violations,
                 )
@@ -825,3 +783,5 @@ class ValidateSkillContributionMutation(Mutation):
         finally:
             if temp_dir and temp_dir.exists():
                 shutil.rmtree(temp_dir, ignore_errors=True)
+
+

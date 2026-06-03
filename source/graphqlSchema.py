@@ -136,6 +136,7 @@ from resolvers.mutation.rejectSkillContribution import RejectSkillContributionMu
 from resolvers.mutation.needsChangesSkillContribution import NeedsChangesSkillContributionMutation
 from resolvers.mutation.validateContribution import ValidateContributionMutation
 from resolvers.mutation.validateSkillContribution import ValidateSkillContributionMutation
+from resolvers.mutation.validateDeployedSkillContribution import ValidateDeployedSkillContributionMutation
 from resolvers.mutation.reviewContribution import ReviewContributionMutation
 from resolvers.mutation.approveContribution import ApproveContributionMutation
 from resolvers.mutation.rejectContribution import RejectContributionMutation
@@ -259,6 +260,7 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     needsChangesSkillContribution = NeedsChangesSkillContributionMutation.Field()
     validateContribution = ValidateContributionMutation.Field()
     validateSkillContribution = ValidateSkillContributionMutation.Field()
+    validateDeployedSkillContribution = ValidateDeployedSkillContributionMutation.Field()
     reviewContribution = ReviewContributionMutation.Field()
     approveContribution = ApproveContributionMutation.Field()
     rejectContribution = RejectContributionMutation.Field()

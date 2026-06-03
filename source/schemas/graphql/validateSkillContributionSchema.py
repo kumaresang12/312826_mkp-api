@@ -13,3 +13,4 @@ class ValidateSkillContributionOutputSchema(graphene.ObjectType):
     result = graphene.String()
     skill_id = graphene.Int()
     violations = graphene.List(SkillValidationViolation)
+    manifest = graphene.JSONString()
