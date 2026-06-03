@@ -34,6 +34,8 @@ async def fetch_chat_history(session_id):
         """
         async with db_pool.acquire() as connection:
             record = await connection.fetchrow(query,session_id)
+        if record is None:
+            return []
         conversation = record["conversation"]
         if conversation is None:
             conversation = []
