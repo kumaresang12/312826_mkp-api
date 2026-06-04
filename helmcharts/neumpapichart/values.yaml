@@ -5,8 +5,11 @@
 #below are global variables declared in the same way for most of the tools
 
 global:
-  config:
-    enable: true
+# neumpapi.image is set by the deploy workflow (image URI with digest/tag)
+neumpapi:
+  image: ""
+config:
+  enable: true
     SERVER_MODE: ""
     KEYCLOAK_REALM: ""
     KEYCLOAK_CLIENT_ID: ""
@@ -64,23 +67,24 @@ global:
     # GCP Credentials (The entire JSON content goes here)
     GCP_CREDENTIALS_JSON: ""
     LANGUAGE_TRANSLATE_AGENT_URL: ""
+  # secrets holds sensitive values injected by the deploy workflow
+  secrets: {}
 
 deployment:
   # Annotations to add to deployment
   annotations: {}
   replicaCount: 1
 image:
-  registry: 
-  repository:
-  name:
-  tag:
-  pullPolicy: IfNotPresent
- # Overrides the image tag whose default is the chart appVersion.
+repository: ""
+tag: ""
+pullPolicy: Always
+# Overrides the image tag whose default is the chart appVersion.
 
 api_base_path: "/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)"
 
-imagePullSecrets:
-- name: regcred
+# env holds flat key/value pairs injected by the deploy workflow via --set-string
+env: {}
+
 nameOverride: ""
 fullnameOverride: ""
 
@@ -156,16 +160,30 @@ Ports:
 #############Generic Pod Values###################
 
 resources:
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
   requests:
     cpu: 100m
     memory: 1Gi
   limits:
     cpu: 200m
     memory: 2Gi
+
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 8030
+  initialDelaySeconds: 30
+  periodSeconds: 15
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /health
+    port: 8030
+  initialDelaySeconds: 15
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
 
 ###########Configmap File Values###############
 
