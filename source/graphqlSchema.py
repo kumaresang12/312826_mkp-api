@@ -119,6 +119,7 @@ from resolvers.query.fetchDepartmentCatalogQuery import fetch_department_catalog
 from resolvers.query.authAgentQuery import AuthAgentQuery
 from resolvers.query.fetchMcpContributions import fetch_mcp_contributions
 from resolvers.query.mcpConnectContribution import mcp_connect_contribution
+from resolvers.query.appConfigSecretstoreQuery import AppConfigSecretstoreQuery
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
@@ -190,8 +191,9 @@ from resolvers.mutation.saveRegistryConfigMutation import (
     fetch_registry_config_resolver,
 )
 from resolvers.mutation.manifestLanguageTranslationMutation import ManifestLanguageTranslationMutation
+from resolvers.mutation.appConfigSecretstoreMutation import AppConfigSecretstoreMutation
 
-class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
+class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,AppConfigSecretstoreQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
     fetchSolutions = graphene.Field(SolutionOutputSchema, resolver=fetch_solutions)
     fetchEcosystemPartner = graphene.Field(EcosystemOutputSchema, resolver=fetch_ecosystem_partner)
@@ -238,7 +240,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     mcpConnectContribution = graphene.Field( McpConnectContributionOutput, mcp_name=graphene.String(required=True), url=graphene.String(required=True), transport=graphene.String(required=True), authentication_type=graphene.String(required=True), auth_details=graphene.types.generic.GenericScalar(), custom_headers=graphene.types.generic.GenericScalar(), connection_settings=graphene.types.generic.GenericScalar(), env_values=graphene.types.generic.GenericScalar(), resolver=mcp_connect_contribution, )
     fetchRegistryConfig = graphene.Field(FetchRegistryConfigOutput, resolver=fetch_registry_config_resolver)
 
-class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
+class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,AppConfigSecretstoreMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
     removeCart = RemoveCartMutation.Field()
     saveContribution = SaveContributionMutation.Field()
