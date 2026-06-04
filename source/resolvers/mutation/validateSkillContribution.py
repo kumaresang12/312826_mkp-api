@@ -25,6 +25,7 @@ from schemas.graphql.validateSkillContributionSchema import (
 from services.contributeService import (
     update_skill_status,
     fetch_skill_details,
+    update_data_object_store,
 )
 from services.fetchSCMConfigService import fetch_scm_config
 from services.auth.contribution_authorization import require_roles_with_response
@@ -423,8 +424,8 @@ def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillVal
     if contribution_type and contribution_type != "deployed":
         add_violation("Manifest", "contributionType must be Deployed for deployed skill validation")
 
-    if skill_connection.get("is_executable") is not True:
-        add_violation("Manifest", "skill_connection.is_executable must be true for deployed executable skill")
+    if manifest.get("isExecutable") is not True:
+        add_violation("Manifest", "isExecutable must be true for deployed executable skill")
 
     request_protocol = (skill_connection.get("request_protocol") or "").strip().lower()
     if request_protocol != "rest":
@@ -763,6 +764,19 @@ class ValidateSkillContributionMutation(Mutation):
                     skill_id=kwargs["skill_id"],
                     violations=violations,
                 )
+
+            manifest_path = f"contribution/skill/{contribution_id}/manifest/manifest.json"
+            await update_data_object_store(
+                file_path=manifest_path,
+                file_name="manifest.json",
+                updates={
+                    "validation": {
+                        "result": result,
+                        "validated_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+                        "validated_by": updated_by or "system",
+                    }
+                },
+            )
 
             return ValidateSkillContributionOutputSchema(
                 status_code=200,

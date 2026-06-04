@@ -6,24 +6,11 @@
   "version": "", // Semantic version x.y.z
   "publisher": "", // Publisher/owner user id
   "license": "", // License string
-  "lastUpdated": "", // ISO timestamp
-  "domain": [ "" ], // Domain names
-  "department": "", // Department name
   "capabilities": [ "" ], // Capability tags
+  "isExecutable": true,
   "integration": [ "" ], // Integrated systems
-  "category": [ // Catalog category mapping
-    {
-      "name": "", // Category name
-      "values": [ "" ] // Selected category values
-    }
-  ],
-  "usage": {
-    "rating": "4.3/5.0", // Rating string
-    "total_runs": 0 // Total successful runs
-  },
   "skill_connection": { // Skill connection config
     "skill_type": "", // Skill type: API
-    "is_executable": false,
     "endpoints": [
       {
         "invoke": "", // Endpoint http://localhost:8000/invoke for main skill invocation
@@ -67,7 +54,7 @@
         "none": {} // No-auth option
       }
     },
-    "custom_headers": [
+    "request_headers": [
       {
         "key": "", // Header key
         "value": "" // Header value

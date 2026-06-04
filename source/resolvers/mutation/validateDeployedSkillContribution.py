@@ -21,6 +21,12 @@ class ValidateDeployedSkillContributionMutation(Mutation):
         violations = []
 
         try:
+            user = info.context.get("user") if info and info.context else {}
+            updated_by = (
+                user.get("username")
+                or ((user.get("email") or "").split("@")[0] if isinstance(user, dict) else None)
+            ) if isinstance(user, dict) else None
+
             manifest = kwargs.get("manifest")
 
             if isinstance(manifest, str):
@@ -39,10 +45,14 @@ class ValidateDeployedSkillContributionMutation(Mutation):
             violations.extend(deployed_violations)
 
             result = "PASS" if len(violations) == 0 else "FAIL"
+            now_iso = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
             manifest["validation"] = {
                 "result": result,
-                "validated_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+                "validated_at": now_iso,
+                "validated_by": updated_by or "system",
             }
+            manifest["last_updated"] = now_iso
+            manifest.pop("lastUpdated", None)
 
             return ValidateSkillContributionOutputSchema(
                 status_code=200,

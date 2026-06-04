@@ -19,6 +19,225 @@ if os.path.exists(".env"):
     load_dotenv()
 
 
+def _deep_merge(base: dict, override: dict) -> dict:
+    merged = dict(base)
+    for key, value in (override or {}).items():
+        if isinstance(merged.get(key), dict) and isinstance(value, dict):
+            merged[key] = _deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def _default_skill_connection() -> dict:
+    return {
+        "skill_type": "",
+        "endpoints": [
+            {"invoke": "", "url": "", "method": ""},
+            {"discovery": "", "url": "", "method": ""},
+            {"health": "", "url": "", "method": ""},
+        ],
+        "request_protocol": "",
+        "authentication": {
+            "type": "",
+            "options": {
+                "bearer": {"header": "Authorization", "prefix": "Bearer", "token_env": ""},
+                "api_key": {"header": "X-API-Key", "key_env": ""},
+                "basic": {"username_env": "", "password_env": ""},
+                "oauth2": {"token_endpoint": "", "client_id_env": "", "client_secret_env": "", "scopes": []},
+                "none": {},
+            },
+        },
+        "request_headers": [{"key": "", "value": ""}],
+        "configuration": {
+            "settings": {
+                "connection_timeout": 0,
+                "request_timeout": 0,
+                "retry_attempts": 0,
+                "retry_delay": 0,
+                "cache_enabled": False,
+                "max_connections": 0,
+            }
+        },
+    }
+
+
+def _default_input_schema() -> dict:
+    return {
+        "type": "object",
+        "required_properties": [],
+        "properties": {},
+    }
+
+
+def _default_output_schema() -> dict:
+    return {
+        "type": "object",
+        "properties": {},
+    }
+
+
+async def _fetch_department_name(db_pool, department_id: int | None) -> str:
+    if not department_id:
+        return ""
+
+    async with db_pool.acquire() as connection:
+        row = await connection.fetchrow(
+            """
+            SELECT department_name
+            FROM neump.department
+            WHERE department_id = $1
+            LIMIT 1
+            """,
+            department_id,
+        )
+
+    return (row["department_name"] if row and row.get("department_name") else "")
+
+
+async def _fetch_domain_names(db_pool, domain_ids: list[int] | None) -> list[str]:
+    if not domain_ids:
+        return []
+
+    async with db_pool.acquire() as connection:
+        rows = await connection.fetch(
+            """
+            SELECT domain_name
+            FROM neump.domain
+            WHERE domain_id = ANY($1::int[])
+            ORDER BY domain_id
+            """,
+            domain_ids,
+        )
+
+    return [row["domain_name"] for row in rows if row and row.get("domain_name")]
+
+
+def _normalize_usage(usage_payload):
+    if usage_payload is None:
+        return {"rating": "", "total_runs": 0}
+
+    if isinstance(usage_payload, str):
+        try:
+            usage_payload = json.loads(usage_payload)
+        except Exception:
+            return {"rating": "", "total_runs": 0}
+
+    if not isinstance(usage_payload, dict):
+        return {"rating": "", "total_runs": 0}
+
+    return {
+        "rating": usage_payload.get("rating", ""),
+        "total_runs": usage_payload.get("total_runs", 0),
+    }
+
+
+def _build_final_manifest(
+    incoming_manifest: dict,
+    payload: dict,
+    skill_type: str,
+    repo_url: str | None,
+    feature_branch: str | None,
+    context_user: str,
+    department_name: str,
+    domain_names: list[str],
+) -> dict:
+    normalized_incoming = incoming_manifest if isinstance(incoming_manifest, dict) else {}
+    now_iso = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+    is_deployed = skill_type == "deployed"
+    contribution_type = "Deployed" if is_deployed else "SourceCode"
+
+    category = normalized_incoming.get("category")
+    if not isinstance(category, list):
+        category = []
+
+    source_section = {
+        "repo_url": "",
+        "branch": "",
+    }
+    if not is_deployed:
+        source_section["repo_url"] = repo_url or ""
+        source_section["branch"] = feature_branch or ""
+
+    default_manifest = {
+        "assetType": "Skill",
+        "contributionType": contribution_type,
+        "stepName": payload.get("name") or "",
+        "description": payload.get("description") or "",
+        "version": payload.get("version") or "",
+        "publisher": payload.get("publisher") or context_user,
+        "license": payload.get("license") or "",
+        "domain": domain_names,
+        "department": department_name,
+        "capabilities": payload.get("capabilities") or [],
+        "isExecutable": bool(payload.get("executable")) if payload.get("executable") is not None else is_deployed,
+        "integration": payload.get("integrations") or [],
+        "usage": _normalize_usage(payload.get("usage")),
+        "category": category,
+        "skill_connection": _default_skill_connection(),
+        "input_schema": _default_input_schema(),
+        "output_schema": _default_output_schema(),
+        "source": source_section,
+        "last_updated": now_iso,
+        "last_updated_by": context_user,
+    }
+
+    merged_manifest = _deep_merge(default_manifest, normalized_incoming)
+
+    merged_manifest["contributionType"] = contribution_type
+    merged_manifest["stepName"] = merged_manifest.get("stepName") or payload.get("name") or ""
+    merged_manifest["description"] = merged_manifest.get("description") or payload.get("description") or ""
+    merged_manifest["version"] = merged_manifest.get("version") or payload.get("version") or ""
+    merged_manifest["publisher"] = merged_manifest.get("publisher") or payload.get("publisher") or context_user
+    merged_manifest["assetType"] = "Skill"
+    merged_manifest["isExecutable"] = is_deployed if payload.get("executable") is None else bool(payload.get("executable"))
+    merged_manifest["last_updated"] = now_iso
+    merged_manifest["last_updated_by"] = context_user
+
+    if is_deployed:
+        merged_manifest["source"] = {
+            "repo_url": "",
+            "branch": "",
+        }
+    else:
+        source = merged_manifest.get("source") if isinstance(merged_manifest.get("source"), dict) else {}
+        source["repo_url"] = repo_url or ""
+        source["branch"] = feature_branch or ""
+        merged_manifest["source"] = source
+
+    if isinstance(merged_manifest.get("source"), dict):
+        merged_manifest["source"].pop("repoUrl", None)
+
+    merged_manifest.pop("lastUpdated", None)
+
+    if not isinstance(merged_manifest.get("skill_connection"), dict):
+        merged_manifest["skill_connection"] = _default_skill_connection()
+    else:
+        merged_manifest["skill_connection"] = _deep_merge(_default_skill_connection(), merged_manifest["skill_connection"])
+
+    if not isinstance(merged_manifest.get("input_schema"), dict):
+        merged_manifest["input_schema"] = _default_input_schema()
+    else:
+        merged_manifest["input_schema"] = _deep_merge(_default_input_schema(), merged_manifest["input_schema"])
+
+    if not isinstance(merged_manifest.get("output_schema"), dict):
+        merged_manifest["output_schema"] = _default_output_schema()
+    else:
+        merged_manifest["output_schema"] = _deep_merge(_default_output_schema(), merged_manifest["output_schema"])
+
+    if not isinstance(merged_manifest.get("domain"), list):
+        merged_manifest["domain"] = domain_names
+
+    if not isinstance(merged_manifest.get("capabilities"), list):
+        merged_manifest["capabilities"] = payload.get("capabilities") or []
+
+    if not isinstance(merged_manifest.get("integration"), list):
+        merged_manifest["integration"] = payload.get("integrations") or []
+
+    return merged_manifest
+
+
 class SaveSkillContributionMutation(Mutation):
     class Arguments:
         skill_type = NonNull(String)
@@ -80,6 +299,8 @@ class SaveSkillContributionMutation(Mutation):
                 raise Exception(str(db_pool.error))
 
             skill_type = (kwargs.get("skill_type") or "source_code").strip().lower()
+            if kwargs.get("executable") is None:
+                kwargs["executable"] = skill_type == "deployed"
             repo_url = None
             feature_branch = None
 
@@ -184,12 +405,19 @@ class SaveSkillContributionMutation(Mutation):
             if isinstance(manifest, str):
                 manifest = json.loads(manifest)
 
-            if repo_url and feature_branch:
-                source = manifest.get("source") or {}
-                source["repoUrl"] = repo_url
-                source["branch"] = feature_branch
-                manifest["source"] = source
-            manifest["lastUpdated"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            department_name = await _fetch_department_name(db_pool, kwargs.get("department"))
+            domain_names = await _fetch_domain_names(db_pool, kwargs.get("domain") or [])
+
+            manifest = _build_final_manifest(
+                incoming_manifest=manifest,
+                payload=kwargs,
+                skill_type=skill_type,
+                repo_url=repo_url,
+                feature_branch=feature_branch,
+                context_user=context_user,
+                department_name=department_name,
+                domain_names=domain_names,
+            )
 
             tool_response = await upload_to_object_store(
                 content=manifest,
