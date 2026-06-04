@@ -38,7 +38,7 @@ def build_skill_repo_identifier(organization: str | None, name: str | None) -> s
 async def create_agent(db_pool, **data):
     try:
         async with db_pool.acquire() as conn:
-            existing = await conn.fetchval( "SELECT agent_id FROM neump.agent WHERE name = $1", data.get("name") )
+            existing = await conn.fetchval( "SELECT agent_id FROM neump.agent WHERE LOWER(name) = LOWER($1)", data.get("name") )
             if existing:
                 return False, None, "Agent already exists"
             
