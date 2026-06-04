@@ -367,7 +367,7 @@ async def fetch_agent_authentication_details(agent_id,db_pool):
     async with db_pool.acquire() as conn:
         auth_details = await conn.fetchrow(
             """
-            SELECT auth_type, username, password, client_id, client_secret, token_endpoint, token, client_scope
+            SELECT agent_name,auth_type, username, password, client_id, client_secret, token_endpoint, token, client_scope
             FROM neump.agent_authentication
             WHERE agent_id   = $1
             """,
