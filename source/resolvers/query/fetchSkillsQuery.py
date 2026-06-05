@@ -35,7 +35,7 @@ async def fetch_skills_query(root, info, **kwargs):
                     ecr_url=r["ecr_url"],
                     branch=r["branch"],
                     skill_endpoint=r["skill_endpoint"],
-                    validation_status=r["validation_status"],
+                    validation_status=r.get("status"),
                     is_publish=r["is_publish"],
                     is_active=r["is_active"],
                     a2a_compliant=r["a2a_compliant"],
