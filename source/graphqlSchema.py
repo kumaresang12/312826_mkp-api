@@ -42,7 +42,8 @@ from schemas.graphql.fetchVectorConfigSchema import fetchVectorConfigOutputSchem
 from schemas.graphql.secretStoreSchema import FetchPrefixSecretsResponse
 from schemas.graphql.fetchSolutionSchema import SolutionOutputSchema
 from schemas.graphql.recommendAgentsSchema import RecommendAgentsOutputSchema
-from schemas.graphql.validateAgentSchema import ValidateAgentOutput, ValidateAgentInput
+from schemas.graphql.validateAgentSchema import ValidateAgentOutput
+from schemas.graphql.validateA2AAgentSchema import ValidateA2AAgentOutput
 from schemas.graphql.fetchSectionsSchema import FetchCatalogOutput
 from schemas.graphql.fetchFavoritesSchema import FetchUserAssetsOutput
 from schemas.graphql.deleteVectorConfigSchema import DeleteVectorConfigOutputSchema
@@ -62,6 +63,7 @@ from schemas.graphql.fetchMcpContributionsSchema import FetchMcpContributionsOut
 from schemas.graphql.fetchSkillContributionsSchema import FetchSkillContributionsOutputSchema
 from schemas.graphql.mcpConnectContributionSchema import McpConnectContributionOutput
 from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
+from schemas.graphql.validateMcpSchema import ValidateMcpOutput
 
 
 #Query
@@ -107,6 +109,7 @@ from resolvers.query.featuredAgentQuery import featured_assets_query
 from resolvers.query.recommendAgentsQuery import recommend_agents_query
 from resolvers.query.validationQuery import ValidationQuery
 from resolvers.query.validateAgentQuery import validate_agent
+from resolvers.query.validateA2AAgentQuery import validate_a2a_agent
 from resolvers.query.fetchFavoritesQuery import fetch_user_assets
 from resolvers.query.fetchSectionsQuery import fetch_sections
 from resolvers.query.fetchCatalogDataQuery import fetch_catalog_data_resolver
@@ -121,6 +124,7 @@ from resolvers.query.authAgentQuery import AuthAgentQuery
 from resolvers.query.fetchMcpContributions import fetch_mcp_contributions
 from resolvers.query.fetchSkillContributions import fetch_skill_contributions
 from resolvers.query.mcpConnectContribution import mcp_connect_contribution
+from resolvers.query.validateMcpQuery import validate_mcp
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
@@ -239,7 +243,8 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     recommendAgents = graphene.Field(RecommendAgentsOutputSchema,name=graphene.String(),department_id=graphene.Int(),domain_ids=graphene.List(graphene.Int), lang=graphene.String(), resolver = recommend_agents_query)
     fetch_favorite_agents = graphene.Field(FetchUserAssetsOutput,enterprise_id=graphene.String(required=True),lang=graphene.String(),resolver=fetch_user_assets)
     fetch_sections = graphene.Field(FetchCatalogOutput,resolver=fetch_sections)
-    validateAgent = graphene.Field(ValidateAgentOutput,input=ValidateAgentInput(required=True),resolver=validate_agent)
+    validateAgent = graphene.Field(ValidateAgentOutput,manifestFile=Upload(required=True),mcpManifestFile=Upload(), a2aManifestFile=Upload(),resolver=validate_agent) 
+    validateA2AAgent = graphene.Field(ValidateA2AAgentOutput,manifestFile=Upload(required=True),a2aConfig=Upload(required=True),resolver=validate_a2a_agent)
     invokeAgentRuntime = graphene.Field(InvokeAgentRuntimeOutputSchema, asset_id=graphene.String(required=True), agent_runtime_type=graphene.String(required=True), username=graphene.String(required=True), user_prompt=graphene.String(required=True), session_id=graphene.String(required=True), extra_variables=GenericScalar(), lang=graphene.String(), resolver=runtime_invocation_handler)
     fetchCatalogData = graphene.Field(FetchCatalogDataResponseType, lang=graphene.String(), resolver=fetch_catalog_data_resolver)
     fetchLeftNavCatalogData = graphene.Field(FetchLeftNavCatalogResponseType, lang=graphene.String(), resolver=fetch_left_nav_catalog_data_resolver)
@@ -248,6 +253,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchDepartmentCatalog = graphene.Field(FetchDepartmentCatalogResponseType,department_id=graphene.Int(required=True), resolver=fetch_department_catalog_resolver)
     mcpConnectContribution = graphene.Field( McpConnectContributionOutput, mcp_name=graphene.String(required=True), url=graphene.String(required=True), transport=graphene.String(required=True), authentication_type=graphene.String(required=True), auth_details=graphene.types.generic.GenericScalar(), custom_headers=graphene.types.generic.GenericScalar(), connection_settings=graphene.types.generic.GenericScalar(), env_values=graphene.types.generic.GenericScalar(), resolver=mcp_connect_contribution, )
     fetchRegistryConfig = graphene.Field(FetchRegistryConfigOutput, resolver=fetch_registry_config_resolver)
+    validateMcpAgent = graphene.Field(ValidateMcpOutput,manifestFile=Upload(required=True),mcpManifestFile=Upload(required=True),resolver=validate_mcp)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
