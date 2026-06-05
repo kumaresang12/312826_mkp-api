@@ -261,12 +261,6 @@ async def _build_mcp_transport(auth_details: dict, agent_url: str) -> Streamable
     password = get_secret.get("password", "")
 
     auth_type = (auth_details.get("auth_type") or "").lower()
-    # Decrypt all sensitive fields except token_endpoint and client_scope — falls back to raw value if decryption fails (plain-text)
-    # token = _safe_decrypt(auth_details.get("token") or "")
-    # password = _safe_decrypt(auth_details.get("password") or "")
-    # client_secret = _safe_decrypt(auth_details.get("client_secret") or "")
-    # username = _safe_decrypt(auth_details.get("username") or "")
-    # client_id = _safe_decrypt(auth_details.get("client_id") or "")
     scope = auth_details.get("client_scope") or ""
     httpx_factory = lambda **kwargs: httpx.AsyncClient(
         **kwargs,
