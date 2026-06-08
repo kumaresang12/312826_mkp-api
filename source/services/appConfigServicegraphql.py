@@ -7,6 +7,7 @@ from services.encryption.encryptionData import encrypt_key, decrypt_key
 from services.secretStore.secretStoreClient import (
     create_secret_in_store,
     fetch_secret_from_store,
+     update_secret_in_store,
 )
 
 
@@ -207,10 +208,18 @@ async def update_app_config(pool, config_id: int, data: dict):
     """
     Update app config.
 
-    If secret_data is provided:
-      - reuse existing secret_name if present
-      - otherwise generate a new secret_name using config_type/config_name
-      - save generated secret_name in DB
+    config_data:
+      - encrypted and updated in Postgres.
+
+    secret_data:
+      - if secret_name already exists in DB, update existing secret in secret store.
+      - if secret_name does not exist, create a new secret and store secret_name in DB.
+
+    Existing secret key behavior:
+      - replace_all=False means merge behavior.
+      - Existing keys provided in secret_data are overwritten.
+      - Existing keys not provided remain unchanged.
+      - New keys are added.
     """
     secret_data = data.pop("secret_data", None)
 
@@ -236,7 +245,13 @@ async def update_app_config(pool, config_id: int, data: dict):
 
                 secret_name = existing_dict.get("secret_name")
 
-                if not secret_name:
+                if secret_name:
+                    await update_secret_in_store(
+                        name=secret_name,
+                        updates=secret_data,
+                        replace_all=False,
+                    )
+                else:
                     effective_config_type = data.get(
                         "config_type",
                         existing_dict["config_type"],
@@ -252,6 +267,11 @@ async def update_app_config(pool, config_id: int, data: dict):
                         effective_config_name,
                     )
 
+                    await create_secret_in_store(
+                        name=secret_name,
+                        key_pairs=secret_data,
+                    )
+
                     await conn.execute(
                         """
                         UPDATE neump.app_configurations
@@ -261,8 +281,6 @@ async def update_app_config(pool, config_id: int, data: dict):
                         secret_name,
                         config_id,
                     )
-
-                await create_secret_in_store(secret_name, secret_data)
 
             if "config_data" in data and data["config_data"]:
                 if not isinstance(data["config_data"], dict):
@@ -277,6 +295,7 @@ async def update_app_config(pool, config_id: int, data: dict):
             for key in ("config_type", "config_name", "config_data", "is_active"):
                 if key in data and data[key] is not None:
                     value = json.dumps(data[key]) if key == "config_data" else data[key]
+
                     fields.append(f"{key} = ${param_index}")
                     values.append(value)
                     param_index += 1
@@ -299,7 +318,6 @@ async def update_app_config(pool, config_id: int, data: dict):
             row = await conn.fetchrow(query, *values)
 
     return row["id"] if row else None
-
 
 async def delete_app_config(pool, config_id: int) -> str:
     """
