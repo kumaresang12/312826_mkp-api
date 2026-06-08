@@ -5,11 +5,11 @@
 #below are global variables declared in the same way for most of the tools
 
 global:
-# neumpapi.image is set by the deploy workflow (image URI with digest/tag)
-neumpapi:
-  image: ""
-config:
-  enable: true
+  # neumpapi.image is set by the deploy workflow (image URI with digest/tag)
+  neumpapi:
+    image: ""
+  config:
+    enable: true
     SERVER_MODE: ""
     KEYCLOAK_REALM: ""
     KEYCLOAK_CLIENT_ID: ""
@@ -69,15 +69,17 @@ config:
     LANGUAGE_TRANSLATE_AGENT_URL: ""
   # secrets holds sensitive values injected by the deploy workflow
   secrets: {}
-
+  rbac:
+    create: true
 deployment:
   # Annotations to add to deployment
   annotations: {}
   replicaCount: 1
 image:
-repository: ""
-tag: ""
-pullPolicy: Always
+  repository: ""
+  tag: ""
+  pullPolicy: Always
+
 # Overrides the image tag whose default is the chart appVersion.
 
 api_base_path: "/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)"
@@ -154,8 +156,8 @@ customVolumes:
             path: private_key.pem
 
 Ports:
-- containerPort: 8030
-  protocol: TCP
+  - containerPort: 8030
+    protocol: TCP
 
 #############Generic Pod Values###################
 
