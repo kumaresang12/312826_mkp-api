@@ -94,7 +94,7 @@ async def get_encoded_secret_store_credentials() -> str:
         "access_key": _required_config(config, "access_key"),
         "secret_key": _required_config(config, "secret_key"),
         "region": _required_config(config, "region"),
-        "kms_key": _required_config(config, "kms_key"),
+        "kms_key_id": _required_config(config, "kms_key"),
     }
 
     json_credentials = json.dumps(credentials)
