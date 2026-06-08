@@ -18,6 +18,7 @@ async def fetch_asset_types(root,info):
                 asset_type_name=r["asset_type_name"],
                 description=r["description"],
                 is_active=r["is_active"],
+                is_enabled=r["is_enabled"],
                 image=r["image"],
                 reference_table_name=r["reference_table_name"],
                 label=r["label"]

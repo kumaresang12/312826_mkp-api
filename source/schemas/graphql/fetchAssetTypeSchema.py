@@ -5,6 +5,7 @@ class AssetType(ObjectType):
     asset_type_name = String()
     description = String()
     is_active = Boolean()
+    is_enabled = Boolean()
     image = String()
     reference_table_name = String()
     label = String()
