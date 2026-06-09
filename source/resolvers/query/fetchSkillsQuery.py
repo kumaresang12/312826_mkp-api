@@ -77,9 +77,9 @@ async def fetch_skills_query(root, info, **kwargs):
                 params.append(audience)
 
             if catalog_id is not None and catalog_data_id is not None:
-                where_clauses.append(f"${len(params) + 1} = ANY(s.catalog)") # ANY(s.catalog_id)
+                where_clauses.append(f"${len(params) + 1} = ANY(s.catalog)")
                 params.append(catalog_id)
-                where_clauses.append(f"${len(params) + 1} = ANY(s.catalog_data)")   # ANY(s.catalog_data_id)
+                where_clauses.append(f"${len(params) + 1} = ANY(s.catalog_data)")
                 params.append(catalog_data_id)
 
         where_sql = " AND ".join(where_clauses)
@@ -93,12 +93,12 @@ async def fetch_skills_query(root, info, **kwargs):
 
             query = f"""
             SELECT
-                s.*,
+                s.*, s.catalog_data AS catalog_data_id, s.catalog AS catalog_id,
                 COALESCE(
                     (
                         SELECT json_agg(cd.catalog_data_name)
                         FROM neump.catalog_data cd
-                        WHERE cd.catalog_data_id = ANY(s.catalog_data)  -- s.catalog_data_id
+                        WHERE cd.catalog_data_id = ANY(s.catalog_data)
                     ),
                     '[]'
                 ) AS catalog_data_names
