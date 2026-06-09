@@ -94,7 +94,7 @@ async def get_encoded_secret_store_credentials() -> str:
         "access_key": _required_config(config, "access_key"),
         "secret_key": _required_config(config, "secret_key"),
         "region": _required_config(config, "region"),
-        "kms_key": _required_config(config, "kms_key"),
+        "kms_key_id": _required_config(config, "kms_key"),
     }
 
     json_credentials = json.dumps(credentials)
@@ -196,5 +196,42 @@ async def fetch_secret_from_store(name: str) -> dict:
 
     if int(data.get("status_code", 500)) >= 400:
         raise RuntimeError(data.get("message") or "Secret fetch failed")
+
+    return data
+
+async def update_secret_in_store(
+    name: str,
+    updates: dict,
+    replace_all: bool = False,
+) -> dict:
+    """
+    Update an existing secret in external secret store.
+
+    If replace_all=False:
+      Merge updates into the existing secret.
+
+    If replace_all=True:
+      Replace the entire secret with updates.
+    """
+    if not name or not name.strip():
+        raise ValueError("Secret name must not be empty")
+
+    if not isinstance(updates, dict) or not updates:
+        raise ValueError("updates must be a non-empty dictionary")
+
+    payload = {
+        "credentials": await get_encoded_secret_store_credentials(),
+        "name": name.strip(),
+        "updates": updates,
+        "replace_all": replace_all,
+    }
+
+    async with Client(SECRET_STORE_MCP_URL) as client:
+        result = await client.call_tool("update_secret", payload)
+
+    data = parse_mcp_result(result)
+
+    if int(data.get("status_code", 500)) >= 400:
+        raise RuntimeError(data.get("message") or "Secret update failed")
 
     return data
