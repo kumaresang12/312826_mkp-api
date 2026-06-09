@@ -15,6 +15,26 @@ from services.appConfigServicegraphql import get_config_by_type_and_name
 if os.path.exists(".env"):
     load_dotenv()
 
+
+def build_skill_repo_name(name: str | None) -> str:
+    if not name or not isinstance(name, str):
+        return ""
+
+    words = [word for word in name.split() if word]
+    if len(words) <= 1:
+        return words[0] if words else ""
+
+    return "".join(word[:1].upper() + word[1:] for word in words)
+
+
+def build_skill_repo_identifier(organization: str | None, name: str | None) -> str:
+    repo_name = build_skill_repo_name(name)
+
+    if organization:
+        return f"{organization}/{repo_name}"
+
+    return repo_name
+
 async def create_agent(db_pool, **data):
     try:
         async with db_pool.acquire() as conn:
@@ -44,6 +64,87 @@ async def create_agent(db_pool, **data):
         return True, agent_id, None
 
     except Exception as e:
+        return False, None, str(e)
+
+
+async def create_skill(db_pool, **data):
+    try:
+        async with db_pool.acquire() as conn:
+            usage = data.get("usage")
+            usage_json = json.dumps(usage) if usage is not None else json.dumps({"rating": "4.8", "total_runs": "10"})
+
+            skill_id = await conn.fetchval(
+                """
+                INSERT INTO neump.skill (
+                    contribution_id,
+                    name,
+                    description,
+                    type,
+                    version,
+                    publisher,
+                    license,
+                    executable,
+                    domain,
+                    department,
+                    capabilities,
+                    integrations,
+                    published,
+                    active,
+                    status,
+                    repo_url,
+                    branch,
+                    merge_ref,
+                    catalog,
+                    catalog_data,
+                    runtime,
+                    deployed,
+                    usage,
+                    created_by,
+                    updated_by
+                )
+                VALUES (
+                    $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+                    $11,$12,$13,$14,$15,$16,$17,$18,
+                    $19,$20,$21,$22,$23::jsonb,$24,$25
+                )
+                RETURNING id
+                """,
+                data.get("contribution_id"),
+                data.get("name"),
+                data.get("description"),
+                data.get("skill_type"),
+                data.get("version"),
+                data.get("publisher") or data.get("created_by"),
+                data.get("license"),
+                data.get("executable", True),
+                data.get("domain"),
+                data.get("department"),
+                data.get("capabilities"),
+                data.get("integrations"),
+                False,
+                True,
+                "submitted",
+                data.get("repo_url"),
+                data.get("branch"),
+                "",
+                data.get("catalog", []),
+                data.get("catalog_data", []),
+                data.get("runtime"),
+                data.get("skill_type") == "deployed",
+                usage_json,
+                data.get("created_by"),
+                data.get("updated_by") or data.get("created_by"),
+            )
+
+        return True, skill_id, None
+
+    except Exception as e:
+        if getattr(e, "sqlstate", None) == "23505":
+            return False, None, "Skill name already exists"
+
+        if "Skill name" in str(e) and "already exists" in str(e):
+            return False, None, "Skill name already exists"
+
         return False, None, str(e)
     
 async def get_validations_by_names(db_pool, validators: list, department_id: int):
@@ -186,6 +287,82 @@ async def update_review_status( db_pool, agent_id: int, merge_ref: str ) -> bool
         )
 
         return result == "UPDATE 1"
+
+
+async def update_skill_review_status(db_pool, skill_id: int, merge_ref: str, updated_by: str | None = None) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.skill
+            SET status = 'in_review',
+                merge_ref = $1,
+                updated_by = $2,
+                last_updated = now()
+            WHERE id = $3
+            """,
+            merge_ref,
+            updated_by,
+            skill_id,
+        )
+
+        return result == "UPDATE 1"
+
+
+async def update_skill_approve_status(db_pool, skill_id: int, branch: str | None = None, updated_by: str | None = None) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.skill
+            SET status = 'approved',
+                branch = COALESCE($1, branch),
+                merge_ref = '',
+                updated_by = $2,
+                last_updated = now()
+            WHERE id = $3
+            """,
+            branch,
+            updated_by,
+            skill_id,
+        )
+
+        return result == "UPDATE 1"
+
+
+async def update_skill_reject_status(db_pool, skill_id: int, updated_by: str | None = None) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.skill
+            SET status = 'rejected',
+                published = FALSE,
+                merge_ref = '',
+                updated_by = $1,
+                last_updated = now()
+            WHERE id = $2
+            """,
+            updated_by,
+            skill_id,
+        )
+
+        return result == "UPDATE 1"
+
+
+async def update_skill_status(db_pool, skill_id: int, status: str, updated_by: str | None = None) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.skill
+            SET status = $1,
+                updated_by = $2,
+                last_updated = now()
+            WHERE id = $3
+            """,
+            status,
+            updated_by,
+            skill_id,
+        )
+
+        return result == "UPDATE 1"
     
 
 async def update_approve_status( db_pool, agent_id: int, branch: str ) -> tuple[bool, str | None]:
@@ -296,7 +473,7 @@ async def fetch_combined_status_counts(db_pool, user: dict, statuses: list[str] 
 
     if not (is_admin or is_reviewer):
         filters.append(
-            f"((src.source_type = 'agent' AND src.owner = ${idx}) OR (src.source_type = 'mcp' AND src.owner = ${idx}))"
+            f"((src.source_type = 'agent' AND src.owner = ${idx}) OR (src.source_type = 'mcp' AND src.owner = ${idx}) OR (src.source_type = 'skill' AND src.owner = ${idx}))"
         )
         values.append(enterprise_mail_name)
         idx += 1
@@ -327,6 +504,15 @@ async def fetch_combined_status_counts(db_pool, user: dict, statuses: list[str] 
                 'mcp' AS source_type
             FROM neump.mcp m
             WHERE m.active = TRUE
+
+            UNION ALL
+
+            SELECT
+                s.status AS contribution_status,
+                s.created_by AS owner,
+                'skill' AS source_type
+            FROM neump.skill s
+            WHERE s.active = TRUE
         )
         SELECT
             src.contribution_status,
@@ -365,6 +551,7 @@ async def fetch_combined_department_status_counts(db_pool, user: dict):
             AND (
                 (src.source_type = 'agent' AND src.owner = $1)
                 OR (src.source_type = 'mcp' AND src.owner = $1)
+                OR (src.source_type = 'skill' AND src.owner = $1)
             )
         """
         values.append(enterprise_mail_name)
@@ -388,6 +575,16 @@ async def fetch_combined_department_status_counts(db_pool, user: dict):
                 'mcp' AS source_type
             FROM neump.mcp m
             WHERE m.active = TRUE
+
+            UNION ALL
+
+            SELECT
+                s.department AS department_id,
+                s.status AS contribution_status,
+                s.created_by AS owner,
+                'skill' AS source_type
+            FROM neump.skill s
+            WHERE s.active = TRUE
         )
         SELECT
             src.department_id,
@@ -542,6 +739,96 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
                 row_dict["created_by"] == enterprise_mail_name
             )
         
+        result.append(row_dict)
+
+    return result
+
+
+async def fetch_skills_for_contributions(db_pool, user: dict, skill_name: str | None = None, departments: list[str] | None = None, statuses: list[str] | None = None):
+    roles = user.get("roles", []) if isinstance(user, dict) else []
+    email = user.get("email") if isinstance(user, dict) else None
+
+    is_admin = ADMIN in roles
+    is_reviewer = REVIEWER in roles
+
+    enterprise_mail_name = None
+    if email and isinstance(email, str):
+        enterprise_mail_name = email.split("@")[0]
+
+    query = """
+        SELECT
+            s.id,
+            s.contribution_id,
+            s.asset_id,
+            s.name,
+            s.type AS skill_type,
+            s.executable,
+            s.version,
+            s.status AS contribution_status,
+            s.repo_url,
+            s.branch,
+            s.merge_ref,
+            s.publisher,
+            s.department,
+            s.published,
+            s.deployed,
+            s.usage,
+            s.created_by,
+            s.created_at,
+            s.last_updated,
+            d.department_name,
+            CONCAT(
+                FLOOR(EXTRACT(EPOCH FROM (s.last_updated - s.created_at)) / 86400),
+                ' days ',
+                FLOOR((EXTRACT(EPOCH FROM (s.last_updated - s.created_at)) % 86400) / 3600),
+                ' hours'
+            ) AS duration
+        FROM neump.skill s
+        LEFT JOIN neump.department d
+            ON s.department = d.department_id
+        WHERE s.active = TRUE
+    """
+
+    conditions = []
+    values = []
+    idx = 1
+
+    if skill_name:
+        conditions.append(f"s.name ILIKE ${idx}")
+        values.append(f"%{skill_name}%")
+        idx += 1
+
+    if departments:
+        conditions.append(f"d.department_name = ANY(${idx})")
+        values.append(departments)
+        idx += 1
+
+    if statuses:
+        conditions.append(f"s.status = ANY(${idx})")
+        values.append(statuses)
+        idx += 1
+
+    if conditions:
+        query += " AND " + " AND ".join(conditions)
+
+    query += " ORDER BY s.last_updated DESC"
+
+    async with db_pool.acquire() as conn:
+        rows = await conn.fetch(query, *values)
+
+    result = []
+    for row in rows:
+        row_dict = dict(row)
+
+        if is_admin or is_reviewer:
+            row_dict["enabled_for_user"] = True
+        else:
+            row_dict["enabled_for_user"] = (
+                row_dict["created_by"] == enterprise_mail_name
+            )
+
+        row_dict["asset_id"] = row_dict["asset_id"] or f"skill_{row_dict['id']}"
+
         result.append(row_dict)
 
     return result
@@ -824,7 +1111,8 @@ async def update_data_object_store(file_path, file_name, updates: dict, update_h
             updated_manifest = _merge_json(existing_manifest, updates)
 
         if isinstance(updated_manifest, dict):
-            updated_manifest["lastUpdated"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            updated_manifest["last_updated"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            updated_manifest.pop("lastUpdated", None)
 
         upload_response = await upload_to_object_store(
             content=updated_manifest,
@@ -866,6 +1154,30 @@ async def fetch_agent_details(db_pool, agent_id: int):
     return dict(row) if row else None
 
 
+async def fetch_skill_details(db_pool, skill_id: int):
+    query = """
+        SELECT
+            id,
+            contribution_id,
+            name,
+            type,
+            executable,
+            repo_url,
+            branch,
+            merge_ref,
+            status,
+            active
+        FROM neump.skill
+        WHERE id = $1
+        LIMIT 1
+    """
+
+    async with db_pool.acquire() as connection:
+        row = await connection.fetchrow(query, skill_id)
+
+    return dict(row) if row else None
+
+
 async def update_agent_runtime_and_status_by_contribution_id(db_pool, contribution_id: str, runtime_name: str, agent_endpoint: str | None = None, has_ui: bool | None = None) -> bool:
     query = """
         UPDATE neump.agent
@@ -894,6 +1206,22 @@ async def activate_agent_contribution(db_pool, agent_id: int) -> bool:
 
     async with db_pool.acquire() as connection:
         result = await connection.execute(query, agent_id)
+
+    return result == "UPDATE 1"
+
+
+async def activate_skill_contribution(db_pool, skill_id: int, updated_by: str | None = None) -> bool:
+    query = """
+        UPDATE neump.skill
+        SET published = TRUE,
+            deployed = TRUE,
+            updated_by = $1,
+            last_updated = now()
+        WHERE id = $2
+    """
+
+    async with db_pool.acquire() as connection:
+        result = await connection.execute(query, updated_by, skill_id)
 
     return result == "UPDATE 1"
 

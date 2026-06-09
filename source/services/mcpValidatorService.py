@@ -24,8 +24,29 @@ async def check_endpoint_accessibility(
 
         if response.status_code in [401, 403]:
             raise Exception("Authentication failed (401/403)")
+        if response.status_code in [301, 302, 307, 308]:
+            location = response.headers.get("location", "")
 
-        return True
+            if (
+                "oauth" in location.lower()
+                or "login" in location.lower()
+                or "openid-connect" in location.lower()
+                or "auth" in location.lower()
+            ):
+                return {
+                    "success": True,
+                    "http_status": response.status_code,
+                    "redirect_detected": True,
+                    "redirect_location": location,
+                    "interactive_auth_required": True
+                }
+            raise Exception(f"Endpoint returned redirect HTTP {response.status_code}")
+        if response.status_code >= 400:
+            raise Exception(f"Endpoint returned HTTP {response.status_code}")
+        return {
+            "success": True,
+            "http_status": response.status_code
+        }
 
     except httpx.ConnectError:
         raise Exception("Endpoint not reachable (connection failed)")
