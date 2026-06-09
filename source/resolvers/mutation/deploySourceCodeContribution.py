@@ -4,11 +4,10 @@ import os
 from dotenv import load_dotenv
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.deploySourceCodeContributionSchema import DeploySourceCodeContributionResponseSchema
-from services.contributeService import fetch_agent_details
+from services.contributeService import fetch_agent_details, get_scm_config_from_app_config
 from services.customRunDeployContribution import run_deploy_source_code_contribution
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
-from services.fetchSCMConfigService import fetch_scm_config
 
 if os.path.exists(".env"):
     load_dotenv()
@@ -48,8 +47,7 @@ class DeploySourceCodeContributionMutation(Mutation):
             agent_name = (agent.get("name") or "").lower().replace(" ", "")
             repo_name = (agent.get("repo_url")).split("/gitlab/")[1]
 
-            scm_details = await fetch_scm_config()
-            scm = scm_details[0]
+            scm = await get_scm_config_from_app_config(db_pool)
 
             route = await run_deploy_source_code_contribution(
                 payload={
@@ -66,8 +64,8 @@ class DeploySourceCodeContributionMutation(Mutation):
                     "ingress_path": agent_name,
                     "repo": repo_name,
                     "branch": agent.get("branch"),
-                    "token": scm.token_name,
-                    "base_url": scm.repo_url
+                    "token": scm["token_name"],
+                    "base_url": scm["repo_url"]
                 }
             )
 
