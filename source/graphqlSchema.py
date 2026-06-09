@@ -64,7 +64,7 @@ from schemas.graphql.fetchSkillContributionsSchema import FetchSkillContribution
 from schemas.graphql.mcpConnectContributionSchema import McpConnectContributionOutput
 from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 from schemas.graphql.validateMcpSchema import ValidateMcpOutput
-
+from schemas.graphql.fetchAgentsCountSchema import FetchAgentsCountResponseType
 
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
@@ -125,6 +125,7 @@ from resolvers.query.fetchMcpContributions import fetch_mcp_contributions
 from resolvers.query.fetchSkillContributions import fetch_skill_contributions
 from resolvers.query.mcpConnectContribution import mcp_connect_contribution
 from resolvers.query.validateMcpQuery import validate_mcp
+from resolvers.query.fetchAgentsCountQuery import fetch_agents_count_query
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
@@ -204,6 +205,7 @@ from resolvers.mutation.saveRegistryConfigMutation import (
     fetch_registry_config_resolver,
 )
 from resolvers.mutation.manifestLanguageTranslationMutation import ManifestLanguageTranslationMutation
+from resolvers.mutation.catalogBulkInsertMutation import CatalogBulkInsert
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -254,6 +256,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     mcpConnectContribution = graphene.Field( McpConnectContributionOutput, mcp_name=graphene.String(required=True), url=graphene.String(required=True), transport=graphene.String(required=True), authentication_type=graphene.String(required=True), auth_details=graphene.types.generic.GenericScalar(), custom_headers=graphene.types.generic.GenericScalar(), connection_settings=graphene.types.generic.GenericScalar(), env_values=graphene.types.generic.GenericScalar(), resolver=mcp_connect_contribution, )
     fetchRegistryConfig = graphene.Field(FetchRegistryConfigOutput, resolver=fetch_registry_config_resolver)
     validateMcpAgent = graphene.Field(ValidateMcpOutput,manifestFile=Upload(required=True),mcpManifestFile=Upload(required=True),resolver=validate_mcp)
+    fetchAgentsCount = graphene.Field(FetchAgentsCountResponseType, resolver=fetch_agents_count_query)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
@@ -315,5 +318,8 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     testImagePush = TestImagePushMutation.Field()
     saveRegistryConfig = SaveRegistryConfigMutation.Field()
     manifestLanguageTranslation = ManifestLanguageTranslationMutation.Field()
+    # superadminMilvusInsert = SuperadminMilvusInsertMutation.Field()
+    catalogBulkInsert = CatalogBulkInsert.Field()
+    
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
