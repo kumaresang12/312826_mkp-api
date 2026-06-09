@@ -20,6 +20,7 @@ async def fetch_asset_types(root,info, **kwargs):
                     "asset_type_name": r["asset_type_name"],
                     "description": r["description"],
                     "is_active": r["is_active"],
+                    "is_enabled": r["is_enabled"],
                     "image": r["image"],
                     "reference_table_name": r["reference_table_name"],
                     "label": r["label"]
@@ -39,6 +40,7 @@ async def fetch_asset_types(root,info, **kwargs):
                 asset_type_name=item["asset_type_name"],
                 description=item["description"],
                 is_active=item["is_active"],
+                is_enabled=item["is_enabled"],
                 image=item["image"],
                 reference_table_name=item["reference_table_name"],
                 label=item["label"]
