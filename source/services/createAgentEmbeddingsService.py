@@ -56,14 +56,14 @@ async def generate_query_embedding(text: str) -> list[float]:
     return await _generate_embedding(text)
 
 async def create_agent_embeddings(agent_input: dict):
-    if not connect_to_milvus():
+    if not await connect_to_milvus():
         return {
             "status_code": 1,
             "status_message": "Milvus connection failed",
         }
 
     embedding = await generate_text_embedding(json.dumps(agent_input["manifest"], ensure_ascii=False))
-    collection = create_agent_collection()
+    collection = await create_agent_collection()
 
     collection.insert([
          [agent_input["asset_id"]],
