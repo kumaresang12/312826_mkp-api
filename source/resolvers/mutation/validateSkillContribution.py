@@ -426,6 +426,28 @@ def _build_auth_headers(authentication: Dict[str, Any], timeout: int = 5) -> tup
     return {}, f"unsupported authentication type '{auth_type}'"
 
 
+def _build_custom_headers(request_headers: Any) -> tuple[Dict[str, str], str | None]:
+    if request_headers is None:
+        return {}, None
+
+    if not isinstance(request_headers, list):
+        return {}, "request_headers must be a list of key/value objects"
+
+    headers: Dict[str, str] = {}
+    for item in request_headers:
+        if not isinstance(item, dict):
+            return {}, "each request_headers item must be an object with key and value"
+
+        key = str(item.get("key") or "").strip()
+        if not key:
+            return {}, "request_headers key cannot be empty"
+
+        value = item.get("value")
+        headers[key] = "" if value is None else str(value)
+
+    return headers, None
+
+
 def _extract_discovery_name_description(body: str, content_type: str) -> tuple[str | None, str | None]:
     if not isinstance(body, str):
         return None, None
@@ -571,9 +593,15 @@ def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillVal
     auth_type = (authentication.get("type") or "").strip().lower()
     auth_options = authentication.get("options") or {}
     allowed_auth_types = {"none", "bearer", "api_key", "basic", "oauth2"}
+    request_headers_payload = skill_connection.get("request_headers")
+
+    custom_headers, custom_headers_error = _build_custom_headers(request_headers_payload)
+    if custom_headers_error:
+        add_violation("Configuration", custom_headers_error)
 
     if auth_type not in allowed_auth_types:
-        add_violation("Authentication", "authentication.type must be one of none/bearer/api_key/basic/oauth2")
+        if not custom_headers:
+            add_violation("Authentication", "authentication.type must be one of none/bearer/api_key/basic/oauth2")
     elif auth_type != "none":
         selected_option = auth_options.get(auth_type)
         if not isinstance(selected_option, dict):
@@ -638,9 +666,12 @@ def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillVal
 
     input_schema = manifest.get("input_schema")
     invoke_payload = _build_invoke_payload_from_input_schema(input_schema)
-    auth_headers, auth_error = _build_auth_headers(authentication, timeout=int(timeout))
+    auth_headers, auth_error = _build_auth_headers(authentication, timeout=int(timeout)) if auth_type in allowed_auth_types else ({}, None)
     if auth_error:
         add_violation("Authentication", f"Request auth setup failed: {auth_error}")
+
+    combined_headers: Dict[str, str] = dict(auth_headers)
+    combined_headers.update(custom_headers)
 
     endpoints_by_role: Dict[str, Dict[str, Any]] = {}
 
@@ -718,7 +749,7 @@ def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillVal
                     validation_url,
                     endpoint_method,
                     timeout=int(timeout),
-                    headers=auth_headers,
+                    headers=combined_headers,
                 )
             else:
                 reachable, message, http_status = _validate_endpoint_connectivity(
@@ -726,7 +757,7 @@ def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillVal
                     endpoint_method,
                     timeout=int(timeout),
                     payload=request_payload,
-                    headers=auth_headers,
+                    headers=combined_headers,
                 )
 
             if reachable:
