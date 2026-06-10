@@ -5,7 +5,6 @@
 #below are global variables declared in the same way for most of the tools
 
 global:
-  # neumpapi.image is set by the deploy workflow (image URI with digest/tag)
   neumpapi:
     image: ""
   config:
