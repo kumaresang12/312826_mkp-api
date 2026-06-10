@@ -36,7 +36,7 @@ async def _generate_embedding(input_text: str) -> list[float]:
 
     client = AzureOpenAI(
         api_key=client_secret_data["token"],
-        api_version=client_config_data["api_version"],
+        api_version=client_config_data["version"],
         azure_endpoint=client_config_data["endpoint"]
     )
 
