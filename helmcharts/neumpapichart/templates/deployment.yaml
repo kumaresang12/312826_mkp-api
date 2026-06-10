@@ -1,7 +1,7 @@
 apiVersion: {{ include "deployment.apiVersion" . }}
 kind: Deployment
 metadata:
-  name: {{ include "common.fullname" . }}
+  name: {{ include "common.name" . }}
   labels:
     {{- include "common.labels" . | nindent 4 }}
   {{- with .Values.deployment.annotations }}
@@ -63,7 +63,7 @@ spec:
                 name: {{ include "common.configmapName" . }}
             {{- if .Values.global.secrets }}
             - secretRef:
-                name: neumpapi-secrets
+                name: {{ include "common.name" . }}-secrets
             {{- end }}
           volumeMounts:
           {{- /* 
@@ -77,11 +77,11 @@ spec:
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-          {{- if .Values.livenessProbe }}
+          {{- if .Values.livenessProbe.enabled }}
           livenessProbe:
             {{- toYaml .Values.livenessProbe | nindent 12 }}
           {{- end }}
-          {{- if .Values.readinessProbe }}
+          {{- if .Values.readinessProbe.enabled }}
           readinessProbe:
             {{- toYaml .Values.readinessProbe | nindent 12 }}
           {{- end }}
