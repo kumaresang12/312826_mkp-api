@@ -5,12 +5,13 @@ import os
 import re
 import shutil
 import tempfile
+import time
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse, urljoin
+from urllib.parse import urlparse, urljoin, urlencode
 from urllib.request import Request, urlopen
 
 from dotenv import load_dotenv
@@ -34,6 +35,10 @@ from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 if os.path.exists(".env"):
     load_dotenv()
+
+
+def _print_validation_error(context: str, error: Exception):
+    print(f"[ValidationError] {context}: {type(error).__name__}: {str(error)}")
 
 
 ACTION_WORDS = [
@@ -268,6 +273,7 @@ def _validate_endpoint_connectivity(
     except URLError as url_err:
         return False, f"Unreachable: {str(url_err.reason)}", None
     except Exception as ex:
+        _print_validation_error(f"endpoint connectivity check failed for {method} {url}", ex)
         return False, f"Unreachable: {str(ex)}", None
 
 
@@ -304,7 +310,120 @@ def _fetch_endpoint_response(
     except URLError as url_err:
         return False, f"Unreachable: {str(url_err.reason)}", None, "", ""
     except Exception as ex:
+        _print_validation_error(f"endpoint response fetch failed for {method} {url}", ex)
         return False, f"Unreachable: {str(ex)}", None, "", ""
+
+
+def _fetch_oauth2_access_token(oauth_options: Dict[str, Any], timeout: int = 5) -> tuple[str | None, str | None]:
+    token_endpoint = (oauth_options.get("token_endpoint") or "").strip()
+    client_id_env = (oauth_options.get("client_id_env") or "").strip()
+    client_secret_env = (oauth_options.get("client_secret_env") or "").strip()
+    scope = (oauth_options.get("scope") or "").strip()
+
+    if not token_endpoint:
+        return None, "oauth2 token_endpoint is missing"
+
+    client_id = os.getenv(client_id_env) if client_id_env else None
+    client_secret = os.getenv(client_secret_env) if client_secret_env else None
+
+    if not client_id:
+        return None, f"oauth2 client id env '{client_id_env}' is not set"
+    if not client_secret:
+        return None, f"oauth2 client secret env '{client_secret_env}' is not set"
+
+    token_payload = {
+        "grant_type": "client_credentials",
+        "client_id": client_id,
+        "client_secret": client_secret,
+    }
+    if scope:
+        token_payload["scope"] = scope
+
+    req = Request(
+        url=token_endpoint,
+        data=urlencode(token_payload).encode("utf-8"),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+
+    try:
+        with urlopen(req, timeout=timeout) as response:
+            body = response.read().decode("utf-8", errors="replace")
+            parsed = json.loads(body)
+            access_token = parsed.get("access_token") if isinstance(parsed, dict) else None
+            if not access_token:
+                return None, "oauth2 token response missing access_token"
+            return str(access_token), None
+    except HTTPError:
+        return None, "oauth2 token request failed. Check token endpoint, client credentials, and scope"
+    except Exception as ex:
+        _print_validation_error("oauth2 token request failed", ex)
+        return None, f"oauth2 token request failed: {str(ex)}"
+
+
+def _describe_http_failure(status_code: int | None, endpoint_role: str) -> str:
+    role_title = endpoint_role.capitalize()
+    if status_code is None:
+        return f"{role_title} endpoint did not return a valid response"
+    if status_code in {401, 403}:
+        return f"{role_title} endpoint authentication failed. Check auth configuration and credentials"
+    if 400 <= status_code < 500:
+        return f"{role_title} endpoint rejected the request. Check method, path, and request payload"
+    if status_code >= 500:
+        return f"{role_title} endpoint is currently unavailable due to a server error"
+    return f"{role_title} endpoint returned an unexpected response"
+
+
+def _build_auth_headers(authentication: Dict[str, Any], timeout: int = 5) -> tuple[Dict[str, str], str | None]:
+    if not isinstance(authentication, dict):
+        return {}, "authentication settings are invalid"
+
+    auth_type = (authentication.get("type") or "none").strip().lower()
+    auth_options = authentication.get("options") or {}
+
+    if auth_type == "none":
+        return {}, None
+
+    selected_option = auth_options.get(auth_type)
+    if not isinstance(selected_option, dict):
+        return {}, f"authentication.options.{auth_type} is missing"
+
+    if auth_type == "bearer":
+        token_env = (selected_option.get("token_env") or "").strip()
+        token = os.getenv(token_env) if token_env else None
+        if not token:
+            return {}, f"bearer token env '{token_env}' is not set"
+        return {"Authorization": f"Bearer {token}"}, None
+
+    if auth_type == "api_key":
+        key_env = (selected_option.get("key_env") or "").strip()
+        key_value = os.getenv(key_env) if key_env else None
+        if not key_value:
+            return {}, f"api key env '{key_env}' is not set"
+
+        header_name = (selected_option.get("header_name") or "X-API-Key").strip() or "X-API-Key"
+        return {header_name: key_value}, None
+
+    if auth_type == "basic":
+        username_env = (selected_option.get("username_env") or "").strip()
+        password_env = (selected_option.get("password_env") or "").strip()
+        username = os.getenv(username_env) if username_env else None
+        password = os.getenv(password_env) if password_env else None
+        if not username:
+            return {}, f"basic auth username env '{username_env}' is not set"
+        if password is None or password == "":
+            return {}, f"basic auth password env '{password_env}' is not set"
+
+        encoded = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("utf-8")
+        return {"Authorization": f"Basic {encoded}"}, None
+
+    if auth_type == "oauth2":
+        token, error = _fetch_oauth2_access_token(selected_option, timeout=timeout)
+        if error:
+            return {}, error
+        return {"Authorization": f"Bearer {token}"}, None
+
+    return {}, f"unsupported authentication type '{auth_type}'"
 
 
 def _extract_discovery_name_description(body: str, content_type: str) -> tuple[str | None, str | None]:
@@ -408,12 +527,29 @@ def _build_invoke_payload_from_input_schema(input_schema: Any) -> Dict[str, Any]
     return payload or None
 
 
+def _safe_int(value: Any, default: int) -> int:
+    try:
+        parsed = int(value)
+        return parsed if parsed >= 0 else default
+    except Exception:
+        return default
+
+
+def _read_setting_int(settings: Dict[str, Any], key: str) -> tuple[int | None, bool]:
+    if not isinstance(settings, dict) or key not in settings:
+        return None, False
+    try:
+        return int(settings.get(key)), True
+    except Exception:
+        return None, True
+
+
 def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillValidationViolation], Dict[str, Any]]:
     violations: list[SkillValidationViolation] = []
     validated_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
     def add_violation(section: str, message: str):
-        violations.append(SkillValidationViolation(section=section, line=0, message=message))
+        violations.append(SkillValidationViolation(section=section, message=message))
 
     skill_connection = manifest.get("skill_connection") or {}
     if not isinstance(skill_connection, dict):
@@ -456,36 +592,72 @@ def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillVal
 
     endpoints = skill_connection.get("endpoints")
     if not isinstance(endpoints, list) or len(endpoints) == 0:
-        add_violation("Endpoints", "skill_connection.endpoints is required")
+        add_violation("Endpoint", "skill_connection.endpoints is required")
         return violations, manifest
 
     required_roles = {"invoke", "discovery", "health"}
     found_roles: set[str] = set()
     allowed_methods = {"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"}
-    timeout = (
-        (((skill_connection.get("configuration") or {}).get("settings") or {}).get("request_timeout"))
-        or 5
-    )
+    methods_with_body = {"POST", "PUT", "PATCH"}
+    settings = ((skill_connection.get("configuration") or {}).get("settings") or {})
+
+    request_timeout, has_request_timeout = _read_setting_int(settings, "request_timeout")
+    connection_timeout, has_connection_timeout = _read_setting_int(settings, "connection_timeout")
+    retry_attempts, has_retry_attempts = _read_setting_int(settings, "retry_attempts")
+    retry_delay, has_retry_delay = _read_setting_int(settings, "retry_delay")
+
+    if has_request_timeout and request_timeout is None:
+        add_violation("Configuration", "configuration.settings.request_timeout must be an integer")
+    if has_connection_timeout and connection_timeout is None:
+        add_violation("Configuration", "configuration.settings.connection_timeout must be an integer")
+    if has_retry_attempts and retry_attempts is None:
+        add_violation("Configuration", "configuration.settings.retry_attempts must be an integer")
+    if has_retry_delay and retry_delay is None:
+        add_violation("Configuration", "configuration.settings.retry_delay must be an integer")
+
+    if has_request_timeout and request_timeout is not None and request_timeout <= 0:
+        add_violation("Configuration", "configuration.settings.request_timeout must be greater than 0")
+    if (not has_request_timeout) and has_connection_timeout and connection_timeout is not None and connection_timeout <= 0:
+        add_violation("Configuration", "configuration.settings.connection_timeout must be greater than 0")
+    if has_retry_attempts and retry_attempts is not None and retry_attempts < 0:
+        add_violation("Configuration", "configuration.settings.retry_attempts cannot be negative")
+    if has_retry_delay and retry_delay is not None and retry_delay < 0:
+        add_violation("Configuration", "configuration.settings.retry_delay cannot be negative")
+
+    timeout = 5
+    if has_request_timeout and request_timeout is not None:
+        timeout = request_timeout
+    elif has_connection_timeout and connection_timeout is not None:
+        timeout = connection_timeout
+
+    if timeout <= 0:
+        timeout = 5
+
+    retry_attempts = retry_attempts if retry_attempts is not None and retry_attempts >= 0 else 0
+    retry_delay = retry_delay if retry_delay is not None and retry_delay >= 0 else 0
 
     input_schema = manifest.get("input_schema")
     invoke_payload = _build_invoke_payload_from_input_schema(input_schema)
+    auth_headers, auth_error = _build_auth_headers(authentication, timeout=int(timeout))
+    if auth_error:
+        add_violation("Authentication", f"Request auth setup failed: {auth_error}")
 
     endpoints_by_role: Dict[str, Dict[str, Any]] = {}
 
     for endpoint in endpoints:
         if not isinstance(endpoint, dict):
-            add_violation("Endpoints", "each endpoint entry must be an object")
+            add_violation("Endpoint", "each endpoint entry must be an object")
             continue
 
         endpoint_role = next((role for role in required_roles if role in endpoint), None)
         if not endpoint_role:
-            add_violation("Endpoints", "endpoint role must be one of invoke/discovery/health")
+            add_violation("Endpoint", "endpoint role must be one of invoke/discovery/health")
             continue
 
         if endpoint_role and endpoint_role not in endpoints_by_role:
             endpoints_by_role[endpoint_role] = endpoint
         elif endpoint_role and endpoint_role in endpoints_by_role:
-            add_violation("Endpoints", f"duplicate endpoint role found: {endpoint_role}")
+            add_violation("Endpoint", f"duplicate endpoint role found: {endpoint_role}")
 
     for endpoint_role in ["health", "discovery", "invoke"]:
         endpoint = endpoints_by_role.get(endpoint_role)
@@ -508,41 +680,85 @@ def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillVal
 
         parsed_url = urlparse(validation_url)
         if parsed_url.scheme not in ("http", "https") or not parsed_url.netloc:
-            add_violation("Endpoints", f"{endpoint_role} endpoint has invalid URL")
+            add_violation("Endpoint", f"{endpoint_role} endpoint has invalid URL")
             endpoint_validation["message"] = "Invalid URL"
             endpoint_validation["validated_url"] = validation_url
             endpoint["validation"] = endpoint_validation
             continue
 
         if endpoint_method not in allowed_methods:
-            add_violation("Endpoints", f"{endpoint_role} endpoint has invalid method")
+            add_violation("Endpoint", f"{endpoint_role} endpoint has invalid method")
             endpoint_validation["message"] = "Invalid HTTP method"
             endpoint["validation"] = endpoint_validation
             continue
 
         request_payload = (
             invoke_payload
-            if endpoint_role == "invoke" and endpoint_method in {"POST", "PUT", "PATCH"} and invoke_payload is not None
+            if endpoint_role == "invoke" and endpoint_method in methods_with_body and invoke_payload is not None
             else None
         )
 
-        if endpoint_role == "discovery":
-            reachable, message, http_status, response_body, response_content_type = _fetch_endpoint_response(
-                validation_url,
-                endpoint_method,
-                timeout=int(timeout),
-            )
-        else:
-            reachable, message, http_status = _validate_endpoint_connectivity(
-                validation_url,
-                endpoint_method,
-                timeout=int(timeout),
-                payload=request_payload,
-            )
-            response_body, response_content_type = "", ""
+        invoke_schema_error = None
+        if endpoint_role == "invoke" and endpoint_method in methods_with_body:
+            if not isinstance(input_schema, dict):
+                invoke_schema_error = f"input_schema is required for invoke endpoint method {endpoint_method}"
+            elif invoke_payload is None:
+                invoke_schema_error = "input_schema.properties must define at least one field for invoke request payload"
 
-        if not reachable:
-            add_violation("Endpoints", f"{endpoint_role} endpoint validation failed: {message}")
+            if invoke_schema_error:
+                add_violation("Invoke", invoke_schema_error)
+
+        response_body, response_content_type = "", ""
+        attempts = max(0, retry_attempts) + 1
+        reachable, message, http_status = False, "Unreachable", None
+
+        for attempt in range(attempts):
+            if endpoint_role == "discovery":
+                reachable, message, http_status, response_body, response_content_type = _fetch_endpoint_response(
+                    validation_url,
+                    endpoint_method,
+                    timeout=int(timeout),
+                    headers=auth_headers,
+                )
+            else:
+                reachable, message, http_status = _validate_endpoint_connectivity(
+                    validation_url,
+                    endpoint_method,
+                    timeout=int(timeout),
+                    payload=request_payload,
+                    headers=auth_headers,
+                )
+
+            if reachable:
+                break
+
+            if attempt < attempts - 1 and retry_delay > 0:
+                time.sleep(retry_delay)
+
+        endpoint_status_passed = reachable
+        endpoint_message = message
+
+        if endpoint_role == "invoke":
+            if not reachable:
+                endpoint_message = f"Invoke endpoint unreachable for {endpoint_method} {validation_url}: {message}"
+            elif http_status is None:
+                endpoint_status_passed = False
+                endpoint_message = "Invoke endpoint did not return a valid response"
+            elif http_status < 200 or http_status >= 300:
+                endpoint_status_passed = False
+                endpoint_message = _describe_http_failure(http_status, endpoint_role)
+
+            if invoke_schema_error:
+                endpoint_status_passed = False
+                if endpoint_message:
+                    endpoint_message = f"{endpoint_message}; {invoke_schema_error}"
+                else:
+                    endpoint_message = invoke_schema_error
+        elif not reachable:
+            endpoint_message = f"{endpoint_role} endpoint validation failed for {endpoint_method} {validation_url}: {message}"
+
+        if not endpoint_status_passed:
+            add_violation("Endpoint", endpoint_message)
 
         if endpoint_role == "discovery" and reachable:
             discovery_name, discovery_description = _extract_discovery_name_description(response_body, response_content_type)
@@ -551,8 +767,8 @@ def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillVal
             if not discovery_description:
                 add_violation("Discovery", "discovery response must include description")
 
-        endpoint_validation["status"] = "passed" if reachable else "failed"
-        endpoint_validation["message"] = message
+        endpoint_validation["status"] = "passed" if endpoint_status_passed else "failed"
+        endpoint_validation["message"] = endpoint_message
         endpoint_validation["http_status"] = http_status
         endpoint_validation["validated_url"] = validation_url
         if endpoint_role == "discovery":
@@ -563,7 +779,7 @@ def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillVal
 
     missing_roles = required_roles - found_roles
     if missing_roles:
-        add_violation("Endpoints", f"Missing required endpoint roles: {', '.join(sorted(missing_roles))}")
+        add_violation("Endpoint", f"Missing required endpoint roles: {', '.join(sorted(missing_roles))}")
 
     return violations, manifest
 
@@ -651,8 +867,8 @@ class ValidateSkillContributionMutation(Mutation):
             or ((user.get("email") or "").split("@")[0] if isinstance(user, dict) else None)
         ) if isinstance(user, dict) else None
 
-        def add_violation(section, line, message):
-            violations.append(SkillValidationViolation(section=section, line=line, message=message))
+        def add_violation(section, message):
+            violations.append(SkillValidationViolation(section=section, message=message))
 
         try:
             db_pool = await get_db_pool()
@@ -704,9 +920,9 @@ class ValidateSkillContributionMutation(Mutation):
             skill_name = skill_details.get("name") or "skill"
 
             if not repo_url:
-                add_violation("Repository", 0, "repo_url is missing for this skill contribution")
+                add_violation("Repository", "repo_url is missing for this skill contribution")
             if not branch:
-                add_violation("Repository", 0, "branch is missing for this skill contribution")
+                add_violation("Repository", "branch is missing for this skill contribution")
 
             temp_dir = Path(tempfile.mkdtemp(prefix="skill_validation_"))
 
@@ -724,7 +940,7 @@ class ValidateSkillContributionMutation(Mutation):
                         mcp_servers=mcp_servers,
                     )
                 except Exception as e:
-                    add_violation("Repository", 0, f"Failed to download/extract repository: {str(e)}")
+                    add_violation("Repository", f"Failed to download/extract repository: {str(e)}")
 
             if workspace:
                 skill_file = ValidateSkillContributionMutation._find_file(
@@ -732,19 +948,19 @@ class ValidateSkillContributionMutation(Mutation):
                     ["SKILLS.md", "SKILL.md", "Skills.md", "Skill.md"],
                 )
                 if not skill_file:
-                    add_violation("Repository", 0, "SKILLS.md/SKILL.md not found in repository")
+                    add_violation("Repository", "SKILLS.md/SKILL.md not found in repository")
                 else:
                     try:
                         content = skill_file.read_text(encoding="utf-8")
                         if not content.strip():
-                            add_violation("Repository", 0, "SKILLS.md/SKILL.md is empty")
+                            add_violation("Repository", "SKILLS.md/SKILL.md is empty")
                         else:
                             _, validation_results = validate_skill_markdown(content)
                             for section, details in validation_results.items():
                                 if not details.get("valid"):
-                                    add_violation("Markdown", 0, f"{section}: {details.get('message')}")
+                                    add_violation("Markdown", f"{section}: {details.get('message')}")
                     except Exception as e:
-                        add_violation("Repository", 0, f"Unable to read skill markdown: {str(e)}")
+                        add_violation("Repository", f"Unable to read skill markdown: {str(e)}")
 
             result = "PASS" if len(violations) == 0 else "FAIL"
             db_status = "validated" if result == "PASS" else "failed"
@@ -787,6 +1003,7 @@ class ValidateSkillContributionMutation(Mutation):
             )
 
         except Exception as e:
+            _print_validation_error("skill validation mutation failed", e)
             return ValidateSkillContributionOutputSchema(
                 status_code=500,
                 status_message=f"Skill validation failed: {str(e)}",
