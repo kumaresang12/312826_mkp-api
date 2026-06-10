@@ -17,11 +17,9 @@ immutable: true
 {{- end }}
 {{- end }}
 data:
+{{- $configKeys := keys .Values.global.config }}
 {{- range $key, $value := .Values.env }}
-  {{ $key }}: {{ $value | quote }}
-{{- end }}
-{{- range $key, $value := .Values.global.config }}
-  {{- if not (kindIs "map" $value) }}
+  {{- if has $key $configKeys }}
   {{ $key }}: {{ $value | quote }}
   {{- end }}
 {{- end }}
