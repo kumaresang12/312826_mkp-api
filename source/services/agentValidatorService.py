@@ -1,7 +1,9 @@
 import httpx
+import time
 from uuid import uuid4
-from services.mcpValidatorService import validate_mcp_async
+from services.mcpValidatorService import validate_mcp_async,check_endpoint_accessibility
 from services.a2aValidatorService import validate_a2a_async
+from services.llmManifestAnalysisService import analyze_manifest_with_llm
 from connector.database.postgresConnector import get_db_pool
 
 def validate_input_parameters(manifest, request_body):
@@ -309,23 +311,120 @@ def extract_chat(chat_test_result, fallback_status=None, fallback_response=None)
         )
     return fallback_status, fallback_response
 
+async def validate_ui_response_time(
+    url,
+    headers=None,
+    timeout=10,
+    slow_threshold=20
+):
+    warnings = []
+
+    try:
+        start = time.time()
+
+        accessibility_result =  await check_endpoint_accessibility(
+            url,
+            headers or {},
+            timeout=timeout
+        )
+
+        duration = time.time() - start
+        if duration > slow_threshold:
+            warnings.append(
+                f"Slow UI response time: {duration:.2f}s"
+            )
+
+        return {
+            "success": True,
+            "http_status": accessibility_result.get("http_status"),
+            "response_time_seconds": round(duration, 2),
+            "warnings": warnings
+        }
+
+    except Exception as e:
+        warnings.append(
+            f"UI response time validation could not be completed: {str(e)}"
+        )
+
+        return {
+            "success": False,
+            "http_status": None,
+            "response_time_seconds": None,
+            "warnings": warnings
+        }
+
+async def validate_security_headers(url, headers=None):
+    warnings = []
+    security_headers = {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": ["DENY", "SAMEORIGIN"],
+            "Strict-Transport-Security": None,
+            "Content-Security-Policy": None,
+        }
+
+    try:
+        async with httpx.AsyncClient(
+            verify=False,
+            timeout=10,
+            follow_redirects=True
+        ) as client:
+            response = await client.get(
+                url,
+                headers=headers or {}
+            )
+
+        for header, expected in security_headers.items():
+            actual = response.headers.get(header)
+
+            if not actual:
+                warnings.append(f"Missing security header: {header}")
+
+            elif isinstance(expected, list):
+                if actual.upper() not in expected:
+                    warnings.append(f"Weak {header}: {actual}")
+
+            elif isinstance(expected, str):
+                if actual.lower() != expected.lower():
+                    warnings.append(f"Weak {header}: {actual}")
+
+        return {
+            "success": True,
+            "http_status": response.status_code,
+            "final_url": str(response.url),
+            "checked_headers": list(security_headers.keys()),
+            "warnings": warnings
+        }
+
+    except Exception as e:
+        warnings.append(
+            f"Security header validation could not be completed: {str(e)}"
+        )
+
+        return {
+            "success": False,
+            "http_status": None,
+            "final_url": None,
+            "checked_headers": list(security_headers.keys()),
+            "warnings": warnings
+        }
 
 async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
 
     errors = []
     warnings = []
+    suggestions = []
     if manifest.get("contributionType") != "Deployed":
-        raise Exception("Only Deployed agents are supported")
+        errors.append("Only Deployed agents are supported")
 
     agent_name = manifest.get("stepName")
     if not agent_name:
-        raise Exception("stepName is required")
+        errors.append("stepName is required")
 
     deployment = manifest.get("deployment", {})
     base_url = deployment.get("service_endpoint", {}).get("base_url")
 
     if not base_url:
-        raise Exception("deployment.service_endpoint.base_url is required")
+        errors.append("deployment.service_endpoint.base_url is required")
 
     route = deployment.get("invocation_endpoint", {}).get("route")
     if route and not route.startswith("/"):
@@ -334,6 +433,22 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
     has_ui = str(deployment.get("hasUI", {}).get("enabled", False)).lower() == "true"
     has_mcp = mcp_config is not None
     has_a2a = a2a_config is not None
+
+    if errors:
+        return {
+            "valid_manifest": False,
+            "errors": errors,
+            "warnings": warnings,
+            "suggestions": [
+                "Fix manifest validation errors and re-submit."
+            ],
+            "agent_name": agent_name,
+            "agent_mode": "UI" if has_ui else None,
+            "chat_status": None,
+            "chat_response": None,
+            "ui_validation": None,
+            "llmAnalysis": None,
+        }
 
     if not has_ui:
         if has_mcp and has_a2a:
@@ -344,7 +459,7 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
     if has_ui and (has_mcp or has_a2a):
         raise Exception("UI agents cannot have mcpConfig or a2aConfig")
 
-    full_url = f"{base_url.rstrip('/')}{route}" if route else None
+    full_url = f"{base_url.rstrip('/')}{route}" if route else base_url
     pool = await get_db_pool()
     runtime_context = {
         "base_url": base_url,
@@ -352,28 +467,121 @@ async def validate_agent_service(manifest, mcp_config=None, a2a_config=None):
         "full_url": full_url,
         "agent_name": agent_name,
     }
+    llm_analysis = await analyze_manifest_with_llm(
+        manifest=manifest,
+        agent_mode="UI",
+        final_output_to_input=manifest.get("input_output", {})
+    )
 
     if has_ui:
+        ui_headers = {}
+        try:
+            accessibility_result = await check_endpoint_accessibility(
+                full_url,
+                ui_headers,
+                timeout=5
+            )
+
+        except Exception as e:
+            accessibility_result = {
+            "success": False,
+            "http_status": None,
+            "message": str(e)
+        }
+
+        perf_result = await validate_ui_response_time(
+                full_url,
+                ui_headers
+            )
+
+        security_result = await validate_security_headers(
+                full_url,
+                ui_headers
+            )
         chat = await execute_chat_test(manifest, base_url, pool, agent_mode="UI")
 
-        if chat.get("status") != "success":
-            raise Exception(chat.get("message", "UI test failed"))
+        if not accessibility_result.get("success"):
+            errors.append(
+                accessibility_result.get(
+                    "message",
+                    "UI endpoint accessibility validation failed"
+                )
+            )
 
-        schema = validate_output_schema(manifest, chat.get("response"))
-        if not schema.get("valid"):
-            warnings.append(schema.get("message"))
+            suggestions.append(
+                "Verify UI endpoint URL, route, auth headers, and network accessibility."
+            )
+
+        if not perf_result.get("success"):
+            warnings.extend(
+                perf_result.get("warnings", [])
+            )
+
+            suggestions.append(
+                "Check UI service availability, latency, ingress routing, and backend startup time."
+            )
+        else:
+            warnings.extend(
+                perf_result.get("warnings", [])
+            )
+
+        if security_result.get("warnings"):
+            warnings.extend(
+                security_result.get("warnings", [])
+            )
+
+            suggestions.append(
+                "Configure missing or weak security headers at ingress, reverse proxy, or app server level."
+            )
+
+        if chat.get("status") != "success":
+            warnings.append(
+                f"UI runtime validation could not be fully completed: "
+                f"{chat.get('message', 'UI test failed')}"
+            )
+
+            suggestions.append(
+                "If runtime payload validation is required, configure chat_test.endpoint to point to a backend API endpoint instead of the browser UI route."
+            )
+
+        if chat.get("status") == "success":
+            schema = validate_output_schema(
+                manifest,
+                chat.get("response")
+            )
+
+            if not schema.get("valid"):
+                warnings.append(
+                        schema.get("message")
+                )
+
+                suggestions.append(
+                    "Update output_schema so required fields match the actual UI/API response."
+                )
+
+        endpoint_ok = accessibility_result.get("success") is True
+        response_time_ok = perf_result.get("success") is True
+        valid_manifest = (True 
+                if len(errors) == 0  and endpoint_ok and response_time_ok 
+                else False)
 
         return {
-            "valid_manifest": True,
+            "valid_manifest": valid_manifest,
             "errors": errors,
             "warnings": warnings,
+            "suggestions": suggestions,
             "agent_name": agent_name,
             "agent_mode": "UI",
             "chat_status": chat.get("http_status"),
             "chat_response": chat.get("response"),
-            "runtime_context": runtime_context,
+            "ui_validation": {
+                "endpoint_accessibility": accessibility_result,
+                "response_time": perf_result,
+                "security_headers": security_result
+            },
+            "llmAnalysis": llm_analysis,
         }
-
+    
     if has_mcp:
 
         mcp_result = await validate_mcp_async(mcp_config, runtime_context, pool)

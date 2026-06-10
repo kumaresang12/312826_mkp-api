@@ -5,7 +5,8 @@ import httpx
 from a2a.client import A2ACardResolver
 from a2a.client.client import ClientConfig
 from a2a.client.client_factory import ClientFactory
-from a2a.types import MessageSendParams, SendMessageRequest,Message
+# from a2a.types import MessageSendParams, SendMessageRequest,Message
+from a2a.types import (Message,TextPart,TaskStatusUpdateEvent,TaskArtifactUpdateEvent)
 from a2a.utils.constants import AGENT_CARD_WELL_KNOWN_PATH
 from fastmcp.client.transports import StreamableHttpTransport
 from services.encryption.encryptionData import decrypt_key
@@ -33,6 +34,8 @@ async def fetch_chat_history(session_id):
         """
         async with db_pool.acquire() as connection:
             record = await connection.fetchrow(query,session_id)
+        if record is None:
+            return []
         conversation = record["conversation"]
         if conversation is None:
             conversation = []
@@ -258,21 +261,59 @@ async def a2a_agent_client(auth_details, agent_url, session_id, user_prompt,agen
                 client_factory = ClientFactory(config=ClientConfig(streaming=False, httpx_client=httpx_client))
                 streaming_client = client_factory.create(agent_card)
                 print('A2AClient initialized....')
-                streaming_response = streaming_client.send_message(request=message)
-                try:
-                    agentresponse = [chunk async for chunk in streaming_response]
-                except Exception as e:
-                    return {"response": f"Error while receiving response from agent: {str(e)}", "input_required": None}
-                streaming_response_results =agentresponse[0][0].artifacts[0].parts
                 result = ""
-                for text in streaming_response_results:
-                    text = getattr(text.root, "text", str(text))
-                    result += text
+                try:
+                    async for event in streaming_client.send_message(request=message):
+                        print("Event received: ", event)
+                        if isinstance(event, Message):
+                            text = " ".join(
+                                p.root.text for p in event.parts if isinstance(p.root, TextPart)
+                            )
+                            result += text
+                        elif isinstance(event, tuple):
+                            task, update = event
+                            if update is None:
+                                print(f"[Task Created] id={task.id}, state={task.status.state.value}")
+                                if task.status and task.status.message:
+                                    text = " ".join(
+                                        p.root.text for p in task.status.message.parts if isinstance(p.root, TextPart)
+                                    )
+                                    result += text
+                                if task.artifacts:
+                                        for artifact in task.artifacts:
+                                            if artifact.parts:
+                                                text = " ".join(
+                                                    p.root.text for p in artifact.parts if isinstance(p.root, TextPart)
+                                                )
+                                                result += text
+                            elif isinstance(update, TaskStatusUpdateEvent):
+                                print(f"[Status Update] state={update.status.state.value}, final={update.final}")
+                                if update.status.message:
+                                    text = " ".join(
+                                        p.root.text for p in update.status.message.parts if isinstance(p.root, TextPart)
+                                    )
+                                    result += text
+                            elif isinstance(update, TaskArtifactUpdateEvent):
+                                if update.artifact.parts:
+                                    text = " ".join(
+                                        p.root.text for p in update.artifact.parts if isinstance(p.root, TextPart)
+                                    )
+                                    result += text
+                except httpx.TimeoutException:
+                    raise Exception("Agent request timed out. Please try again later.")
+                except httpx.ConnectError:
+                    raise Exception("Unable to connect to the agent. Please try again later.")
+                except Exception:
+                    raise Exception("Agent encountered an unexpected error. Please try again later.")
+                
+                print(type(result))
                 await save_chat_history(session_id, chat_history + [{"role": "agent", "content": result}])
                 await streaming_client.close()
                 return {"response": result, "input_required": None}
             elif decide_response.action == "respond_text":
                 print('LLM decided to respond with text directly in the UI...')
+                if decide_response.text_response is None:
+                    decide_response.text_response = "Seems your question is irrelevant to the agent's capabilities. Please rephrase or ask something else."
                 await save_chat_history(session_id, chat_history + [{"role": "agent", "content": decide_response.text_response}])
                 return {"response": decide_response.text_response, "input_required": None}
             elif decide_response.action == "request_input":
