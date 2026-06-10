@@ -61,8 +61,7 @@ global:
     HELMCHART_GEN_URL:                  ""
     FOUNDRY_API_KEY:                    ""
     LANGUAGE_TRANSLATE_AGENT_URL:       ""
-  # secrets holds sensitive values injected by the deploy workflow
-  secrets: {}
+    
   rbac:
     create: true
 deployment:
