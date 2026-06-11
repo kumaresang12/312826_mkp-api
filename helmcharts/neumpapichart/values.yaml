@@ -75,7 +75,7 @@ image:
 
 # Overrides the image tag whose default is the chart appVersion.
 
-api_base_path: "/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)"
+api_base_path: "/{{- .Values.env.BASE_PATH }}/marketplace-api(/|$)(.*)"
 
 # env holds flat key/value pairs injected by the deploy workflow via --set-string
 env: {}
@@ -107,7 +107,7 @@ initcontainers:
 initcontainersfields:
   - name: wait-for-db
     image: busybox:1.28
-    command: ["sh", "-c", "until nc -z \t {{- .Values.global.config.PGSQL_HOST }} 5432 > /dev/null; do echo Waiting for database.; sleep 2; done;"]
+    command: ["sh", "-c", "until nc -z \t {{- .Values.env.PGSQL_HOST }} 5432 > /dev/null; do echo Waiting for database.; sleep 2; done;"]
 
 ##########Container ENV Values derived from Configmaps and secrets#############
 
@@ -193,56 +193,56 @@ configmap:
   # Annotations to add to the configmap
   annotations: {}
   configmapFromValues:
-    enabled: false
+    enabled: true
   configmapContents:
-    APP_URL: "{{- .Values.global.config.HOST }}"
-    SERVER_MODE: "{{- .Values.global.config.SERVER_MODE }}"
-    KEYCLOAK_REALM: "{{- .Values.global.config.KEYCLOAK_REALM }}"
-    KEYCLOAK_CLIENT_ID: "{{- .Values.global.config.KEYCLOAK_CLIENT_ID }}"
-    KEYCLOAK_CLIENT_SECRET: "{{- .Values.global.config.KEYCLOAK_CLIENT_SECRET }}"
-    KEYCLOAK_BASE_URL: "{{- .Values.global.config.KEYCLOAK_BASE_URL }}"
-    KEYCLOAK_REDIRECT_URI: "{{- .Values.global.config.HOST }}/{{ .Values.global.config.BASE_PATH }}/marketplace-api/auth/login/callback"
-    CALLBACK_URL: "{{- .Values.global.config.HOST }}/{{ .Values.global.config.BASE_PATH }}/marketplace-ui/#/"
-    AZURE_OPENAI_API_KEY: "{{- .Values.global.config.AZURE_OPENAI_API_KEY }}"
-    AZURE_OPENAI_ENDPOINT: "{{- .Values.global.config.AZURE_OPENAI_ENDPOINT }}"
-    AZURE_OPENAI_DEPLOYMENT: "{{- .Values.global.config.AZURE_OPENAI_DEPLOYMENT }}"
-    AZURE_OPENAI_API_VERSION: "{{- .Values.global.config.AZURE_OPENAI_API_VERSION }}"
-    AZURE_OPENAI_MODEL: "{{- .Values.global.config.AZURE_OPENAI_MODEL }}"
-    AZURE_OPENAI_EMBEDDING_DEPLOYMENT: "{{- .Values.global.config.AZURE_OPENAI_EMBEDDING_DEPLOYMENT }}"
-    PGSQL_USER: "{{- .Values.global.config.PGSQL_USER }}"
-    PGSQL_HOST: "{{- .Values.global.config.PGSQL_HOST }}"
-    PGSQL_PORT: "{{- .Values.global.config.PGSQL_PORT }}"
-    PGSQL_DBNAME: "{{- .Values.global.config.PGSQL_DBNAME }}"
+    APP_URL: "{{- .Values.env.HOST }}"
+    SERVER_MODE: "{{- .Values.env.SERVER_MODE }}"
+    KEYCLOAK_REALM: "{{- .Values.env.KEYCLOAK_REALM }}"
+    KEYCLOAK_CLIENT_ID: "{{- .Values.env.KEYCLOAK_CLIENT_ID }}"
+    KEYCLOAK_CLIENT_SECRET: "{{- .Values.env.KEYCLOAK_CLIENT_SECRET }}"
+    KEYCLOAK_BASE_URL: "{{- .Values.env.KEYCLOAK_BASE_URL }}"
+    KEYCLOAK_REDIRECT_URI: "{{- .Values.env.HOST }}/{{ .Values.env.BASE_PATH }}/marketplace-api/auth/login/callback"
+    CALLBACK_URL: "{{- .Values.env.HOST }}/{{ .Values.env.BASE_PATH }}/marketplace-ui/#/"
+    AZURE_OPENAI_API_KEY: "{{- .Values.env.AZURE_OPENAI_API_KEY }}"
+    AZURE_OPENAI_ENDPOINT: "{{- .Values.env.AZURE_OPENAI_ENDPOINT }}"
+    AZURE_OPENAI_DEPLOYMENT: "{{- .Values.env.AZURE_OPENAI_DEPLOYMENT }}"
+    AZURE_OPENAI_API_VERSION: "{{- .Values.env.AZURE_OPENAI_API_VERSION }}"
+    AZURE_OPENAI_MODEL: "{{- .Values.env.AZURE_OPENAI_MODEL }}"
+    AZURE_OPENAI_EMBEDDING_DEPLOYMENT: "{{- .Values.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT }}"
+    PGSQL_USER: "{{- .Values.env.PGSQL_USER }}"
+    PGSQL_HOST: "{{- .Values.env.PGSQL_HOST }}"
+    PGSQL_PORT: "{{- .Values.env.PGSQL_PORT }}"
+    PGSQL_DBNAME: "{{- .Values.env.PGSQL_DBNAME }}"
     CLOUDFRONT_PRIV_KEY_PATH: "/etc/secrets/cloudfront/private_key.pem"
-    CLOUDFRONT_KEY_ID: "{{- .Values.global.config.CLOUDFRONT_KEY_ID }}"
-    CLOUDFRONT_DNS: "{{- .Values.global.config.CLOUDFRONT_DNS }}"
-    CLOUDFRONT_COOKIE_EXPIRE_TIME: "{{- .Values.global.config.CLOUDFRONT_COOKIE_EXPIRE_TIME }}"
-    CLOUDFRONT_DNS_ROOT_DOMAIN: "{{- .Values.global.config.CLOUDFRONT_DNS_ROOT_DOMAIN }}"
-    MILVUS_HOST: "{{- .Values.global.config.MILVUS_HOST }}"
-    MILVUS_PORT: "{{- .Values.global.config.MILVUS_PORT }}"
-    MILVUS_USER: "{{- .Values.global.config.MILVUS_USER }}"
-    MILVUS_PASSWORD: "{{- .Values.global.config.MILVUS_PASSWORD }}"
-    MILVUS_COLLECTION: "{{- .Values.global.config.MILVUS_COLLECTION }}"
-    SCM_MCP_URL: "{{- .Values.global.config.SCM_MCP_URL }}"
-    DB_MCP_URL: "{{- .Values.global.config.DB_MCP_URL }}"
-    MILVUS_MCP_URL: "{{- .Values.global.config.MILVUS_MCP_URL }}"
-    ENCRYPTION_KEY: "{{- .Values.global.config.ENCRYPTION_KEY }}"
-    STORAGE_MCP_URL: "{{- .Values.global.config.STORAGE_MCP_URL }}"
-    CLOUDFRONT_COOKIE_PATHS: "{{- .Values.global.config.CLOUDFRONT_COOKIE_PATHS }}"
-    SECRET_STORE_MCP_URL: "{{- .Values.global.config.SECRET_STORE_MCP_URL }}"
-    BASE_PATH: "{{- .Values.global.config.BASE_PATH }}"
-    LANG_AZURE_OPENAI_API_KEY: "{{- .Values.global.config.LANG_AZURE_OPENAI_API_KEY }}"
-    LANG_AZURE_OPENAI_API_VERSION: "{{- .Values.global.config.LANG_AZURE_OPENAI_API_VERSION }}"
-    LANG_AZURE_OPENAI_DEPLOYMENT: "{{- .Values.global.config.LANG_AZURE_OPENAI_DEPLOYMENT }}"
-    LANG_AZURE_OPENAI_ENDPOINT: "{{- .Values.global.config.LANG_AZURE_OPENAI_ENDPOINT }}"
-    REDIS_URL: "{{- .Values.global.config.REDIS_URL }}"
-    REDIS_PASSWORD: "{{- .Values.global.config.REDIS_PASSWORD }}"
-    IMAGE_GEN_URL: "{{- .Values.global.config.IMAGE_GEN_URL }}"
-    IMAGE_REGISTRY_HOST: "{{- .Values.global.config.IMAGE_REGISTRY_HOST }}"
-    IMAGE_REGISTRY_USERNAME: "{{- .Values.global.config.IMAGE_REGISTRY_USERNAME }}"
-    IMAGE_REGISTRY_PASSWORD: "{{- .Values.global.config.IMAGE_REGISTRY_PASSWORD }}"
-    HELMCHART_GEN_URL: "{{- .Values.global.config.HELMCHART_GEN_URL }}"
-    LANGUAGE_TRANSLATE_AGENT_URL: "{{- .Values.global.config.LANGUAGE_TRANSLATE_AGENT_URL }}"
+    CLOUDFRONT_KEY_ID: "{{- .Values.env.CLOUDFRONT_KEY_ID }}"
+    CLOUDFRONT_DNS: "{{- .Values.env.CLOUDFRONT_DNS }}"
+    CLOUDFRONT_COOKIE_EXPIRE_TIME: "{{- .Values.env.CLOUDFRONT_COOKIE_EXPIRE_TIME }}"
+    CLOUDFRONT_DNS_ROOT_DOMAIN: "{{- .Values.env.CLOUDFRONT_DNS_ROOT_DOMAIN }}"
+    MILVUS_HOST: "{{- .Values.env.MILVUS_HOST }}"
+    MILVUS_PORT: "{{- .Values.env.MILVUS_PORT }}"
+    MILVUS_USER: "{{- .Values.env.MILVUS_USER }}"
+    MILVUS_PASSWORD: "{{- .Values.env.MILVUS_PASSWORD }}"
+    MILVUS_COLLECTION: "{{- .Values.env.MILVUS_COLLECTION }}"
+    SCM_MCP_URL: "{{- .Values.env.SCM_MCP_URL }}"
+    DB_MCP_URL: "{{- .Values.env.DB_MCP_URL }}"
+    MILVUS_MCP_URL: "{{- .Values.env.MILVUS_MCP_URL }}"
+    ENCRYPTION_KEY: "{{- .Values.env.ENCRYPTION_KEY }}"
+    STORAGE_MCP_URL: "{{- .Values.env.STORAGE_MCP_URL }}"
+    CLOUDFRONT_COOKIE_PATHS: "{{- .Values.env.CLOUDFRONT_COOKIE_PATHS }}"
+    SECRET_STORE_MCP_URL: "{{- .Values.env.SECRET_STORE_MCP_URL }}"
+    BASE_PATH: "{{- .Values.env.BASE_PATH }}"
+    LANG_AZURE_OPENAI_API_KEY: "{{- .Values.env.LANG_AZURE_OPENAI_API_KEY }}"
+    LANG_AZURE_OPENAI_API_VERSION: "{{- .Values.env.LANG_AZURE_OPENAI_API_VERSION }}"
+    LANG_AZURE_OPENAI_DEPLOYMENT: "{{- .Values.env.LANG_AZURE_OPENAI_DEPLOYMENT }}"
+    LANG_AZURE_OPENAI_ENDPOINT: "{{- .Values.env.LANG_AZURE_OPENAI_ENDPOINT }}"
+    REDIS_URL: "{{- .Values.env.REDIS_URL }}"
+    REDIS_PASSWORD: "{{- .Values.env.REDIS_PASSWORD }}"
+    IMAGE_GEN_URL: "{{- .Values.env.IMAGE_GEN_URL }}"
+    IMAGE_REGISTRY_HOST: "{{- .Values.env.IMAGE_REGISTRY_HOST }}"
+    IMAGE_REGISTRY_USERNAME: "{{- .Values.env.IMAGE_REGISTRY_USERNAME }}"
+    IMAGE_REGISTRY_PASSWORD: "{{- .Values.env.IMAGE_REGISTRY_PASSWORD }}"
+    HELMCHART_GEN_URL: "{{- .Values.env.HELMCHART_GEN_URL }}"
+    LANGUAGE_TRANSLATE_AGENT_URL: "{{- .Values.env.LANGUAGE_TRANSLATE_AGENT_URL }}"
 
 secrets:
   create: true
@@ -303,8 +303,8 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
     alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=120
     nginx.ingress.kubernetes.io/rewrite-target: /$2
-  path: "/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)"
+  path: "/{{- .Values.env.BASE_PATH }}/marketplace-api(/|$)(.*)"
   hosts:
-    - host: '{{ .Values.global.config.HOST | trimPrefix "https://" | trimPrefix "http://" }}'
+    - host: '{{ .Values.env.HOST | trimPrefix "https://" | trimPrefix "http://" }}'
       paths:
-        - "{{- default `/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)` .Values.api_base_path }}" #/marketplaceapi(/|$)(.*)
+        - "{{- default `/{{- .Values.env.BASE_PATH }}/marketplace-api(/|$)(.*)` .Values.api_base_path }}" #/marketplaceapi(/|$)(.*)
