@@ -11,6 +11,7 @@ from a2a.types import DataPart, Message, TextPart
 from a2a.utils.constants import AGENT_CARD_WELL_KNOWN_PATH
 from connector.database.postgresConnector import get_db_pool
 from services.agentAuthenticationServicegraphql import get_auth_by_agent_name
+from services.appConfigServicegraphql import get_config_by_type_and_name
 from services.encryption.encryptionData import decrypt_key
 from services.mcpOnlyValidatorService import fetch_oauth_token
 from langchain_openai import AzureChatOpenAI
@@ -185,24 +186,17 @@ def scrub_sensitive_data(obj: Any, depth: int = 0, max_depth: int = 10) -> Any:
 
 
 async def fetch_llm_config():
-    """Fetch LLM configuration from database. Returns None if config not found or DB error occurs."""
+    """Fetch LLM configuration from application config store. Returns None if config not found or DB error occurs."""
     try:
         db_pool = await get_db_pool()
         if isinstance(db_pool, Exception):
             print(f"Database pool error: {str(db_pool)}")
             return None
 
-        async with db_pool.acquire() as conn:
-            llm_config = await conn.fetchrow(
-                """
-                SELECT model, endpoint, token
-                FROM neump.llm_config
-                WHERE model = 'gpt-5.2'
-                """
-            )
+        llm_config = await get_config_by_type_and_name(db_pool, "LLM", "AZUREOPENAI")
 
         if not llm_config:
-            print("Azure OpenAI configuration not found in the database.")
+            print("Azure OpenAI configuration not found in the configuration store.")
             return None
 
         return llm_config
@@ -230,7 +224,7 @@ async def get_llm_analysis_for_failed_response(
 
         # Build context-aware remediation guidance
         remediation_guidance = {
-            "agent_card_unreachable": "The agent card endpoint is not reachable. Please validate the agent card URL is correct and the agent service is running and accessible.",
+            "agent_card_unreachable": "The agent card endpoint is not reachable. Please validate the agent card URL is correct and the agent service is running. If the endpoint requires authentication, confirm that the configured auth credentials are valid.",
             "missing_required_fields": "Required fields are missing from the agent card. Please check the agent card includes all mandatory fields: name, description, version, skills, capabilities, defaultInputModes, defaultOutputModes, and a valid execution URL.",
             "invalid_agent_card": "The agent card failed validation against the A2A SDK. Please review the agent card structure and ensure it complies with A2A protocol specifications.",
             "missing_request_body": "The manifest file is missing a request body in the fallback configuration. Please provide a valid JSON-RPC request body in the manifest's input_output.input.input_prompt.json_rpc_send_message.request_body field.",
@@ -276,20 +270,21 @@ Based on the failure type and response data above, provide a concise, actionable
 Be direct and technical but focus on practical fixes the user can implement.
 """
 
-        # Fetch LLM config from database
+        # Fetch LLM config from app config store
         llm_config = await fetch_llm_config()
         if not llm_config:
             return None
 
-        api_key_raw = llm_config.get("token")
-        decrypted_key, ok = decrypt_key(api_key_raw)
-        api_key = decrypted_key if ok else api_key_raw
+        config_data = llm_config.get("config_data") or {}
+        secret_data = llm_config.get("secret_data") or {}
+
+        api_key = secret_data.get("token")
 
         llm = AzureChatOpenAI(
-            azure_endpoint=llm_config.get("endpoint"),
+            azure_endpoint=config_data.get("endpoint"),
             api_key=api_key,
-            azure_deployment=llm_config.get("model"),  # model is the deployment name
-            api_version="2024-02-15-preview",
+            azure_deployment=config_data.get("model"),
+            api_version=config_data.get("version") or "2024-02-15-preview",
             temperature=0,
         )
 
@@ -1448,4 +1443,5 @@ async def validate_a2a_agent_service(
             "unexpected_error",
         )
         return response_obj(500, "Unexpected validation error", {**common_response_data, "error": str(exc), "llm_analysis": llm_analysis})
+
 
