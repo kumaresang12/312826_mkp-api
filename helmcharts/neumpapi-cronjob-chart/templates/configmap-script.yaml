@@ -1,0 +1,119 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.cronjob.name }}-script
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Values.cronjob.name }}
+    chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+data:
+  script.py: |
+    import os
+    import json
+    import sys
+    import requests
+
+    API_URL = os.getenv("API_URL")
+    TOKEN_URL = os.getenv("TOKEN_URL")
+    CLIENT_ID = os.getenv("CLIENT_ID")
+    USERNAME = os.getenv("USERNAME")
+    PASSWORD = os.getenv("PASSWORD")
+    AGENT_AUTHENTICATION_ID = os.getenv("AGENT_AUTHENTICATION_ID", "6")
+    
+    def fail(message):
+        print(f"ERROR: {message}")
+        sys.exit(1)
+
+    def get_access_token():
+        response = requests.post(
+            TOKEN_URL,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            data={
+              "client_id": CLIENT_ID,
+              "grant_type": "password",
+              "username": USERNAME,
+              "password": PASSWORD
+            },
+            timeout=30
+        )
+
+        if response.status_code != 200:
+            fail(f"Token generation failed: HTTP {response.status_code}: {response.text}")
+
+        token = response.json().get("access_token")
+
+        if not token:
+            fail("Token response missing access_token")
+
+        return token
+
+    query = """
+    query AgentAuthentication($agentAuthenticationId: Int!) {
+        agentAuthentication(agentAuthenticationId: $agentAuthenticationId) {
+            statusCode
+            statusMessage
+            data {
+                agentAuthenticationId
+                agentType
+                agentId
+                agentName
+                authType
+                username
+                password
+                clientId
+                clientSecret
+                tokenEndpoint
+                token
+                createdAt
+                updatedAt
+            }
+        }
+    }
+    """
+
+    access_token = get_access_token()
+
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json"
+    }
+
+    payload = {
+        "query": query,
+        "variables": {
+            "agentAuthenticationId": int(AGENT_AUTHENTICATION_ID)
+        }
+    }
+
+    response = requests.post(
+        API_URL,
+        headers=headers,
+        json=payload,
+        timeout=60
+    )
+
+    print("HTTP status:", response.status_code)
+    print("Response:")
+    print(json.dumps(response.json(), indent=2))
+
+    if response.status_code != 200:
+        fail(f"API request failed with HTTP {response.status_code}")
+
+    response_json = response.json()
+
+    if response_json.get("errors"):
+        fail(f"GraphQL errors: {json.dumps(response_json.get('errors'), indent=2)}")
+
+    result = response_json.get("data", {}).get("agentAuthentication", {})
+
+    if result.get("statusCode") == 200:
+        print("AgentAuthentication query completed successfully")
+        print(f"Agent Name: {result.get('data', {}).get('agentName')}")
+        print(f"Auth Type: {result.get('data', {}).get('authType')}")
+    else:
+        fail(
+            f"AgentAuthentication query failed: "
+            f"{result.get('statusCode')} - {result.get('statusMessage')}"
+        )
