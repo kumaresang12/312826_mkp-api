@@ -431,19 +431,19 @@ def _build_custom_headers(request_headers: Any) -> tuple[Dict[str, str], str | N
         return {}, None
 
     if not isinstance(request_headers, list):
-        return {}, "request_headers must be a list of key/value objects"
+        return {}, None
 
     headers: Dict[str, str] = {}
     for item in request_headers:
         if not isinstance(item, dict):
-            return {}, "each request_headers item must be an object with key and value"
+            continue
 
         key = str(item.get("key") or "").strip()
-        if not key:
-            return {}, "request_headers key cannot be empty"
+        value_raw = item.get("value")
+        value = "" if value_raw is None else str(value_raw).strip()
 
-        value = item.get("value")
-        headers[key] = "" if value is None else str(value)
+        if key and value:
+            headers[key] = value
 
     return headers, None
 
@@ -785,13 +785,19 @@ def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillVal
                     endpoint_message = f"{endpoint_message}; {invoke_schema_error}"
                 else:
                     endpoint_message = invoke_schema_error
+        elif endpoint_role in {"health", "discovery"}:
+            if not reachable:
+                endpoint_message = f"{endpoint_role} endpoint validation failed for {endpoint_method} {validation_url}: {message}"
+            elif http_status != 200:
+                endpoint_status_passed = False
+                endpoint_message = f"{endpoint_role.capitalize()} endpoint must return HTTP 200"
         elif not reachable:
             endpoint_message = f"{endpoint_role} endpoint validation failed for {endpoint_method} {validation_url}: {message}"
 
         if not endpoint_status_passed:
             add_violation("Endpoint", endpoint_message)
 
-        if endpoint_role == "discovery" and reachable:
+        if endpoint_role == "discovery" and reachable and endpoint_status_passed:
             discovery_name, discovery_description = _extract_discovery_name_description(response_body, response_content_type)
             if not discovery_name:
                 add_violation("Discovery", "discovery response must include name")

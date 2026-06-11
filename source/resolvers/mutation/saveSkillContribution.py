@@ -1,5 +1,6 @@
 from uuid import uuid4
 import json
+import base64
 import os
 from datetime import datetime, timezone
 
@@ -8,7 +9,7 @@ from dotenv import load_dotenv
 
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.saveSkillContributionSchema import SaveSkillContributionOutputSchema
-from services.contributeService import create_skill, upload_to_object_store, build_skill_repo_name
+from services.contributeService import create_skill, upload_to_object_store, build_skill_repo_name, create_secret_in_store
 from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import create_repo
 from services.auth.contribution_authorization import require_roles_with_response
@@ -255,6 +256,7 @@ class SaveSkillContributionMutation(Mutation):
         catalog_data = List(Int)
         usage = JSONString()
         manifest = NonNull(JSONString)
+        auth_details = String()
 
     Output = SaveSkillContributionOutputSchema
 
@@ -419,6 +421,37 @@ class SaveSkillContributionMutation(Mutation):
                 domain_names=domain_names,
             )
 
+            auth_details = kwargs.get("auth_details")
+            if isinstance(auth_details, str):
+                auth_details = auth_details.strip()
+                auth_details = json.loads(base64.b64decode(auth_details).decode("utf-8")) if auth_details else None
+
+            has_auth_details = isinstance(auth_details, dict) and len(auth_details) > 0
+            if has_auth_details:
+                secret_name = f"skill-{contribution_id}"
+                secret_response = await create_secret_in_store(
+                    name=secret_name,
+                    key_pairs=auth_details,
+                )
+
+                secret_payload = json.loads(secret_response[0]["text"])
+                secret_status_code = secret_payload.get("status_code")
+                if int(secret_status_code) >= 400:
+                    return SaveSkillContributionOutputSchema(
+                        status_code=500,
+                        status_message="Failed",
+                        status_details=secret_payload.get("message") or "Secret creation failed",
+                        contribution_id=None,
+                        skill_id=None,
+                        repo_url=None,
+                        branch=None,
+                        final_manifest=None,
+                    )
+
+                skill_connection = manifest.setdefault("skill_connection", {})
+                authentication = skill_connection.setdefault("authentication", {})
+                authentication["vault_reference"] = secret_name
+
             tool_response = await upload_to_object_store(
                 content=manifest,
                 file_name="manifest.json",
@@ -480,6 +513,7 @@ mutation saveSkillContribution {
         catalogData: [10]
         usage: "{\"rating\":\"4.8\",\"total_runs\":\"10\"}"
         manifest: "<manifest json>"
+        authDetails: "<auth_details_encoded_string>"
     ) {
         statusCode
         statusMessage
