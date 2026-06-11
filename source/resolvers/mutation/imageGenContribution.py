@@ -46,7 +46,7 @@ class ImageGenContributionMutation(Mutation):
             token = scm.token_name.strip()
 
             org_name = (scm.organization or "").strip()
-            agent_name = (agent.get("name") or "").strip().lower().replace(" ", "-")
+            agent_name = (agent.get("name") or "").strip().lower().replace(" ", "")
 
             image_name = f"{org_name}/{agent_name}" if org_name else agent_name
             image_tag = agent.get("version")
