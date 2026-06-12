@@ -8,12 +8,12 @@ import requests
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 from mcp.client.sse import sse_client
-from schemas.graphql.mcpConnectContributionSchema import McpConnectContributionData, McpConnectContributionOutput, McpConnectToolItem
+from schemas.graphql.validateDeployedMcpContributionSchema import ValidateDeployedMcpContributionOutput, McpConnectContributionData, McpConnectToolItem
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
-@require_roles_with_response(McpConnectContributionOutput, ADMIN, CONTRIBUTOR)
-async def mcp_connect_contribution(root, info, **kwargs):
+@require_roles_with_response(ValidateDeployedMcpContributionOutput, ADMIN, CONTRIBUTOR)
+async def validate_deployed_mcp_contribution(root, info, **kwargs):
     try:
         payload = kwargs
         url = (payload.get("url") or "").strip()
@@ -25,7 +25,7 @@ async def mcp_connect_contribution(root, info, **kwargs):
         env_values = payload.get("env_values") or {}
         
         if not url:
-            return McpConnectContributionOutput(
+            return ValidateDeployedMcpContributionOutput(
                 status="failed",
                 status_message="MCP URL is required",
                 data=McpConnectContributionData(tool_details=[]),
@@ -222,7 +222,7 @@ async def mcp_connect_contribution(root, info, **kwargs):
             for tool in tools
         ]
 
-        return McpConnectContributionOutput(
+        return ValidateDeployedMcpContributionOutput(
             status="success",
             status_message="MCP server tools fetched successfully",
             data=McpConnectContributionData(tool_details=tool_details),
@@ -255,7 +255,7 @@ async def mcp_connect_contribution(root, info, **kwargs):
         else:
             status_message = details
 
-        return McpConnectContributionOutput(
+        return ValidateDeployedMcpContributionOutput(
             status="failed",
             status_message=f"Unable to fetch MCP tools: {status_message}",
             data=McpConnectContributionData(tool_details=[]),
@@ -263,8 +263,8 @@ async def mcp_connect_contribution(root, info, **kwargs):
     
 
 '''
-query McpConnectContribution {
-    mcpConnectContribution(
+query ValidateDeployedMcpContribution {
+    validateDeployedMcpContribution(
         mcpName: "GitHub MCP Server"
         url: "<mcp_server_url>"
         transport: "http"

@@ -144,3 +144,4 @@ class ValidateDeployedSkillContributionMutation(Mutation):
                 violations=violations,
                 manifest=None,
             )
+ 
