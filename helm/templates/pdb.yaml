@@ -1,16 +1,9 @@
-{{- if .Values.podDisruptionBudget.enabled }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ include "security-agent.fullname" . }}
+  name: codecompliance
 spec:
-  {{- if .Values.podDisruptionBudget.minAvailable }}
-  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
-  {{- end }}
-  {{- if .Values.podDisruptionBudget.maxUnavailable }}
-  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
-  {{- end }}
+  minAvailable: 1
   selector:
     matchLabels:
-      app: {{ include "security-agent.name" . }}
-{{- end }}
+      app.kubernetes.io/name: compliance-generation

@@ -1,20 +1,7 @@
+﻿# =============================================================================
+# Build Workflow: Compliance Generation
 # =============================================================================
-# Build Workflow: Security Agent
-# =============================================================================
-# Builds the Security Agent Docker image, tests, and publishes artifacts
-# using the new build-once-deploy-many approach.
-#
-# This workflow:
-#   - Builds and tests the application
-#   - Pushes the Docker image to DEV account ECR
-#   - Packages the Helm chart
-#   - Publishes artifacts to S3 for deployment
-#
-# Deployment is handled separately by deploy-application.yml in 312826_ci-cd.
-# =============================================================================
-
-name: Build Security Agent
-
+name: Build Compliance Generation
 on:
   # push:
   #   branches: [main, dev]
@@ -24,37 +11,47 @@ on:
   # pull_request:
   #   branches: [main, dev]
   #   paths-ignore: ['**.md', 'docs/**']
-
   workflow_dispatch:
     inputs:
       version-override:
         description: 'Override version (leave empty for auto)'
         required: false
         type: string
-
   repository_dispatch:
     types: [build]
-
 permissions:
-  contents: read
   id-token: write
+  contents: read
   security-events: write
-
 jobs:
   build:
     name: Build & Publish
     uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-build-publish.yml@dev
     with:
-      app-name: security-agent
-      ecr-repository: reinvention-ai/security-agent
+      # ════════════════════════════════════════════════════════════════════════
+      # APPLICATION IDENTITY
+      # ════════════════════════════════════════════════════════════════════════
+      app-name: compliance-generation
+      ecr-repository: reinvention-ai/codecompliance-agent
+      # ════════════════════════════════════════════════════════════════════════
+      # SOURCE CONFIGURATION
+      # ════════════════════════════════════════════════════════════════════════
       working-directory: '.'
       python-version: '3.11'
+      # ════════════════════════════════════════════════════════════════════════
+      # TEST & LINT
+      # ════════════════════════════════════════════════════════════════════════
       skip-tests: true
-      lint-paths: 'app auth'
+      # ════════════════════════════════════════════════════════════════════════
+      # DEPLOYMENT PACKAGING
+      # Paths relative to working-directory
+      # ════════════════════════════════════════════════════════════════════════
       deployment-type: helm
       manifests-path: 'helm/'
       deploy-values-path: 'deploy/'
-      dockerfile: 'Dockerfile'
+      # ════════════════════════════════════════════════════════════════════════
+      # PASS-THROUGH VALUES
+      # ════════════════════════════════════════════════════════════════════════
       version-override: ${{ inputs.version-override || github.event.client_payload.version || '' }}
       caller-ref: ${{ github.event.client_payload.ref || github.ref }}
       caller-ref-name: ${{ github.event.client_payload.ref_name || github.ref_name }}

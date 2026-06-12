@@ -1,12 +1,11 @@
-{{- if .Values.networkPolicy.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "security-agent.fullname" . }}
+  name: codecompliance
 spec:
   podSelector:
     matchLabels:
-      app: {{ include "security-agent.name" . }}
+      app: codecompliance
   policyTypes:
     - Ingress
     - Egress
@@ -19,5 +18,4 @@ spec:
         - protocol: TCP
           port: {{ .Values.service.port }}
   egress:
-    - {}  # Allow all egress (restrict per app needs)
-{{- end }}
+    - {}

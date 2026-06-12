@@ -1,15 +1,13 @@
-{{- if .Values.configmap.create }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "security-agent.fullname" . }}
+  name: codecompliance-config
 data:
-{{- $configKeys := keys .Values.global.config }}
-{{- range $key, $value := .Values.env }}
-  {{- if has $key $configKeys }}
+  {{- range $key, $value := .Values.env }}
   {{ $key }}: {{ $value | quote }}
   {{- end }}
-{{- end }}
-  # Computed values
-  MARKETPLACE_STATUS_URL: "{{ .Values.global.config.HOST }}/api/validator_status"
-{{- end }}
+  {{- range $key, $value := .Values.global.config }}
+  {{- if not (kindIs "map" $value) }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+  {{- end }}

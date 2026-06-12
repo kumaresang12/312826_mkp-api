@@ -1,118 +1,55 @@
+# Flat env vars injected by the deploy workflow (placeholder-resolved)
+env: {}
+
 global:
-  securityagent:
+  codecompliance:
     image: ""
-  config:
-    AZURE_API_KEY: ""
-    AZURE_API_VERSION: ""
-    AZURE_LLM_NAME: ""
-    AZURE_LLM_URL: ""
-    KEYCLOAK_CLIENT_ID: ""
-    KEYCLOAK_CLIENT_SECRET: ""
-    KEYCLOAK_REALM: ""
-    KEYCLOAK_BASE_URL: ""
-    MCP_SCM_URL: ""
-    LLM_CONFIG_API: ""
-    APP_URL: ""
+  config: {}
+  secrets: {}
 
 replicaCount: 1
 
 image:
-  repository: reinvention-ai/security-agent
-  tag: latest
+  repository: ""
+  tag: ""
   pullPolicy: Always
 
-# -------------------------------------------------
-# Image Pull Secrets
-# -------------------------------------------------
-# Leave empty for public images
-# Add secret names for private registries
-imagePullSecrets:
-  - name: genai-cred
-# Example:
-# imagePullSecrets:
-#   - name: regcred
-
-# -------------------------------------------------
-# Service configuration
-# -------------------------------------------------
 service:
+  name: codecompliance
   type: ClusterIP
   port: 8000
+  HOST_PORT: 0.0.0.0
 
-# -------------------------------------------------
-# Environment variables
-# -------------------------------------------------
-# Static environment variables (hardcoded, same across all environments)
-env:
-  HOST: "0.0.0.0"
-  PORT: "8000"
-  OPENGREP_RULES_DIR: "rules"
-
-# Dynamic configuration (populated by CI/CD from SSM, GitHub vars, etc.)
-# These values are resolved at deploy time from deploy/values.yaml
-configmap:
-  create: true
-
-# -------------------------------------------------
-# Secrets (optional)
-# -------------------------------------------------
-secrets:
-  enabled: false
-  SCM_TOKEN: ""   # Optional global token (if required)
-
-# -------------------------------------------------
-# Resources
-# -------------------------------------------------
-resources:
-  requests:
-    cpu: "250m"
-    memory: "512Mi"
-  limits:
-    cpu: "1"
-    memory: "1Gi"
-
-# -------------------------------------------------
-# Probes
-# -------------------------------------------------
 livenessProbe:
   enabled: false
-  path: /.well-known/agent-card.json
-  initialDelaySeconds: 30
+  httpGet:
+    path: /health
+    port: 8000
+  initialDelaySeconds: 15
   periodSeconds: 20
+  failureThreshold: 3
 
 readinessProbe:
   enabled: false
-  path: /.well-known/agent-card.json
-  initialDelaySeconds: 15
+  httpGet:
+    path: /health
+    port: 8000
+  initialDelaySeconds: 10
   periodSeconds: 10
+  failureThreshold: 3
 
-# -------------------------------------------------
-# Scheduling
-# -------------------------------------------------
-nodeSelector: {}
-tolerations: []
-affinity: {}
+resources:
+  limits:
+    cpu: 1000m
+    memory: 1000Mi
+  requests:
+    cpu: 100m
+    memory: 300Mi
 
-# -------------------------------------------------
-# Autoscaling (HPA)
-# -------------------------------------------------
-autoscaling:
+ingress:
   enabled: false
-  minReplicas: 1
-  maxReplicas: 5
-  targetCPUUtilizationPercentage: 80
-  targetMemoryUtilizationPercentage: 80
+  className: "nginx"
+  host: ""
+  path: /codecompliance
+  pathType: ImplementationSpecific
 
-# -------------------------------------------------
-# Pod Disruption Budget
-# -------------------------------------------------
-podDisruptionBudget:
-  enabled: false
-  minAvailable: 1
-  # maxUnavailable: 1  # Use either minAvailable or maxUnavailable
-
-# -------------------------------------------------
-# Network Policy
-# -------------------------------------------------
-networkPolicy:
-  enabled: false
