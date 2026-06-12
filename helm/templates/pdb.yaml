@@ -1,9 +1,10 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: codestructure
+  name: {{ include "raiagent.fullname" . }}
+  namespace: {{ include "raiagent.namespace" . }}
 spec:
-  minAvailable: 1
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable | default 1 }}
   selector:
     matchLabels:
-      app.kubernetes.io/name: code-structure
+      app: {{ include "raiagent.name" . }}

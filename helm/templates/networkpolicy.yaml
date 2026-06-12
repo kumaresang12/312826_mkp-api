@@ -1,11 +1,12 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: codestructure
+  name: {{ include "raiagent.fullname" . }}
+  namespace: {{ include "raiagent.namespace" . }}
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: code-structure
+      app: {{ include "raiagent.name" . }}
   policyTypes:
     - Ingress
     - Egress
@@ -16,6 +17,6 @@ spec:
               kubernetes.io/metadata.name: ingress-nginx
       ports:
         - protocol: TCP
-          port: 8001
+          port: {{ .Values.service.port }}
   egress:
     - {}

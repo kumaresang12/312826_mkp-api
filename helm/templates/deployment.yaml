@@ -1,36 +1,38 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: codestructure
+  name: {{ include "raiagent.fullname" . }}
+  namespace: {{ include "raiagent.namespace" . }}
 spec:
-  replicas: {{ .Values.replicaCount }}
+  replicas: {{ .Values.replicaCount | default 1 }}
   selector:
     matchLabels:
-      app: codestructure
+      app: {{ include "raiagent.name" . }}
   template:
     metadata:
       labels:
-        app: codestructure
-        app.kubernetes.io/name: code-structure
+        app: {{ include "raiagent.name" . }}
     spec:
       containers:
-        - name: codestructure
+        - name: {{ include "raiagent.name" . }}
           {{- if and .Values.image.repository .Values.image.tag }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-          {{- else if .Values.global.codestructure.image }}
-          image: "{{ .Values.global.codestructure.image }}"
+          {{- else if .Values.global.raiagent.image }}
+          image: "{{ .Values.global.raiagent.image }}"
           {{- else }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           {{- end }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          imagePullPolicy: {{ .Values.image.pullPolicy | default "Always" }}
           ports:
             - containerPort: {{ .Values.service.port }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-          env:
-            {{- range $key, $value := .Values.env }}
-            - name: {{ $key }}
-              value: {{ $value | quote }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "raiagent.fullname" . }}-configmap
+            {{- if .Values.global.secrets }}
+            - secretRef:
+                name: {{ include "raiagent.fullname" . }}-secrets
             {{- end }}
           {{- if .Values.livenessProbe.enabled }}
           livenessProbe:
@@ -48,4 +50,5 @@ spec:
             initialDelaySeconds: {{ .Values.readinessProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
           {{- end }}
+
 
