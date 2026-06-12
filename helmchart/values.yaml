@@ -1,59 +1,102 @@
-### All env values required must be defined under config ###
+# Global values populated by the deploy workflow via deploy/values.yaml placeholder substitution
 global:
-  databasemcp:
-    image: "###databasemcp###"
-# config:
+  config:
+    HOST: ""
+    BASE_PATH: ""
+  secrets:
+    AZURE_OPENAI_API_KEY: ""
+    API_VERSION: ""
+    AZURE_OPENAI_ENDPOINT: ""
+    AZURE_OPENAI_DEPLOYMENT_NAME: ""
+    MCP_SCM_URL: ""
+  imagegen:
+    image: ""
+
+# Container image
+image:
+  repository: ""
+  tag: ""
+  pullPolicy: Always
 
 replicaCount: 1
 
-nameOverride: ""
-fullnameOverride: ""
+# Flat env vars injected into the pod via ConfigMap (deploy/values.yaml → .Values.env)
+env: {}
 
-image:
-  repository: 
-  tag: 
-  pullPolicy: IfNotPresent
+secrets:
+  enabled: true
 
-service:
-  type: ClusterIP
-  port: 8020
+# ServiceAccount used by the Deployment and RBAC
+serviceAccount:
+  name: forimagegen
 
-ingress:
-  enabled: false
-  className: nginx
-  host: ""
-  path: /dbmcp
-  tls: false
-
+# Resource requests/limits – LLM inference + Kaniko builds are memory-intensive
 resources:
   requests:
-    cpu: 50m
-    memory: 250Mi
+    cpu: 200m
+    memory: 512Mi
   limits:
-    cpu: 100m
-    memory: 500Mi
+    cpu: 500m
+    memory: 2Gi
 
-autoscaling:
-  minReplicas: 1
-  maxReplicas: 3
-  targetCPUUtilizationPercentage: 80
-  targetMemoryUtilizationPercentage: 80
+# FastAPI/Uvicorn port (Dockerfile: EXPOSE 8000)
+service:
+  type: ClusterIP
+  port: 8000
 
-env:
-  DB_SSLMODE: disable
+imagegen_base_path: "/{{- .Values.env.BASE_PATH }}/marketplace-imagegen(/|$)(.*)"
 
+# Static configmap values not sourced from deploy/values.yaml
+# KANIKO_NAMESPACE – namespace for Kaniko pods; leave empty to default to Release.Namespace
+# PYTHONUNBUFFERED – real-time log output (Dockerfile ENV)
+configmap:
+  enabled: true
+  KANIKO_NAMESPACE: ""
+  PYTHONUNBUFFERED: "1"
+
+# Ingress – FastAPI app uses root_path="/imagegen" (server.py)
+# rewrite-target strips /imagegen so pods receive /health, /build, etc.
+ingress:
+  enabled: true
+  servicePort: 8000
+  path: "/{{- .Values.env.BASE_PATH }}/marketplace-imagegen(/|$)(.*)"
+  hosts:
+    - host: '{{ .Values.env.HOST | trimPrefix "https://" | trimPrefix "http://" }}'
+      paths:
+        - "{{- default `/{{- .Values.env.BASE_PATH }}/marketplace-imagegen(/|$)(.*)` .Values.imagegen_base_path }}"
+
+# Health probes – server.py exposes GET /health directly on pod port 8000
 livenessProbe:
-  enabled: false
-  path: /health
-  port: 9000
+  httpGet:
+    path: /health
+    port: 8000
   initialDelaySeconds: 30
-  periodSeconds: 20
+  periodSeconds: 15
+  failureThreshold: 3
+  timeoutSeconds: 5
 
 readinessProbe:
-  enabled: false
-  path: /health
-  port: 9000
+  httpGet:
+    path: /health
+    port: 8000
   initialDelaySeconds: 15
   periodSeconds: 10
+  failureThreshold: 3
+  timeoutSeconds: 5
 
+probes:
+  liveness:
+    enabled: false
+    path: /health
+    initialDelaySeconds: 30
+    periodSeconds: 15
+    failureThreshold: 3
+    timeoutSeconds: 5
+  readiness:
+    enabled: false
+    path: /health
+    initialDelaySeconds: 15
+    periodSeconds: 10
+    failureThreshold: 3
+    timeoutSeconds: 5
 

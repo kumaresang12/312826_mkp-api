@@ -1,7 +1,7 @@
 ﻿# =============================================================================
-# Build Workflow: Helm Generator Agent
+# Build Workflow: Image Generator Agent
 # =============================================================================
-name: Build Helm Generator Agent
+name: Build Image Generator Agent
 on:
   # push:
   #   branches: [main, dev]
@@ -31,8 +31,8 @@ jobs:
       # ════════════════════════════════════════════════════════════════════════
       # APPLICATION IDENTITY
       # ════════════════════════════════════════════════════════════════════════
-      app-name: helmgenerator-agent
-      ecr-repository: reinvention-ai/helm-generator-agent
+      app-name: imagegenerator-agent
+      ecr-repository: reinvention-ai/image-generator-agent
       # ════════════════════════════════════════════════════════════════════════
       # SOURCE CONFIGURATION
       # ════════════════════════════════════════════════════════════════════════
@@ -45,14 +45,14 @@ jobs:
       # ════════════════════════════════════════════════════════════════════════
       # DOCKER BUILD
       # ════════════════════════════════════════════════════════════════════════
-      dockerfile: ./docker/Dockerfile
-      docker-context: ./docker/
+      dockerfile: ./source/Dockerfile
+      docker-context: ./source/
       # ════════════════════════════════════════════════════════════════════════
       # DEPLOYMENT PACKAGING
       # Paths relative to working-directory
       # ════════════════════════════════════════════════════════════════════════
       deployment-type: helm
-      manifests-path: 'helmchart/helmgen-stream/'
+      manifests-path: 'helmchart/'
       deploy-values-path: 'deploy/'
       # ════════════════════════════════════════════════════════════════════════
       # PASS-THROUGH VALUES

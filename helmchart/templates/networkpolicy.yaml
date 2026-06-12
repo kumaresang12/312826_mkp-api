@@ -1,13 +1,14 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "mcp-server.name" . }}
+  name: {{ include "helmgen-stream.fullname" . }}
+  namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "mcp-server.labels" . | nindent 4 }}
+    {{- include "helmgen-stream.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
-      {{- include "mcp-server.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/name: imagegenerator-agent
   policyTypes:
     - Ingress
     - Egress
@@ -18,6 +19,6 @@ spec:
               kubernetes.io/metadata.name: ingress-nginx
       ports:
         - protocol: TCP
-          port: 8020
+          port: {{ .Values.service.port }}
   egress:
     - {}

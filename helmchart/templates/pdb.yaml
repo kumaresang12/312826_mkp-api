@@ -1,11 +1,12 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ include "mcp-server.name" . }}
+  name: {{ include "helmgen-stream.fullname" . }}
+  namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "mcp-server.labels" . | nindent 4 }}
+    {{- include "helmgen-stream.labels" . | nindent 4 }}
 spec:
   minAvailable: 1
   selector:
     matchLabels:
-      {{- include "mcp-server.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/name: imagegenerator-agent

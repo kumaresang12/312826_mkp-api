@@ -1,34 +1,60 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "mcp-server.name" . }}
+  name: {{ include "helmgen-stream.fullname" . }}
+  namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "mcp-server.labels" . | nindent 4 }}
+    {{- include "helmgen-stream.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
   selector:
     matchLabels:
-      {{- include "mcp-server.selectorLabels" . | nindent 6 }}
+      {{- include "helmgen-stream.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "mcp-server.selectorLabels" . | nindent 8 }}
+        {{- include "helmgen-stream.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/name: imagegenerator-agent
     spec:
+      serviceAccountName: {{ include "helmgen-stream.serviceAccountName" . }}
       containers:
-        - name: {{ include "mcp-server.name" . }}
-          {{- if and .Values.image.repository .Values.image.tag }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-          {{- else if .Values.global.databasemcp.image }}
-          image: "{{ .Values.global.databasemcp.image }}"
-          {{- else }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
-          {{- end }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
-          ports:
-            - containerPort: 8020
-          envFrom:
-            - configMapRef:
-                name: {{ include "mcp-server.name" . }}-config
-          resources:
-            {{- toYaml .Values.resources | nindent 12 }}
-
+      - name: {{ include "helmgen-stream.fullname" . }}
+        {{- if and .Values.image.repository .Values.image.tag }}
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        {{- else if .Values.global.imagegen.image }}
+        image: "{{ .Values.global.imagegen.image }}"
+        {{- else }}
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+        {{- end }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        ports:
+        - name: http
+          containerPort: {{ .Values.service.port }}
+          protocol: TCP
+        resources:
+          {{- toYaml .Values.resources | nindent 10 }}
+        envFrom:
+        - configMapRef:
+            name: {{ include "helmgen-stream.fullname" . }}-configmap
+        - secretRef:
+            name: {{ include "helmgen-stream.fullname" . }}-secrets
+        {{- if .Values.probes.liveness.enabled }}
+        livenessProbe:
+          httpGet:
+            path: {{ .Values.probes.liveness.path }}
+            port: {{ .Values.service.port }}
+          initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
+          periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+          failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
+          timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+        {{- end }}
+        {{- if .Values.probes.readiness.enabled }}
+        readinessProbe:
+          httpGet:
+            path: {{ .Values.probes.readiness.path }}
+            port: {{ .Values.service.port }}
+          initialDelaySeconds: {{ .Values.probes.readiness.initialDelaySeconds }}
+          periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+          failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+          timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+        {{- end }}

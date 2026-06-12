@@ -1,16 +1,16 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "mcp-server.name" . }}
+  name: {{ include "helmgen-stream.fullname" . }}
+  namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "mcp-server.labels" . | nindent 4 }}
+    {{- include "helmgen-stream.labels" . | nindent 4 }}
 spec:
   type: {{ .Values.service.type }}
   selector:
-    {{- include "mcp-server.selectorLabels" . | nindent 4 }}
+    {{- include "helmgen-stream.selectorLabels" . | nindent 4 }}
   ports:
-    - port: {{ .Values.service.port }}
-      targetPort: 8020
-      protocol: TCP
-      name: http
-
+  - name: http
+    port: {{ .Values.service.port }}
+    targetPort: {{ .Values.service.port }}
+    protocol: TCP

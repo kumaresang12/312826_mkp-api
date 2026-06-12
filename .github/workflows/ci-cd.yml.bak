@@ -1,7 +1,7 @@
 # =============================================================================
-# CI/CD Workflow: Helm generator agent - Build and Deploy via Helm
+# CI/CD Workflow: Image generator agent - Build and Deploy via Helm
 # =============================================================================
-# Builds the Helm generator agent Docker image, pushes to ECR, and deploys
+# Builds the Image generator agent Docker image, pushes to ECR, and deploys
 # to EKS using Helm charts via the centralized reusable workflow.
 #
 # Trigger strategy:
@@ -16,7 +16,7 @@
 #   - None
 # =============================================================================
 
-name: Build and Deploy Helm generator agent
+name: Build and Deploy Image generator agent
 
 on:
 #   push:
@@ -58,34 +58,32 @@ jobs:
       pr-number: ${{ github.event.pull_request.number || '' }}
 
       # Build
-      ecr-repository: reinvention-ai/helm-generator-agent
-      dockerfile: ./docker/Dockerfile
-      docker-context: ./docker/
+      ecr-repository: reinvention-ai/image-generator-agent
+      dockerfile: ./source/Dockerfile
+      docker-context: ./source/
       python-version: '3.11'
       skip-tests: true
 
       # Helm
-      helm-release-name: helmgen-stream
-      helm-chart-path: ./helmchart/helmgen-stream
+      helm-release-name: imagegen
+      helm-chart-path: ./helmchart/
       helm-namespace: marketplace
-      helm-custom-values-path: ./helmchart/helmgen-stream/helmgen-stream-values.yaml
-      image-values-path: global.helmgenstream.image
+      helm-custom-values-path: ./helmchart/imagegen-values.yaml
+      image-values-path: global.imagegen.image
 
       # SSM Parameters (mapped to global.config.{KEY} Helm paths)
+      ssm-parameters: |
+        HOST=/riai/environment/base_url
+
+      ssm-fail-on-missing: true
       
     secrets:
       # Secrets as JSON — keys are Helm value paths
       values_secrets: |-
         {
-          "global.config.AZURE_ENDPOINT": "${{ secrets.AZURE_ENDPOINT }}",
-          "global.config.REDIRECT_URI": "${{ secrets.REDIRECT_URI }}",
-          "global.config.AZURE_DEPLOYMENT_NAME": "${{ secrets.AZURE_DEPLOYMENT_NAME }}",
           "global.config.API_VERSION": "${{ secrets.API_VERSION }}",
-          "global.secret.API_KEY": "${{ secrets.API_KEY }}",
-          "global.config.SCM_MCP_URL": "${{ secrets.SCM_MCP_URL }}",
-          "global.config.SECRET_STORE_MCP_URL": "${{ secrets.SECRET_STORE_MCP_URL }}",
-          "global.config.SECRET_STORE_REGION": "${{ secrets.SECRET_STORE_REGION }}",
-          "global.secret.SECRET_STORE_ACCESS_KEY": "${{ secrets.SECRET_STORE_ACCESS_KEY }}",
-          "global.secret.SECRET_STORE_KMS_KEY_ID": "${{ secrets.SECRET_STORE_KMS_KEY_ID }}",
-          "global.secret.SECRET_STORE_SECRET_KEY": "${{ secrets.SECRET_STORE_SECRET_KEY }}"
+          "global.config.AZURE_OPENAI_ENDPOINT": "${{ secrets.AZURE_OPENAI_ENDPOINT }}",
+          "global.config.AZURE_OPENAI_DEPLOYMENT_NAME": "${{ secrets.AZURE_OPENAI_DEPLOYMENT_NAME }}",
+          "global.config.MCP_SCM_URL": "${{ secrets.MCP_SCM_URL }}",
+          "global.config.AZURE_OPENAI_API_KEY": "${{ secrets.AZURE_OPENAI_API_KEY }}"
         }
