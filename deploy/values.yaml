@@ -1,27 +1,50 @@
 apiVersion: riai.accenture.com/v1
 kind: PlaceholderValues
+
 metadata:
-  name: lang-translation-agent
+  name: runagent
 
 values:
- #### From AWS SSM Parameter Store ##########################################
-  HOST: "ssm:///${ENVIRONMENT}/riai/marketplace/external_url"
+  #### From SSM Parameter Store ################################
+  KEYCLOAK_CLIENT_ID:     "ssm:///${ENVIRONMENT}/riai/marketplace/keycloak/backend_client_id"
+  KEYCLOAK_CLIENT_SECRET: "ssm:///${ENVIRONMENT}/riai/marketplace/keycloak/backend_client_secret"
+  KEYCLOAK_REALM:         "ssm:///${ENVIRONMENT}/riai/keycloak/realm_name"
+  KEYCLOAK_BASE_URL:      "ssm:///${ENVIRONMENT}/riai/keycloak/external_url"
+  PGSQL_USER:             "ssm:///${ENVIRONMENT}/riai/aurora/master_username"
+  DATABASE_PASSWORD:      "ssm:///${ENVIRONMENT}/riai/aurora/master_password"
+  PGSQL_HOST:             "ssm:///${ENVIRONMENT}/riai/aurora/cluster_endpoint"
+  PGSQL_PORT:             "ssm:///${ENVIRONMENT}/riai/aurora/port"
+  PGSQL_DBNAME:           "ssm:///${ENVIRONMENT}/riai/aurora/database_name"
 
-  #### From GitHub Secrets ##############################################
-  AZURE_OPENAI_ENDPOINT:    "secret://MKP_LANG_AZURE_OPENAI_ENDPOINT"
-  AZURE_OPENAI_DEPLOYMENT:  "secret://MKP_LANG_AZURE_OPENAI_DEPLOYMENT1"
-  AZURE_OPENAI_API_VERSION: "secret://MKP_LANG_AZURE_OPENAI_API_VERSION"
-  AZURE_OPENAI_API_KEY:     "secret://MKP_LANG_AZURE_OPENAI_API_KEY"
-  AGENTCORE_RUNTIME_URL:    "secret://MKP_AGENTCORE_RUNTIME_URL"
+  #### From GitHub Secrets #####################################
+  AWS_REGION:            "secret://MKP_AWS_REGION"
+  GCP_CREDENTIALS_JSON:  "secret://MKP_GCP_CREDENTIALS_JSON"
+  BASE_PATH:             "secret://MKP_BASE_PATH"
+  AWS_ACCESS_KEY_ID:     "secret://MKP_AWS_ACCESS_KEY_ID"
+  AWS_SECRET_ACCESS_KEY: "secret://MKP_AWS_SECRET_ACCESS_KEY"
+  FOUNDRY_API_KEY:       "secret://MKP_FOUNDRY_API_KEY"
+  S3_BUCKET_NAME:        "secret://MKP_S3_BUCKET_NAME"
+  ENCRYPTION_KEY:        "secret://MKP_ENCRYPTION_KEY"
 
-  ##### From workflow environment (set by 312826_ci-cd environment config) ######
+  #### From workflow environment ###############################
   ENVIRONMENT: "env://ENVIRONMENT"
 
 localDefaults:
-  HOST: "http://localhost"
-  AZURE_OPENAI_ENDPOINT: "xyz.com/"
-  AZURE_OPENAI_DEPLOYMENT: "gpt"
-  AZURE_OPENAI_API_VERSION: "01"
-  AZURE_OPENAI_API_KEY: "your-api-key"
-  AGENTCORE_RUNTIME_URL: "http://localhost:8080"
-  ENVIRONMENT: "local"
+  KEYCLOAK_CLIENT_ID:     "local-mkp-client"
+  KEYCLOAK_CLIENT_SECRET: "local-client-secret"
+  KEYCLOAK_REALM:         "local-realm"
+  KEYCLOAK_BASE_URL:      "http://localhost:8080"
+  PGSQL_USER:             "postgres"
+  DATABASE_PASSWORD:      "devpassword"
+  PGSQL_HOST:             "localhost"
+  PGSQL_PORT:             "5432"
+  PGSQL_DBNAME:           "marketplace"
+  AWS_REGION:             "us-east-1"
+  GCP_CREDENTIALS_JSON:   "{}"
+  BASE_PATH:              "/riai"
+  AWS_ACCESS_KEY_ID:      "local-access-key-id"
+  AWS_SECRET_ACCESS_KEY:  "local-secret-access-key"
+  FOUNDRY_API_KEY:        "local-foundry-api-key"
+  S3_BUCKET_NAME:         "local-s3-bucket"
+  ENCRYPTION_KEY:         "local-encryption-key"
+  ENVIRONMENT:            "local"
