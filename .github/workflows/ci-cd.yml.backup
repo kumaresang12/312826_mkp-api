@@ -1,7 +1,7 @@
 # =============================================================================
-# CI/CD Workflow: MKP Vector store mcp - Build and Deploy via Helm
+# CI/CD Workflow: Marketplace Secretstore MCP  - Build and Deploy via Helm
 # =============================================================================
-# Builds the Milvus mcp Docker image, pushes to ECR, and deploys
+# Builds the Security Agent Docker image, pushes to ECR, and deploys
 # to EKS using Helm charts via the centralized reusable workflow.
 #
 # Trigger strategy:
@@ -9,9 +9,14 @@
 #   - Push to feat/*/bugfix/*: build only (deploy via manual trigger)
 #   - Manual dispatch: choose environment and force deploy
 #
+# Secrets required (GitHub Environment or Repository):
+#   - No secrets are required, only image is passed
+#
+# SSM Parameters expected (under /{environment}/ prefix):
+#   - No SSM parameters passed
 # =============================================================================
 
-name: Build and Deploy Milvus mcp
+name: Build and Deploy Secretstore MCP
 
 on:
 #   push:
@@ -53,27 +58,18 @@ jobs:
       pr-number: ${{ github.event.pull_request.number || '' }}
 
       # Build
-      ecr-repository: reinvention-ai/vectormcp
-      dockerfile: ./source/mcp_server/Dockerfile
-      docker-context: source/mcp_server
+      ecr-repository: reinvention-ai/secretstore-mcp
+      dockerfile: ./source/Dockerfile
+      docker-context: ./source/
       python-version: '3.11'
       skip-tests: true
 
       # Helm
-      helm-release-name: milvus-mcp
-      helm-chart-path: ./helmcharts/milvus-mcp-chart
+      helm-release-name: secretstoremcp
+      helm-chart-path: ./helmcharts/secretstoremcpchart/
       helm-namespace: marketplace
-      helm-custom-values-path: ./helmcharts/milvus-mcp-chart/milvus-mcp-values.yaml
-      image-values-path: global.milvusmcp.image
+      helm-custom-values-path: ./helmcharts/secretstoremcpchart/
+      image-values-path: global.secretstoremcp.image
 
-    secrets:
+      # SSM Parameters (mapped to global.config.{KEY} Helm paths)
       # Secrets as JSON — keys are Helm value paths
-      values_secrets: |-
-        {
-          "global.secret_data.AZURE_OPENAI_API_KEY": "${{ secrets.AZURE_OPENAI_API_KEY }}",
-          "global.secret_data.AZURE_OPENAI_API_VERSION": "${{ secrets.AZURE_OPENAI_API_VERSION }}",
-          "global.secret_data.AZURE_OPENAI_EMBEDDING_DEPLOYMENT": "${{ secrets.AZURE_OPENAI_EMBEDDING_DEPLOYMENT }}",
-          "global.secret_data.AZURE_OPENAI_ENDPOINT": "${{ secrets.AZURE_OPENAI_ENDPOINT }}",
-          "global.secret_data.MILVUS_PASSWORD": "${{ secrets.MILVUS_PASSWORD }}",
-          "global.secret_data.MILVUS_USER": "${{ secrets.MILVUS_USER }}"
-        }

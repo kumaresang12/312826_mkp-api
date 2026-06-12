@@ -1,30 +1,17 @@
 ﻿# =============================================================================
-# Build Workflow: MKP Vector Store MCP
+# Build Workflow: Marketplace Secretstore MCP
 # =============================================================================
-# Builds the Milvus MCP Docker image, pushes to ECR, packages the Helm chart,
-# and publishes the artifact to S3 for environment-agnostic deployment via
-# the centralized deploy-application.yml workflow in 312826_ci-cd.
-# =============================================================================
-name: Build Milvus MCP
+name: Build Secretstore MCP
 
 on:
   # push:
-  #   branches:
-  #     - main
-  #     - dev
-  #     - 'feat/**'
-  #     - 'fix/**'
-  #     - 'hotfix/**'
-  #     - 'release/**'
-  #   paths-ignore:
-  #     - '**.md'
-  #     - 'docs/**'
-
+  #   branches: [main, dev]
+  #   tags: ['v*']
+  #   paths-ignore: ['**.md', 'docs/**']
+  
   # pull_request:
   #   branches: [main, dev]
-  #   paths-ignore:
-  #     - '**.md'
-  #     - 'docs/**'
+  #   paths-ignore: ['**.md', 'docs/**']
 
   workflow_dispatch:
     inputs:
@@ -49,8 +36,8 @@ jobs:
       # ════════════════════════════════════════════════════════════════════════
       # APPLICATION IDENTITY
       # ════════════════════════════════════════════════════════════════════════
-      app-name: milvus-mcp
-      ecr-repository: reinvention-ai/vectormcp
+      app-name: secretstore-mcp
+      ecr-repository: reinvention-ai/secretstore-mcp
 
       # ════════════════════════════════════════════════════════════════════════
       # SOURCE CONFIGURATION
@@ -66,15 +53,15 @@ jobs:
       # ════════════════════════════════════════════════════════════════════════
       # DOCKER BUILD
       # ════════════════════════════════════════════════════════════════════════
-      dockerfile: source/mcp_server/Dockerfile
-      docker-context: source/mcp_server
+      dockerfile: source/Dockerfile
+      docker-context: source
 
       # ════════════════════════════════════════════════════════════════════════
       # DEPLOYMENT PACKAGING
       # Paths relative to working-directory
       # ════════════════════════════════════════════════════════════════════════
       deployment-type: helm
-      manifests-path: 'helmcharts/milvus-mcp-chart/'
+      manifests-path: 'helmcharts/secretstoremcpchart/'
       deploy-values-path: 'deploy/'
 
       # ════════════════════════════════════════════════════════════════════════
