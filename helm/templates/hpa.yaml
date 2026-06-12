@@ -1,12 +1,12 @@
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: codecompliance
+  name: codestructure
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: codecompliance
+    name: codestructure
   minReplicas: 1
   maxReplicas: 5
   metrics:

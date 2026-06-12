@@ -1,9 +1,9 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: codecompliance
+  name: codestructure
 spec:
   minAvailable: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: compliance-generation
+      app.kubernetes.io/name: code-structure

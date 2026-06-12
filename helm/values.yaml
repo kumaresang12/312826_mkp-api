@@ -1,12 +1,3 @@
-# Flat env vars injected by the deploy workflow (placeholder-resolved)
-env: {}
-
-global:
-  codecompliance:
-    image: ""
-  config: {}
-  secrets: {}
-
 replicaCount: 1
 
 image:
@@ -14,42 +5,46 @@ image:
   tag: ""
   pullPolicy: Always
 
+# Static environment variables (hardcoded, same across all environments)
+# Populated at deploy time by the CI/CD pipeline from deploy/values.yaml
+env: {}
+
+# Dynamic configuration populated by CI/CD
+global:
+  codestructure:
+    image: ""
+  config: {}
+  secrets: {}
+
 service:
-  name: codecompliance
+  name: codestructure
   type: ClusterIP
-  port: 8000
+  port: 8001
   HOST_PORT: 0.0.0.0
-
-livenessProbe:
-  enabled: false
-  httpGet:
-    path: /health
-    port: 8000
-  initialDelaySeconds: 15
-  periodSeconds: 20
-  failureThreshold: 3
-
-readinessProbe:
-  enabled: false
-  httpGet:
-    path: /health
-    port: 8000
-  initialDelaySeconds: 10
-  periodSeconds: 10
-  failureThreshold: 3
 
 resources:
   limits:
-    cpu: 1000m
-    memory: 1000Mi
+    cpu: 4000m
+    memory: 4000Mi
   requests:
-    cpu: 100m
-    memory: 300Mi
+    cpu: 2000m
+    memory: 2000Mi
+
+livenessProbe:
+  enabled: false
+  path: /.well-known/agent.json
+  initialDelaySeconds: 30
+  periodSeconds: 20
+
+readinessProbe:
+  enabled: false
+  path: /.well-known/agent.json
+  initialDelaySeconds: 15
+  periodSeconds: 10
 
 ingress:
   enabled: false
   className: "nginx"
   host: ""
-  path: /codecompliance
+  path: /codestructure
   pathType: ImplementationSpecific
-

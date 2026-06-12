@@ -1,4 +1,4 @@
 apiVersion: v2
-name: codecompliance
+description: A Helm chart for Code Structure Agent
+name: codestructure
 version: 1.0.0
-description: A Helm chart for Code Compliance Agent

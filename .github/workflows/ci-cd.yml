@@ -1,7 +1,7 @@
 ﻿# =============================================================================
-# Build Workflow: Compliance Generation
+# Build Workflow: Code Structure
 # =============================================================================
-name: Build Compliance Generation
+name: Build Code Structure
 on:
   # push:
   #   branches: [main, dev]
@@ -31,8 +31,8 @@ jobs:
       # ════════════════════════════════════════════════════════════════════════
       # APPLICATION IDENTITY
       # ════════════════════════════════════════════════════════════════════════
-      app-name: compliance-generation
-      ecr-repository: reinvention-ai/codecompliance-agent
+      app-name: code-structure
+      ecr-repository: reinvention-ai/codestructure-agent
       # ════════════════════════════════════════════════════════════════════════
       # SOURCE CONFIGURATION
       # ════════════════════════════════════════════════════════════════════════
