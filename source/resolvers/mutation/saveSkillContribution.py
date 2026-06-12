@@ -435,11 +435,16 @@ class SaveSkillContributionMutation(Mutation):
             has_auth_details = isinstance(auth_details, dict) and len(auth_details) > 0
             has_request_headers = isinstance(request_headers, list) and len(request_headers) > 0
 
-            if has_auth_details:
+            if has_auth_details or has_request_headers:
                 secret_name = f"skill-{contribution_id}"
+                combined_secret_payload = {
+                    "auth_details": auth_details if has_auth_details else {},
+                    "request_headers": request_headers if has_request_headers else [],
+                }
+
                 secret_response = await create_secret_in_store(
                     name=secret_name,
-                    key_pairs=auth_details,
+                    key_pairs=combined_secret_payload,
                 )
 
                 secret_payload = json.loads(secret_response[0]["text"])
@@ -457,32 +462,11 @@ class SaveSkillContributionMutation(Mutation):
                     )
 
                 skill_connection = manifest.setdefault("skill_connection", {})
-                authentication = skill_connection.setdefault("authentication", {})
-                authentication["vault_reference"] = secret_name
-
-            if has_request_headers:
-                header_secret_name = f"skill-{contribution_id}-request-headers"
-                header_secret_response = await create_secret_in_store(
-                    name=header_secret_name,
-                    key_pairs={"request_headers": json.dumps(request_headers)},
-                )
-
-                header_secret_payload = json.loads(header_secret_response[0]["text"])
-                header_secret_status_code = header_secret_payload.get("status_code")
-                if int(header_secret_status_code) >= 400:
-                    return SaveSkillContributionOutputSchema(
-                        status_code=500,
-                        status_message="Failed",
-                        status_details=header_secret_payload.get("message") or "Request headers secret creation failed",
-                        contribution_id=None,
-                        skill_id=None,
-                        repo_url=None,
-                        branch=None,
-                        final_manifest=None,
-                    )
-
-                skill_connection = manifest.setdefault("skill_connection", {})
-                skill_connection["request_headers_vault_reference"] = header_secret_name
+                skill_connection["vault_reference"] = secret_name
+                authentication = skill_connection.get("authentication")
+                if isinstance(authentication, dict):
+                    authentication.pop("vault_reference", None)
+                skill_connection.pop("request_headers_vault_reference", None)
 
             tool_response = await upload_to_object_store(
                 content=manifest,
