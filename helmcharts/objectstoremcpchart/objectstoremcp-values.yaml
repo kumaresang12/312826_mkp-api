@@ -1,0 +1,26 @@
+global:
+  image:
+    repository: ""
+  dns:
+    enabled: true
+  tls:
+    secret: "ingress-ssl-cert"
+  ingress:
+    host: ""
+  storageClass: "ebs"
+  serveAshttps: ""
+  secret_data:
+    enabled: false
+  ### All environment variables used must be declared here and must be defined in required templates ###
+  config:
+    enable: true
+    AWS_REGION: "###AWS_REGION###"
+    AWS_ACCESS_KEY_ID: "###AWS_ACCESS_KEY_ID###"
+    AWS_SECRET_ACCESS_KEY: "###AWS_SECRET_ACCESS_KEY###"
+    BUCKET_NAME: "###BUCKET_NAME###"
+    VAULT_TOKEN: "###VAULT_TOKEN###"
+    DATABASE_PASSWORD: "###DATABASE_PASSWORD###"
+    AD_CLIENT_SECRET: "###AD_CLIENT_SECRET###"
+    AD_FERNET_KEY: "###AD_FERNET_KEY###"
+  objectstoremcp:
+    image: "###IMAGE###"

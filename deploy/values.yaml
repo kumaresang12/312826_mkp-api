@@ -2,12 +2,20 @@ apiVersion: riai.accenture.com/v1
 kind: PlaceholderValues
 
 metadata:
-  name: secretstore-mcp
+  name: objectstoremcp
 
 values:
-  # ?? From workflow environment ??????????????????????????????????????
-  # Set by deployments/applications/secretstore-mcp/environments/<type>.yaml
+  ##### From SSM Parameter Store ################################
+  # Pattern: "ssm:///${ENVIRONMENT}/<path>"
+
+  #### From workflow environment ################################
+  # Set by deployments/applications/objectstoremcp/environments/<type>.yaml
+  # in 312826_ci-cd before placeholder substitution runs
   ENVIRONMENT: "env://ENVIRONMENT"
 
 localDefaults:
-  ENVIRONMENT: "local"
+  AWS_REGION:            "us-east-1"
+  AWS_ACCESS_KEY_ID:     "local-access-key-id"
+  AWS_SECRET_ACCESS_KEY: "local-secret-access-key"
+  BUCKET_NAME:           "local-bucket"
+  ENVIRONMENT:           "local"
