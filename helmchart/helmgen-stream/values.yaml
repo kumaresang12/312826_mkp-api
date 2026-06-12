@@ -1,0 +1,70 @@
+global:
+  config:
+    API_VERSION: ""
+    AZURE_ENDPOINT: ""
+    REDIRECT_URI: ""
+    AZURE_DEPLOYMENT_NAME: ""
+    SCM_MCP_URL: ""
+    SECRET_STORE_MCP_URL: ""
+    SECRET_STORE_REGION: ""
+
+  secret:
+    API_KEY: ""
+    SECRET_STORE_ACCESS_KEY: ""
+    SECRET_STORE_KMS_KEY_ID: ""
+    SECRET_STORE_SECRET_KEY: ""
+  helmgenstream:
+    image: ""
+
+env: {}
+
+replicaCount: 1
+
+image:
+  repository: ""
+  tag: ""
+  pullPolicy: Always
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 300Mi
+  limits:
+    cpu: 300m
+    memory: 600Mi
+
+service:
+  type: ClusterIP
+  port: 8020
+
+configmap:
+  create: true
+  setImmutable: false
+  annotations: {}
+
+secret:
+  create: true
+
+livenessProbe:
+  create: false
+  httpGet:
+    path: /health
+    port: 8020
+  initialDelaySeconds: 15
+  periodSeconds: 20
+  failureThreshold: 3
+
+readinessProbe:
+  create: false
+  httpGet:
+    path: /health
+    port: 8020
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  failureThreshold: 3
+
+ingress:
+  enabled:
+  path: /helmgenstream(/|$)(.*)
+  host: ""
+  secret: ""

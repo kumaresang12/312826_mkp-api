@@ -1,0 +1,4 @@
+apiVersion: v2
+name: helmgen-stream
+description: A Helm chart for Streamlit application
+version: 1.0.0
