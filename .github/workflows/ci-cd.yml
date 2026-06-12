@@ -1,7 +1,7 @@
 ﻿# =============================================================================
-# Build Workflow: Marketplace Catalogue MCP
+# Build Workflow: Database MCP
 # =============================================================================
-name: Build Marketplace Catalogue MCP
+name: Build Database MCP
 
 on:
   # push:
@@ -36,13 +36,13 @@ jobs:
       # ════════════════════════════════════════════════════════════════════════
       # APPLICATION IDENTITY
       # ════════════════════════════════════════════════════════════════════════
-      app-name: neumpmcp
-      ecr-repository: reinvention-ai/neumpmcp
+      app-name: databasemcp
+      ecr-repository: reinvention-ai/database-mcp
 
       # ════════════════════════════════════════════════════════════════════════
       # SOURCE CONFIGURATION
       # ════════════════════════════════════════════════════════════════════════
-      working-directory: source
+      working-directory: 'databasemcp'
       python-version: '3.11'
 
       # ════════════════════════════════════════════════════════════════════════
@@ -53,15 +53,15 @@ jobs:
       # ════════════════════════════════════════════════════════════════════════
       # DOCKER BUILD
       # ════════════════════════════════════════════════════════════════════════
-      dockerfile: Dockerfile
+      dockerfile: 'Dockerfile'
 
       # ════════════════════════════════════════════════════════════════════════
       # DEPLOYMENT PACKAGING
-      # Paths relative to working-directory (source/)
+      # Paths relative to working-directory (databasemcp/)
       # ════════════════════════════════════════════════════════════════════════
       deployment-type: helm
-      manifests-path: '../helmcharts/neumpmcpchart'
-      deploy-values-path: '../deploy'
+      manifests-path: '../helmchart/'
+      deploy-values-path: '../deploy/'
 
       # ════════════════════════════════════════════════════════════════════════
       # PASS-THROUGH VALUES
