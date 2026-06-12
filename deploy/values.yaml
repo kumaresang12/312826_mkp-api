@@ -1,29 +1,27 @@
 apiVersion: riai.accenture.com/v1
 kind: PlaceholderValues
 metadata:
-  name: imagegenerator-agent
+  name: lang-translation-agent
 
 values:
-  # -- From SSM (environment-scoped) ---------------------------------------------
-  HOST: "ssm:///${ENVIRONMENT}/riai/environment/base_url"
+ #### From AWS SSM Parameter Store ##########################################
+  HOST: "ssm:///${ENVIRONMENT}/riai/marketplace/external_url"
 
-  # -- From GitHub Secrets -------------------------------------------------------
-  API_VERSION:                  "secret://MKP_HELM_IMAGE_API_VERSION"
-  AZURE_OPENAI_ENDPOINT:        "secret://MKP_AZURE_ENDPOINT"
-  AZURE_OPENAI_DEPLOYMENT_NAME: "secret://MKP_AZURE_DEPLOYMENT_NAME"
-  MCP_SCM_URL:                  "secret://MKP_MCP_SCM_URL"
-  AZURE_OPENAI_API_KEY:         "secret://MKP_AZURE_OPENAI_API_KEY"
-  BASE_PATH:                    "secret://MKP_BASE_PATH"
+  #### From GitHub Secrets ##############################################
+  AZURE_OPENAI_ENDPOINT:    "secret://MKP_LANG_AZURE_OPENAI_ENDPOINT"
+  AZURE_OPENAI_DEPLOYMENT:  "secret://MKP_LANG_AZURE_OPENAI_DEPLOYMENT1"
+  AZURE_OPENAI_API_VERSION: "secret://MKP_LANG_AZURE_OPENAI_API_VERSION"
+  AZURE_OPENAI_API_KEY:     "secret://MKP_LANG_AZURE_OPENAI_API_KEY"
+  AGENTCORE_RUNTIME_URL:    "secret://MKP_AGENTCORE_RUNTIME_URL"
 
-  # -- From workflow environment -------------------------------------------------
+  ##### From workflow environment (set by 312826_ci-cd environment config) ######
   ENVIRONMENT: "env://ENVIRONMENT"
 
 localDefaults:
-  HOST:                          "http://localhost:8000"
-  API_VERSION:                   "preview"
-  AZURE_OPENAI_ENDPOINT:         "https://localhost"
-  AZURE_OPENAI_DEPLOYMENT_NAME:  "gpt"
-  MCP_SCM_URL:                   "http://localhost:8002/scm"
-  AZURE_OPENAI_API_KEY:          "local-api-key"
-  ENVIRONMENT:                   "local"
-  BASE_PATH:                     ""
+  HOST: "http://localhost"
+  AZURE_OPENAI_ENDPOINT: "xyz.com/"
+  AZURE_OPENAI_DEPLOYMENT: "gpt"
+  AZURE_OPENAI_API_VERSION: "01"
+  AZURE_OPENAI_API_KEY: "your-api-key"
+  AGENTCORE_RUNTIME_URL: "http://localhost:8080"
+  ENVIRONMENT: "local"

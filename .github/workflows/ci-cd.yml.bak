@@ -1,7 +1,7 @@
 # =============================================================================
-# CI/CD Workflow: Image generator agent - Build and Deploy via Helm
+# CI/CD Workflow: MKP language translation agent - Build and Deploy via Helm
 # =============================================================================
-# Builds the Image generator agent Docker image, pushes to ECR, and deploys
+# Builds the Security Agent Docker image, pushes to ECR, and deploys
 # to EKS using Helm charts via the centralized reusable workflow.
 #
 # Trigger strategy:
@@ -10,13 +10,16 @@
 #   - Manual dispatch: choose environment and force deploy
 #
 # Secrets required (GitHub Environment or Repository):
-#   - encryption keys for the tool
+#   - MYWD_IV, MYWD_KEY: encryption keys for the agent
 #
 # SSM Parameters expected (under /{environment}/ prefix):
-#   - None
+#   - /riai/keycloak/client_id
+#   - /riai/keycloak/client_secret
+#   - /riai/keycloak/realm
+#   - /riai/keycloak/base_url
 # =============================================================================
 
-name: Build and Deploy Image generator agent
+name: Build and Deploy language translation agent
 
 on:
 #   push:
@@ -58,32 +61,30 @@ jobs:
       pr-number: ${{ github.event.pull_request.number || '' }}
 
       # Build
-      ecr-repository: reinvention-ai/image-generator-agent
-      dockerfile: ./source/Dockerfile
-      docker-context: ./source/
+      ecr-repository: reinvention-ai/language-translation-agent
+      dockerfile: Dockerfile
       python-version: '3.11'
       skip-tests: true
 
       # Helm
-      helm-release-name: imagegen
-      helm-chart-path: ./helmchart/
+      helm-release-name: language-translation-agent
+      helm-chart-path: ./helmcharts/agentcharts
       helm-namespace: marketplace
-      helm-custom-values-path: ./helmchart/imagegen-values.yaml
-      image-values-path: global.imagegen.image
+      helm-custom-values-path: ./helmcharts/agentcharts/language-translation-agent-values.yaml
+      image-values-path: global.languagetranslationagent.image
 
       # SSM Parameters (mapped to global.config.{KEY} Helm paths)
       ssm-parameters: |
-        HOST=/riai/environment/base_url
-
+        HOST=/riai/marketplace/external_url
       ssm-fail-on-missing: true
-      
+
     secrets:
       # Secrets as JSON — keys are Helm value paths
       values_secrets: |-
         {
-          "global.config.API_VERSION": "${{ secrets.API_VERSION }}",
           "global.config.AZURE_OPENAI_ENDPOINT": "${{ secrets.AZURE_OPENAI_ENDPOINT }}",
-          "global.config.AZURE_OPENAI_DEPLOYMENT_NAME": "${{ secrets.AZURE_OPENAI_DEPLOYMENT_NAME }}",
-          "global.config.MCP_SCM_URL": "${{ secrets.MCP_SCM_URL }}",
-          "global.config.AZURE_OPENAI_API_KEY": "${{ secrets.AZURE_OPENAI_API_KEY }}"
+          "global.config.AZURE_OPENAI_DEPLOYMENT": "${{ secrets.AZURE_OPENAI_DEPLOYMENT }}",
+          "global.config.AZURE_OPENAI_API_VERSION": "${{ secrets.AZURE_OPENAI_API_VERSION }}",
+          "global.config.AZURE_OPENAI_API_KEY": "${{ secrets.AZURE_OPENAI_API_KEY }}",
+          "global.config.AGENTCORE_RUNTIME_URL": "${{ secrets.AGENTCORE_RUNTIME_URL }}"
         }
