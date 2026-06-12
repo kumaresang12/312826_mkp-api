@@ -1,38 +1,57 @@
-# Placeholder Values Registry
-# ===========================
-# SCM MCP - Source Control Management MCP Server
-# This file declares where each placeholder should be resolved from at deploy time.
-
 apiVersion: riai.accenture.com/v1
 kind: PlaceholderValues
+
 metadata:
-  name: scm-mcp
+  name: neumpmcp
 
 values:
-  # ── From workflow environment ──────────────────────────────────────
-  # These come from the environment config files in 312826_ci-cd
+  #### From SSM Parameter Store ################################
+  KEYCLOAK_CLIENT_ID:     "ssm:///${ENVIRONMENT}/riai/marketplace/keycloak/backend_client_id"
+  KEYCLOAK_CLIENT_SECRET: "ssm:///${ENVIRONMENT}/riai/marketplace/keycloak/backend_client_secret"
+  KEYCLOAK_REALM:         "ssm:///${ENVIRONMENT}/riai/keycloak/realm_name"
+  KEYCLOAK_BASE_URL:      "ssm:///${ENVIRONMENT}/riai/keycloak/external_url"
+  PGSQL_USER:             "ssm:///${ENVIRONMENT}/riai/aurora/master_username"
+  DATABASE_PASSWORD:      "ssm:///${ENVIRONMENT}/riai/aurora/master_password"
+  PGSQL_HOST:             "ssm:///${ENVIRONMENT}/riai/aurora/cluster_endpoint"
+  PGSQL_PORT:             "ssm:///${ENVIRONMENT}/riai/aurora/port"
+  PGSQL_DBNAME:           "ssm:///${ENVIRONMENT}/riai/aurora/database_name"
+  HOST:                   "ssm:///${ENVIRONMENT}/riai/environment/base_url"
+
+  #### From GitHub Secrets #####################################
+  MYWD_IV:                          "secret://MKP_MYWD_IV"
+  MYWD_KEY:                         "secret://MKP_MYWD_KEY"
+  FERNET_KEY:                       "secret://MKP_FERNET_KEY"
+  BASE_PATH:                        "secret://MKP_BASE_PATH"
+  AWS_ACCESS_KEY_ID:                "secret://MKP_AWS_ACCESS_KEY_ID"
+  AWS_SECRET_ACCESS_KEY:            "secret://MKP_AWS_SECRET_ACCESS_KEY"
+  AWS_REGION:                       "secret://MKP_AWS_REGION"
+  S3_BUCKET_NAME:                   "secret://MKP_S3_BUCKET_NAME"
+  S3_OBJECT_PATH_BEFORE_CONTRI_ID:  "secret://MKP_S3_OBJECT_PATH_BEFORE_CONTRI_ID"
+  S3_OBJECT_PATH_AFTER_CONTRI_ID:   "secret://MKP_S3_OBJECT_PATH_AFTER_CONTRI_ID"
+  BASE_PATH:                        "secret://MKP_BASE_PATH"
+
+  #### From workflow environment ###############################
   ENVIRONMENT: "env://ENVIRONMENT"
-  LOG_LEVEL: "env://LOG_LEVEL"
-  DEBUG: "env://DEBUG"
 
-  # ── From GitHub Variables (with optional defaults) ─────────────────
-  # Pattern: "var://<VAR_NAME>?default=<value>"
-  # Add any app-specific variables here as needed
-  # EXAMPLE_VAR: "var://EXAMPLE_VAR?default=default_value"
-
-  # ── From SSM Parameter Store ───────────────────────────────────────
-  # Pattern: "ssm:///<path>" where ${ENVIRONMENT} is replaced with the
-  # actual environment name (e.g., devops11, dev01, prod01)
-  # Add SSM parameters here as needed for future configuration
-  # DB_HOST: "ssm:///${ENVIRONMENT}/riai/scm-mcp/db_host"
-
-  # ── From GitHub Secrets ────────────────────────────────────────────
-  # Pattern: "secret://<SECRET_NAME>"
-  # Add secrets here as needed for future configuration
-  # API_SECRET_KEY: "secret://API_SECRET_KEY"
-
-# Optional: suggested values for local development
 localDefaults:
-  ENVIRONMENT: "local"
-  LOG_LEVEL: "DEBUG"
-  DEBUG: "true"
+  KEYCLOAK_CLIENT_ID:     "local-mcp-client"
+  KEYCLOAK_CLIENT_SECRET: "local-client-secret"
+  KEYCLOAK_REALM:         "local-realm"
+  KEYCLOAK_BASE_URL:      "http://localhost:8080"
+  PGSQL_USER:             "postgres"
+  DATABASE_PASSWORD:      "devpassword"
+  PGSQL_HOST:             "localhost"
+  PGSQL_PORT:             "5432"
+  PGSQL_DBNAME:           "marketplace"
+  HOST:                   "http://localhost:5002"
+  MYWD_IV:                "local-iv"
+  MYWD_KEY:               "local-key"
+  FERNET_KEY:             "local-fernet-key"
+  BASE_PATH:              "riai"
+  AWS_ACCESS_KEY_ID:      "local-access-key"
+  AWS_SECRET_ACCESS_KEY:  "local-secret-key"
+  AWS_REGION:             "us-east-1"
+  S3_BUCKET_NAME:         "local-bucket"
+  S3_OBJECT_PATH_BEFORE_CONTRI_ID: "local/path/before/"
+  S3_OBJECT_PATH_AFTER_CONTRI_ID:  "local/path/after/"
+  ENVIRONMENT:            "local"
