@@ -56,7 +56,6 @@ async def get_agent_authentication_by_id(pool: Pool, agent_authentication_id: in
         return await _hydrate_secret_fields(pool, result)
 
 async def create_agent_authentication(pool: Pool, data: dict):
-
     auth_type = data["auth_type"]
     secret_fields = extract_secret_fields_by_auth_type(data)
     db_data = remove_all_secret_fields(data)
