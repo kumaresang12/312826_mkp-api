@@ -1,7 +1,7 @@
 ﻿# =============================================================================
-# Build Workflow: Runagent
+# Build Workflow: Marketplace API
 # =============================================================================
-name: Build Runagent
+name: Build Marketplace API
 on:
   # push:
   #   branches: [main, dev]
@@ -31,8 +31,8 @@ jobs:
       # ════════════════════════════════════════════════════════════════════════
       # APPLICATION IDENTITY
       # ════════════════════════════════════════════════════════════════════════
-      app-name: runagent
-      ecr-repository: reinvention-ai/neump-runagent
+      app-name: mkp-api
+      ecr-repository: reinvention-ai/neump-api
       # ════════════════════════════════════════════════════════════════════════
       # SOURCE CONFIGURATION
       # ════════════════════════════════════════════════════════════════════════
@@ -52,7 +52,7 @@ jobs:
       # Paths relative to working-directory
       # ════════════════════════════════════════════════════════════════════════
       deployment-type: helm
-      manifests-path: 'helmcharts/neumprunagentchart/'
+      manifests-path: 'helmcharts/neumpapichart/'
       deploy-values-path: 'deploy/'
       # ════════════════════════════════════════════════════════════════════════
       # PASS-THROUGH VALUES
