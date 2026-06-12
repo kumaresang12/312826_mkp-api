@@ -462,10 +462,7 @@ class SaveSkillContributionMutation(Mutation):
                     )
 
                 skill_connection = manifest.setdefault("skill_connection", {})
-                skill_connection["vault_reference"] = secret_name
-                authentication = skill_connection.get("authentication")
-                if isinstance(authentication, dict):
-                    authentication.pop("vault_reference", None)
+                skill_connection["secret_store_reference"] = secret_name
                 skill_connection.pop("request_headers_vault_reference", None)
 
             tool_response = await upload_to_object_store(
