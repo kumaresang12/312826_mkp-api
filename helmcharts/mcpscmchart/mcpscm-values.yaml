@@ -1,0 +1,5 @@
+global:
+  mcpscm:
+    image: "###mcpscm###"
+### All environment variables used must be declared here and must be defined in required templates ###
+# config:

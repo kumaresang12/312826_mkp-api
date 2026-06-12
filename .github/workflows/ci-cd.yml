@@ -1,62 +1,69 @@
-﻿# =============================================================================
-# Build Workflow: Marketplace API
 # =============================================================================
-name: Build Marketplace API
+# Build Workflow: SCM MCP - Build Once, Deploy Many
+# =============================================================================
+# Builds the SCM MCP Docker image, pushes to ECR, packages Helm chart,
+# and publishes artifacts to S3 for deployment via 312826_ci-cd.
+#
+# This workflow follows the Build-Once-Deploy-Many strategy:
+#   - Build is environment-agnostic
+#   - Single immutable artifact deployed to all environments
+#   - Deployment is handled separately by 312826_ci-cd workflows
+# =============================================================================
+
+name: Build SCM MCP
+
 on:
   # push:
-  #   branches: [main, dev]
+  #   branches:
+  #     - main
+  #     - dev
   #   tags: ['v*']
-  #   paths-ignore: ['**.md', 'docs/**']
+  #   paths-ignore:
+  #     - '**.md'
+  #     - 'docs/**'
   
   # pull_request:
   #   branches: [main, dev]
-  #   paths-ignore: ['**.md', 'docs/**']
+  #   paths-ignore:
+  #     - '**.md'
+  #     - 'docs/**'
+
   workflow_dispatch:
     inputs:
       version-override:
         description: 'Override version (leave empty for auto)'
         required: false
         type: string
+
   repository_dispatch:
     types: [build]
+
 permissions:
-  id-token: write
   contents: read
-  security-events: write
+  id-token: write
+
 jobs:
   build:
     name: Build & Publish
     uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-build-publish.yml@dev
     with:
-      # ════════════════════════════════════════════════════════════════════════
-      # APPLICATION IDENTITY
-      # ════════════════════════════════════════════════════════════════════════
-      app-name: mkp-api
-      ecr-repository: reinvention-ai/neump-api
-      # ════════════════════════════════════════════════════════════════════════
-      # SOURCE CONFIGURATION
-      # ════════════════════════════════════════════════════════════════════════
-      working-directory: '.'
-      python-version: '3.11'
-      # ════════════════════════════════════════════════════════════════════════
-      # TEST & LINT
-      # ════════════════════════════════════════════════════════════════════════
+      # Application identification
+      app-name: scm-mcp
+      ecr-repository: reinvention-ai/scm-mcp
+      
+      # Build configuration
+      working-directory: 'source'
+      python-version: '3.12'
       skip-tests: true
-      # ════════════════════════════════════════════════════════════════════════
-      # DOCKER BUILD
-      # ════════════════════════════════════════════════════════════════════════
-      dockerfile: ./source/Dockerfile
-      docker-context: ./source/
-      # ════════════════════════════════════════════════════════════════════════
-      # DEPLOYMENT PACKAGING
-      # Paths relative to working-directory
-      # ════════════════════════════════════════════════════════════════════════
+      lint-paths: 'scm_adapter'
+      dockerfile: 'Dockerfile'
+
+      # Helm chart packaging (paths relative to working-directory)
       deployment-type: helm
-      manifests-path: 'helmcharts/neumpapichart/'
-      deploy-values-path: 'deploy/'
-      # ════════════════════════════════════════════════════════════════════════
-      # PASS-THROUGH VALUES
-      # ════════════════════════════════════════════════════════════════════════
+      manifests-path: '../helmcharts/mcpscmchart/'
+      deploy-values-path: '../deploy/'
+      
+      # Git context for versioning
       version-override: ${{ inputs.version-override || github.event.client_payload.version || '' }}
       caller-ref: ${{ github.event.client_payload.ref || github.ref }}
       caller-ref-name: ${{ github.event.client_payload.ref_name || github.ref_name }}
