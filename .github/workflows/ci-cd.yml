@@ -1,7 +1,8 @@
 ﻿# =============================================================================
-# Build Workflow: ObjectStore MCP
+# Build Workflow: A2A Validator Agent
 # =============================================================================
-name: Build ObjectStore MCP
+name: Build A2A Validator Agent
+
 on:
   # push:
   #   branches: [main, dev]
@@ -11,18 +12,22 @@ on:
   # pull_request:
   #   branches: [main, dev]
   #   paths-ignore: ['**.md', 'docs/**']
+
   workflow_dispatch:
     inputs:
       version-override:
         description: 'Override version (leave empty for auto)'
         required: false
         type: string
+
   repository_dispatch:
     types: [build]
+
 permissions:
   id-token: write
   contents: read
   security-events: write
+
 jobs:
   build:
     name: Build & Publish
@@ -31,29 +36,34 @@ jobs:
       # ════════════════════════════════════════════════════════════════════════
       # APPLICATION IDENTITY
       # ════════════════════════════════════════════════════════════════════════
-      app-name: objectstoremcp
-      ecr-repository: reinvention-ai/objectstore-mcp
+      app-name: a2avalidator
+      ecr-repository: reinvention-ai/a2avalidator-agent
+
       # ════════════════════════════════════════════════════════════════════════
       # SOURCE CONFIGURATION
       # ════════════════════════════════════════════════════════════════════════
       working-directory: '.'
       python-version: '3.11'
+
       # ════════════════════════════════════════════════════════════════════════
       # TEST & LINT
       # ════════════════════════════════════════════════════════════════════════
       skip-tests: true
+
       # ════════════════════════════════════════════════════════════════════════
       # DOCKER BUILD
       # ════════════════════════════════════════════════════════════════════════
-      dockerfile: ./source/Dockerfile
-      docker-context: ./source/
+      dockerfile: 'source/Dockerfile'
+      docker-context: 'source'
+
       # ════════════════════════════════════════════════════════════════════════
       # DEPLOYMENT PACKAGING
       # Paths relative to working-directory
       # ════════════════════════════════════════════════════════════════════════
       deployment-type: helm
-      manifests-path: 'helmcharts/objectstoremcpchart/'
+      manifests-path: 'helmcharts/a2avalidatorchart/'
       deploy-values-path: 'deploy/'
+
       # ════════════════════════════════════════════════════════════════════════
       # PASS-THROUGH VALUES
       # ════════════════════════════════════════════════════════════════════════
@@ -61,4 +71,5 @@ jobs:
       caller-ref: ${{ github.event.client_payload.ref || github.ref }}
       caller-ref-name: ${{ github.event.client_payload.ref_name || github.ref_name }}
       caller-sha: ${{ github.event.client_payload.sha || github.sha }}
+
     secrets: inherit

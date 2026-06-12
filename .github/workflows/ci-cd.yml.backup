@@ -1,7 +1,7 @@
 # =============================================================================
-# CI/CD Workflow: Marketplace Secretstore MCP  - Build and Deploy via Helm
+# CI/CD Workflow: MKP a2avalidator Agent - Build and Deploy via Helm
 # =============================================================================
-# Builds the Security Agent Docker image, pushes to ECR, and deploys
+# Builds the a2avalidator Agent Docker image, pushes to ECR, and deploys
 # to EKS using Helm charts via the centralized reusable workflow.
 #
 # Trigger strategy:
@@ -10,13 +10,16 @@
 #   - Manual dispatch: choose environment and force deploy
 #
 # Secrets required (GitHub Environment or Repository):
-#   - No secrets are required, only image is passed
+#   - encryption keys for the agent
 #
 # SSM Parameters expected (under /{environment}/ prefix):
-#   - No SSM parameters passed
+#   - /riai/keycloak/client_id
+#   - /riai/keycloak/client_secret
+#   - /riai/keycloak/realm
+#   - /riai/keycloak/base_url
 # =============================================================================
 
-name: Build and Deploy Secretstore MCP
+name: Build and Deploy a2avalidator Agent
 
 on:
 #   push:
@@ -58,18 +61,33 @@ jobs:
       pr-number: ${{ github.event.pull_request.number || '' }}
 
       # Build
-      ecr-repository: reinvention-ai/secretstore-mcp
+      ecr-repository: reinvention-ai/a2avalidator-agent
       dockerfile: ./source/Dockerfile
       docker-context: ./source/
       python-version: '3.11'
       skip-tests: true
 
       # Helm
-      helm-release-name: secretstoremcp
-      helm-chart-path: ./helmcharts/secretstoremcpchart/
+      helm-release-name: a2avalidator
+      helm-chart-path: ./helmcharts/a2avalidatorchart
       helm-namespace: marketplace
-      helm-custom-values-path: ./helmcharts/secretstoremcpchart/
-      image-values-path: global.secretstoremcp.image
+      helm-custom-values-path: ./helmcharts/a2avalidatorchart/a2avalidator-values.yaml
+      image-values-path: global.a2avalidator.image
 
       # SSM Parameters (mapped to global.config.{KEY} Helm paths)
+      ssm-parameters: |
+        KEYCLOAK_CLIENT_ID=/riai/marketplace/keycloak/backend_client_id
+        KEYCLOAK_CLIENT_SECRET=/riai/marketplace/keycloak/backend_client_secret
+        KEYCLOAK_REALM=/riai/keycloak/realm_name
+        KEYCLOAK_BASE_URL=/riai/keycloak/external_url
+        HOST=/riai/environment/base_url
+      ssm-fail-on-missing: true
+
+    secrets:
       # Secrets as JSON — keys are Helm value paths
+      values_secrets: |-
+        {
+          "global.config.AZURE_API_VERSION": "${{ secrets.AZURE_API_VERSION }}",
+          "global.config.SCM_MCP_URL": "${{ secrets.SCM_MCP_URL }}",
+          "global.config.LLM_CONFIG_API": "${{ secrets.LLM_CONFIG_API }}"
+        }
