@@ -1,7 +1,19 @@
-﻿# =============================================================================
-# Build Workflow: A2A Validator Agent
 # =============================================================================
-name: Build A2A Validator Agent
+# Build Workflow: Security Agent
+# =============================================================================
+# Builds the Security Agent Docker image, tests, and publishes artifacts
+# using the new build-once-deploy-many approach.
+#
+# This workflow:
+#   - Builds and tests the application
+#   - Pushes the Docker image to DEV account ECR
+#   - Packages the Helm chart
+#   - Publishes artifacts to S3 for deployment
+#
+# Deployment is handled separately by deploy-application.yml in 312826_ci-cd.
+# =============================================================================
+
+name: Build Security Agent
 
 on:
   # push:
@@ -24,8 +36,8 @@ on:
     types: [build]
 
 permissions:
-  id-token: write
   contents: read
+  id-token: write
   security-events: write
 
 jobs:
@@ -33,43 +45,18 @@ jobs:
     name: Build & Publish
     uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-build-publish.yml@dev
     with:
-      # ════════════════════════════════════════════════════════════════════════
-      # APPLICATION IDENTITY
-      # ════════════════════════════════════════════════════════════════════════
-      app-name: a2avalidator
-      ecr-repository: reinvention-ai/a2avalidator-agent
-
-      # ════════════════════════════════════════════════════════════════════════
-      # SOURCE CONFIGURATION
-      # ════════════════════════════════════════════════════════════════════════
+      app-name: security-agent
+      ecr-repository: reinvention-ai/security-agent
       working-directory: '.'
       python-version: '3.11'
-
-      # ════════════════════════════════════════════════════════════════════════
-      # TEST & LINT
-      # ════════════════════════════════════════════════════════════════════════
       skip-tests: true
-
-      # ════════════════════════════════════════════════════════════════════════
-      # DOCKER BUILD
-      # ════════════════════════════════════════════════════════════════════════
-      dockerfile: 'source/Dockerfile'
-      docker-context: 'source'
-
-      # ════════════════════════════════════════════════════════════════════════
-      # DEPLOYMENT PACKAGING
-      # Paths relative to working-directory
-      # ════════════════════════════════════════════════════════════════════════
+      lint-paths: 'app auth'
       deployment-type: helm
-      manifests-path: 'helmcharts/a2avalidatorchart/'
+      manifests-path: 'helm/'
       deploy-values-path: 'deploy/'
-
-      # ════════════════════════════════════════════════════════════════════════
-      # PASS-THROUGH VALUES
-      # ════════════════════════════════════════════════════════════════════════
+      dockerfile: 'Dockerfile'
       version-override: ${{ inputs.version-override || github.event.client_payload.version || '' }}
       caller-ref: ${{ github.event.client_payload.ref || github.ref }}
       caller-ref-name: ${{ github.event.client_payload.ref_name || github.ref_name }}
       caller-sha: ${{ github.event.client_payload.sha || github.sha }}
-
     secrets: inherit

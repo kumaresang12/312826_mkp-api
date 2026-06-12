@@ -1,0 +1,118 @@
+global:
+  securityagent:
+    image: ""
+  config:
+    AZURE_API_KEY: ""
+    AZURE_API_VERSION: ""
+    AZURE_LLM_NAME: ""
+    AZURE_LLM_URL: ""
+    KEYCLOAK_CLIENT_ID: ""
+    KEYCLOAK_CLIENT_SECRET: ""
+    KEYCLOAK_REALM: ""
+    KEYCLOAK_BASE_URL: ""
+    MCP_SCM_URL: ""
+    LLM_CONFIG_API: ""
+    APP_URL: ""
+
+replicaCount: 1
+
+image:
+  repository: reinvention-ai/security-agent
+  tag: latest
+  pullPolicy: Always
+
+# -------------------------------------------------
+# Image Pull Secrets
+# -------------------------------------------------
+# Leave empty for public images
+# Add secret names for private registries
+imagePullSecrets:
+  - name: genai-cred
+# Example:
+# imagePullSecrets:
+#   - name: regcred
+
+# -------------------------------------------------
+# Service configuration
+# -------------------------------------------------
+service:
+  type: ClusterIP
+  port: 8000
+
+# -------------------------------------------------
+# Environment variables
+# -------------------------------------------------
+# Static environment variables (hardcoded, same across all environments)
+env:
+  HOST: "0.0.0.0"
+  PORT: "8000"
+  OPENGREP_RULES_DIR: "rules"
+
+# Dynamic configuration (populated by CI/CD from SSM, GitHub vars, etc.)
+# These values are resolved at deploy time from deploy/values.yaml
+configmap:
+  create: true
+
+# -------------------------------------------------
+# Secrets (optional)
+# -------------------------------------------------
+secrets:
+  enabled: false
+  SCM_TOKEN: ""   # Optional global token (if required)
+
+# -------------------------------------------------
+# Resources
+# -------------------------------------------------
+resources:
+  requests:
+    cpu: "250m"
+    memory: "512Mi"
+  limits:
+    cpu: "1"
+    memory: "1Gi"
+
+# -------------------------------------------------
+# Probes
+# -------------------------------------------------
+livenessProbe:
+  enabled: false
+  path: /.well-known/agent-card.json
+  initialDelaySeconds: 30
+  periodSeconds: 20
+
+readinessProbe:
+  enabled: false
+  path: /.well-known/agent-card.json
+  initialDelaySeconds: 15
+  periodSeconds: 10
+
+# -------------------------------------------------
+# Scheduling
+# -------------------------------------------------
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# -------------------------------------------------
+# Autoscaling (HPA)
+# -------------------------------------------------
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: 80
+
+# -------------------------------------------------
+# Pod Disruption Budget
+# -------------------------------------------------
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+  # maxUnavailable: 1  # Use either minAvailable or maxUnavailable
+
+# -------------------------------------------------
+# Network Policy
+# -------------------------------------------------
+networkPolicy:
+  enabled: false
