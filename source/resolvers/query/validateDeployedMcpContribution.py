@@ -31,7 +31,7 @@ async def validate_deployed_mcp_contribution(root, info, **kwargs):
                 auth_details = {}
         elif not isinstance(auth_details, dict):
             raise ValueError("auth_details must be a JSON object or base64 encoded JSON string")
-        custom_headers = payload.get("custom_headers") or {}
+        request_headers = payload.get("request_headers") or {}
         connection_settings = payload.get("connection_settings") or {}
         env_values = payload.get("env_values") or {}
         
@@ -44,14 +44,16 @@ async def validate_deployed_mcp_contribution(root, info, **kwargs):
 
         headers = {}
 
-        if isinstance(custom_headers, str):
-            try:
-                custom_headers = json.loads(custom_headers) if custom_headers.strip() else {}
-            except json.JSONDecodeError as exc:
-                raise ValueError("custom_headers must be a valid JSON object string") from exc
+        if isinstance(request_headers, str):
+            request_headers = request_headers.strip()
+            if request_headers:
+                try:
+                    request_headers = json.loads(base64.b64decode(request_headers).decode("utf-8"))
+                except Exception as exc:
+                    raise ValueError("request_headers must be a valid base64 encoded JSON string") from exc
+            else:
+                request_headers = {}
 
-        if not isinstance(custom_headers, dict):
-            raise ValueError("custom_headers must be a JSON object")
         if not isinstance(connection_settings, dict):
             raise ValueError("connection_settings must be a JSON object")
         if not isinstance(env_values, dict):
@@ -136,7 +138,7 @@ async def validate_deployed_mcp_contribution(root, info, **kwargs):
             raise ValueError(f"Unsupported authentication_type: {auth_type}")
 
         headers.update({str(k): str(v) for k, v in resolved_env.items()})
-        headers.update({str(k): str(v) for k, v in custom_headers.items()})
+        headers.update({str(k): str(v) for k, v in request_headers.items()})
 
         client_timeout = _to_timedelta( _setting_value("timeout"), "timeout", )
         configured_sse_read_timeout = _to_timedelta( _setting_value("sse_read_timeout"), "sse_read_timeout", )
@@ -280,13 +282,8 @@ query ValidateDeployedMcpContribution {
         url: "<mcp_server_url>"
         transport: "http"
         authenticationType: "oauth2"
-        authDetails: {
-            token_endpoint: "<oauth_token_url>"
-            client_id: "<client_id_val>"
-            client_secret: "<client_secret>"
-            scopes: []
-        }
-        customHeaders: "{\"key\":\"value\"}"
+        authDetails: "<auth_details_encoded_string>"
+        requestHeaders: "<request_headers_encoded_string>"
         envValues: {
           key1: "<value1>"
           key2: "<value2>"
