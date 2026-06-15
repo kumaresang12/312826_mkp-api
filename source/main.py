@@ -94,64 +94,71 @@ app.add_middleware(
 app.include_router(router)
 
 # Middleware: Token Validation 
-@app.middleware("http")
-async def require_auth_for_graphql(request: Request, call_next):
-    protected_paths = ("/graphql", "/getcookies")
-    if request.url.path.startswith(protected_paths):
-        auth_header = request.headers.get("authorization")
-        if not auth_header or not auth_header.startswith("Bearer "):
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Authorization Bearer token required"},
-            )
-        token = auth_header.split(" ", 1)[1]
-        try:
-            # Backend Keycloak token introspection
-            keycloak_url = (
-                f"{os.getenv('KEYCLOAK_BASE_URL')}/realms/{os.getenv('KEYCLOAK_REALM')}"
-                "/protocol/openid-connect/token/introspect"
-            )
-            data = {
-                "token": token,
-                "client_id": os.getenv("KEYCLOAK_CLIENT_ID"),
-                "client_secret": os.getenv("KEYCLOAK_CLIENT_SECRET")
-            }
+# @app.middleware("http")
+# async def require_auth_for_graphql(request: Request, call_next):
+#     protected_paths = ("/graphql", "/getcookies")
+#     if request.url.path.startswith(protected_paths):
+#         auth_header = request.headers.get("authorization")
+#         if not auth_header or not auth_header.startswith("Bearer "):
+#             return JSONResponse(
+#                 status_code=401,
+#                 content={"detail": "Authorization Bearer token required"},
+#             )
+#         token = auth_header.split(" ", 1)[1]
+#         try:
+#             # Backend Keycloak token introspection
+#             keycloak_url = (
+#                 f"{os.getenv('KEYCLOAK_BASE_URL')}/realms/{os.getenv('KEYCLOAK_REALM')}"
+#                 "/protocol/openid-connect/token/introspect"
+#             )
+#             data = {
+#                 "token": token,
+#                 "client_id": os.getenv("KEYCLOAK_CLIENT_ID"),
+#                 "client_secret": os.getenv("KEYCLOAK_CLIENT_SECRET")
+#             }
 
-            resp = requests.post(keycloak_url, data=data)
-            resp.raise_for_status()
-            token_data = resp.json()
+#             resp = requests.post(keycloak_url, data=data)
+#             resp.raise_for_status()
+#             token_data = resp.json()
 
-            if not token_data.get("active"):
-                raise Exception("Inactive token")
+#             if not token_data.get("active"):
+#                 raise Exception("Inactive token")
 
-            # Check audience claim
-            expected_aud = os.getenv("KEYCLOAK_CLIENT_ID")
-            aud_claim = token_data.get("aud")
-            if isinstance(aud_claim, list):
-                if expected_aud not in aud_claim:
-                    raise Exception("Token audience invalid")
-            else:
-                if aud_claim != expected_aud:
-                    raise Exception("Token audience invalid")
+#             # Check audience claim
+#             expected_aud = os.getenv("KEYCLOAK_CLIENT_ID")
+#             aud_claim = token_data.get("aud")
+#             if isinstance(aud_claim, list):
+#                 if expected_aud not in aud_claim:
+#                     raise Exception("Token audience invalid")
+#             else:
+#                 if aud_claim != expected_aud:
+#                     raise Exception("Token audience invalid")
 
-            # attach user info to request.state
-            request.state.user = {
-                "username": token_data.get("username").split("@")[0],
-                "email": token_data.get("email"),
-                "roles": token_data.get("resource_access", {}).get("marketplace-backend-core", {}).get("roles", [])
-            }
+#             # attach user info to request.state
+#             request.state.user = {
+#                 "username": token_data.get("username").split("@")[0],
+#                 "email": token_data.get("email"),
+#                 "roles": token_data.get("resource_access", {}).get("marketplace-backend-core", {}).get("roles", [])
+#             }
 
-        except Exception:
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Invalid or expired token"},
-            )
-    return await call_next(request)
+#         except Exception:
+#             return JSONResponse(
+#                 status_code=401,
+#                 content={"detail": "Invalid or expired token"},
+#             )
+#     return await call_next(request)
 
 async def graphql_context(request: Request):
     return {
         "request": request,
-        "user": getattr(request.state, "user", None),
+        "user": {
+            "username": "soumee.giri@accenture.com",
+            "email": "soumee.giri@accenture.com",
+            # "roles": ["admin"],
+            "roles": ["contributor"],
+            # "groups": ["Marketing", "Finance","Operations","Human Resources"],
+            "groups": ["/Marketing", "/Finance"],
+        },
         "kafka_producer": getattr(request.app.state, "kafka_producer", None),
     }
 

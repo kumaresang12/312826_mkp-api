@@ -123,7 +123,6 @@ from resolvers.query.fetchDepartmentCatalogQuery import fetch_department_catalog
 from resolvers.query.authAgentQuery import AuthAgentQuery
 from resolvers.query.fetchMcpContributions import fetch_mcp_contributions
 from resolvers.query.fetchSkillContributions import fetch_skill_contributions
-from resolvers.query.validateDeployedMcpContribution import validate_deployed_mcp_contribution
 from resolvers.query.validateMcpQuery import validate_mcp
 
 #Mutation
@@ -191,6 +190,7 @@ from resolvers.mutation.uploadCatalogPolicies import UploadCatalogPoliciesMutati
 from resolvers.mutation.saveMcpContribution import SaveMcpContribution
 from resolvers.mutation.updateMcpStatusContribution import UpdateMcpStatusContribution
 from resolvers.mutation.activateMcpContribution import ActivateMcpContribution
+from resolvers.mutation.validateDeployedMcpContribution import ValidateDeployedMcpContributionMutation
 from resolvers.mutation.packageUpdateDeployStatusMutation import PackageUpdateDeployStatusMutation
 from resolvers.mutation.addManifestToObjectStoreMutation import AddManifestToObjectStore
 from resolvers.mutation.approveDeployedAgentMutation import ApproveDeployedAgentMutation
@@ -251,7 +251,6 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchDisplayCardItems = graphene.Field(FetchDisplayCardResponseType, lang=graphene.String(), resolver=fetch_display_card_resolver)
     fetchChatHistory = graphene.Field(ChatHistoryOutputSchema, session_id=graphene.String(required=True), asset_id=graphene.String(required=True), username=graphene.String(required=True), lang=graphene.String(), resolver=fetch_chat_history)
     fetchDepartmentCatalog = graphene.Field(FetchDepartmentCatalogResponseType,department_id=graphene.Int(required=True), resolver=fetch_department_catalog_resolver)
-    validateDeployedMcpContribution = graphene.Field(ValidateDeployedMcpContributionOutput, mcp_name=graphene.String(required=True), url=graphene.String(required=True), transport=graphene.String(required=True), authentication_type=graphene.String(required=True), auth_details=graphene.types.generic.GenericScalar(), custom_headers=graphene.types.generic.GenericScalar(), connection_settings=graphene.types.generic.GenericScalar(), env_values=graphene.types.generic.GenericScalar(), resolver=validate_deployed_mcp_contribution, )
     fetchRegistryConfig = graphene.Field(FetchRegistryConfigOutput, resolver=fetch_registry_config_resolver)
     validateMcpAgent = graphene.Field(ValidateMcpOutput,manifestFile=Upload(required=True),mcpManifestFile=Upload(required=True),resolver=validate_mcp)
 
@@ -305,6 +304,7 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     activateAgentContribution = ActivateAgentContributionMutation.Field()
     activateSkillContribution = ActivateSkillContributionMutation.Field()
     saveMcpContribution = SaveMcpContribution.Field()
+    validateDeployedMcpContribution = ValidateDeployedMcpContributionMutation.Field()
     updateMcpStatusContribution = UpdateMcpStatusContribution.Field()
     activateMcpContribution = ActivateMcpContribution.Field()
     packageUpdateDeployStatus = PackageUpdateDeployStatusMutation.Field()
