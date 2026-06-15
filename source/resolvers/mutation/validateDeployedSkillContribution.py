@@ -1,7 +1,9 @@
+import base64
 import json
+import binascii
 from datetime import datetime, timezone
 
-from graphene import Mutation, NonNull, JSONString
+from graphene import Mutation, NonNull, JSONString, String
 
 from schemas.graphql.validateSkillContributionSchema import ValidateSkillContributionOutputSchema
 from services.auth.contribution_authorization import require_roles_with_response
@@ -13,6 +15,8 @@ from resolvers.mutation.validateSkillContribution import _validate_deployed_mani
 class ValidateDeployedSkillContributionMutation(Mutation):
     class Arguments:
         manifest = NonNull(JSONString)
+        auth_details = String()
+        request_headers = String()
 
     Output = ValidateSkillContributionOutputSchema
 
@@ -28,6 +32,8 @@ class ValidateDeployedSkillContributionMutation(Mutation):
             ) if isinstance(user, dict) else None
 
             manifest = kwargs.get("manifest")
+            auth_details_encoded = kwargs.get("auth_details")
+            request_headers_encoded = kwargs.get("request_headers")
 
             if isinstance(manifest, str):
                 manifest = json.loads(manifest)
@@ -41,7 +47,75 @@ class ValidateDeployedSkillContributionMutation(Mutation):
                     manifest=None,
                 )
 
-            deployed_violations, _ = _validate_deployed_manifest(manifest)
+            decoded_auth_details = None
+            if auth_details_encoded is not None:
+                if not isinstance(auth_details_encoded, str) or not auth_details_encoded.strip():
+                    return ValidateSkillContributionOutputSchema(
+                        status_code=400,
+                        status_message="auth_details must be a non-empty base64 encoded string",
+                        result="FAIL",
+                        violations=violations,
+                        manifest=None,
+                    )
+
+                try:
+                    decoded_auth_details_bytes = base64.b64decode(auth_details_encoded, validate=True)
+                    decoded_auth_details = json.loads(decoded_auth_details_bytes.decode("utf-8"))
+                except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError):
+                    return ValidateSkillContributionOutputSchema(
+                        status_code=400,
+                        status_message="auth_details must be valid base64 encoded JSON",
+                        result="FAIL",
+                        violations=violations,
+                        manifest=None,
+                    )
+
+                if not isinstance(decoded_auth_details, dict):
+                    return ValidateSkillContributionOutputSchema(
+                        status_code=400,
+                        status_message="decoded auth_details must be a JSON object",
+                        result="FAIL",
+                        violations=violations,
+                        manifest=None,
+                    )
+
+            decoded_request_headers = None
+            if request_headers_encoded is not None:
+                if not isinstance(request_headers_encoded, str) or not request_headers_encoded.strip():
+                    return ValidateSkillContributionOutputSchema(
+                        status_code=400,
+                        status_message="request_headers must be a non-empty base64 encoded string",
+                        result="FAIL",
+                        violations=violations,
+                        manifest=None,
+                    )
+
+                try:
+                    decoded_request_headers_bytes = base64.b64decode(request_headers_encoded, validate=True)
+                    decoded_request_headers = json.loads(decoded_request_headers_bytes.decode("utf-8"))
+                except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError):
+                    return ValidateSkillContributionOutputSchema(
+                        status_code=400,
+                        status_message="request_headers must be valid base64 encoded JSON",
+                        result="FAIL",
+                        violations=violations,
+                        manifest=None,
+                    )
+
+                if not isinstance(decoded_request_headers, list):
+                    return ValidateSkillContributionOutputSchema(
+                        status_code=400,
+                        status_message="decoded request_headers must be a JSON array",
+                        result="FAIL",
+                        violations=violations,
+                        manifest=None,
+                    )
+
+            deployed_violations, _ = _validate_deployed_manifest(
+                manifest,
+                decoded_auth_details,
+                decoded_request_headers,
+            )
             violations.extend(deployed_violations)
 
             result = "PASS" if len(violations) == 0 else "FAIL"

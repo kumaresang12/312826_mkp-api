@@ -257,6 +257,7 @@ class SaveSkillContributionMutation(Mutation):
         usage = JSONString()
         manifest = NonNull(JSONString)
         auth_details = String()
+        request_headers = String()
 
     Output = SaveSkillContributionOutputSchema
 
@@ -426,12 +427,24 @@ class SaveSkillContributionMutation(Mutation):
                 auth_details = auth_details.strip()
                 auth_details = json.loads(base64.b64decode(auth_details).decode("utf-8")) if auth_details else None
 
+            request_headers = kwargs.get("request_headers")
+            if isinstance(request_headers, str):
+                request_headers = request_headers.strip()
+                request_headers = json.loads(base64.b64decode(request_headers).decode("utf-8")) if request_headers else None
+
             has_auth_details = isinstance(auth_details, dict) and len(auth_details) > 0
-            if has_auth_details:
+            has_request_headers = isinstance(request_headers, list) and len(request_headers) > 0
+
+            if has_auth_details or has_request_headers:
                 secret_name = f"skill-{contribution_id}"
+                combined_secret_payload = {
+                    "auth_details": auth_details if has_auth_details else {},
+                    "request_headers": request_headers if has_request_headers else [],
+                }
+
                 secret_response = await create_secret_in_store(
                     name=secret_name,
-                    key_pairs=auth_details,
+                    key_pairs=combined_secret_payload,
                 )
 
                 secret_payload = json.loads(secret_response[0]["text"])
@@ -449,8 +462,8 @@ class SaveSkillContributionMutation(Mutation):
                     )
 
                 skill_connection = manifest.setdefault("skill_connection", {})
-                authentication = skill_connection.setdefault("authentication", {})
-                authentication["vault_reference"] = secret_name
+                skill_connection["secret_store_reference"] = secret_name
+                skill_connection.pop("request_headers_vault_reference", None)
 
             tool_response = await upload_to_object_store(
                 content=manifest,
