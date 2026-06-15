@@ -11,7 +11,7 @@ values:
   KEYCLOAK_REALM:           "ssm:///${ENVIRONMENT}/riai/keycloak/realm_name"
   KEYCLOAK_BASE_URL:        "ssm:///${ENVIRONMENT}/riai/keycloak/external_url"
   PGSQL_USER:               "ssm:///${ENVIRONMENT}/riai/aurora/master_username"
-  DATABASE_PASSWORD:        "ssm:///${ENVIRONMENT}/riai/aurora/master_password"
+  PGSQL_PASS:               "ssm:///${ENVIRONMENT}/riai/aurora/master_password"
   PGSQL_HOST:               "ssm:///${ENVIRONMENT}/riai/aurora/cluster_endpoint"
   PGSQL_PORT:               "ssm:///${ENVIRONMENT}/riai/aurora/port"
   PGSQL_DBNAME:             "ssm:///${ENVIRONMENT}/riai/aurora/database_name"
