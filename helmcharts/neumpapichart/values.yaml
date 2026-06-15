@@ -52,7 +52,7 @@ global:
     HELMCHART_GEN_URL:                  ""
     LANGUAGE_TRANSLATE_AGENT_URL:       ""
   secrets:
-    DATABASE_PASSWORD:                  ""
+    PGSQL_PASS:                         ""
     CLOUDFRONT_PRIV_KEY:                ""
     GCP_CREDENTIALS_JSON:               ""
     AZURE_SUBSCRIPTION_ID:              ""
