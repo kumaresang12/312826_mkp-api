@@ -20,6 +20,17 @@ async def validate_deployed_mcp_contribution(root, info, **kwargs):
         transport = (payload.get("transport") or "").strip().lower()
         auth_type = (payload.get("authentication_type") or "none").strip().lower()
         auth_details = payload.get("auth_details") or {}
+        if isinstance(auth_details, str):
+            auth_details = auth_details.strip()
+            if auth_details:
+                try:
+                    auth_details = json.loads(base64.b64decode(auth_details).decode("utf-8"))
+                except Exception as exc:
+                    raise ValueError("auth_details must be a valid base64 encoded JSON string") from exc
+            else:
+                auth_details = {}
+        elif not isinstance(auth_details, dict):
+            raise ValueError("auth_details must be a JSON object or base64 encoded JSON string")
         custom_headers = payload.get("custom_headers") or {}
         connection_settings = payload.get("connection_settings") or {}
         env_values = payload.get("env_values") or {}
