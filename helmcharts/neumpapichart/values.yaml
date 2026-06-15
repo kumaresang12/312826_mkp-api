@@ -53,8 +53,6 @@ global:
     LANGUAGE_TRANSLATE_AGENT_URL:       ""
   secrets:
     DATABASE_PASSWORD:                  ""
-    CLOUDFRONT_PRIV_KEY:                ""
-    GCP_CREDENTIALS_JSON:               ""
     AZURE_SUBSCRIPTION_ID:              ""
     AZURE_TENANT_ID:                    ""
     AZURE_CLIENT_ID:                    ""
