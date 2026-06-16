@@ -1,13 +1,13 @@
 import json
+import os
 import re
-import secrets
 from typing import Any
 
 from services.encryption.encryptionData import encrypt_key, decrypt_key
 from services.secretStore.secretStoreClient import (
     create_secret_in_store,
     fetch_secret_from_store,
-     update_secret_in_store,
+    update_secret_in_store,
 )
 
 
@@ -34,19 +34,23 @@ def _normalize_secret_name_part(value: str) -> str:
 
 def build_app_config_secret_name(config_type: str, config_name: str) -> str:
     """
-    Build globally unique secret-store name.
+    Build secret-store name using environment prefix.
 
     Format:
-      appconfig/{config_type}/{config_name}-{unique_suffix}
+      riaimkp/{ENVIRONMENT}/{config_type}/{config_name}
 
     Example:
-      appconfig/llm/AZUREOPENAI-a7f93c21
+      riaimkp/dev/llm/AZUREOPENAI
     """
+    environment = os.getenv("ENVIRONMENT")
+
+    if not environment or not environment.strip():
+        raise RuntimeError("ENVIRONMENT variable is not configured")
+
     safe_config_type = _normalize_secret_name_part(config_type)
     safe_config_name = _normalize_secret_name_part(config_name)
-    unique_suffix = secrets.token_hex(4)
 
-    return f"appconfig/{safe_config_type}/{safe_config_name}-{unique_suffix}"
+    return f"riaimkp/{environment.strip()}/{safe_config_type}/{safe_config_name}"
 
 
 def encrypt_config_data(config_data: dict) -> dict:
@@ -318,6 +322,7 @@ async def update_app_config(pool, config_id: int, data: dict):
             row = await conn.fetchrow(query, *values)
 
     return row["id"] if row else None
+
 
 async def delete_app_config(pool, config_id: int) -> str:
     """
