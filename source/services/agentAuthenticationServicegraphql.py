@@ -83,7 +83,14 @@ async def create_agent_authentication(pool: Pool, data: dict):
         db_data.get("agentcard_endpoint"),
         )
 
-            secret_name = build_agent_auth_secret_name(agent_authentication_id)
+            agent_id = db_data.get("agent_id")
+
+            if not agent_id:
+                raise Exception(
+                    "agent_id is required to generate authentication secret name"
+                )
+
+            secret_name = build_agent_auth_secret_name(agent_id)
 
             secret_result = await store_agent_auth_secret(
                 pool,
@@ -126,6 +133,7 @@ async def update_agent_authentication(pool: Pool, agent_authentication_id: int, 
         async with conn.transaction():
             current = await conn.fetchrow("""
                 SELECT agent_authentication_id,
+                       agent_id,
                        auth_type,
                        username,
                        password,
@@ -180,7 +188,17 @@ async def update_agent_authentication(pool: Pool, agent_authentication_id: int, 
             })
 
             if secret_fields:
-                secret_name = existing_secret_name or build_agent_auth_secret_name(agent_authentication_id)
+                agent_id = (
+                            data.get("agent_id")
+                            or current_dict.get("agent_id")
+                            )
+
+                if not agent_id:
+                    raise Exception(
+                        "agent_id is required to generate authentication secret name"
+                )
+
+                secret_name = build_agent_auth_secret_name(agent_id)
 
                 secret_result = await store_agent_auth_secret(
                     pool,

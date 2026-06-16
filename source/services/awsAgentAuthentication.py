@@ -7,7 +7,6 @@ from services.appConfigServicegraphql import get_config_by_type_and_name
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_PREFIX = "agent-authentication/"
 _DEFAULT_MCP_URL = "http://secretstoremcp.ethan.svc.cluster.local:9000/secretstoremcp"
 SECRETSTORE_CONFIG_TYPE = "SECRETSTORE"
 SECRETSTORE_CONFIG_NAME = "AWS"
@@ -79,9 +78,21 @@ def normalize_auth_type(auth_type: str) -> str:
     return auth_type.strip().lower()
 
 
-def build_agent_auth_secret_name(agent_authentication_id: int) -> str:
-    prefix = os.getenv("AWS_SECRET_NAME_PREFIX", _DEFAULT_PREFIX)
-    return f"{prefix}{agent_authentication_id}"
+def build_agent_auth_secret_name(
+    agent_id: int,
+    asset_type: str = "agent"
+) -> str:
+
+    env_name = os.getenv("ENV_NAME", "test01")
+
+    return (
+        f"riaimkp/"
+        f"{env_name}/"
+        f"{asset_type}/"
+        f"authentication/"
+        f"{agent_id}"
+    )
+
 
 def get_secret_fields_for_auth_type(auth_type: str) -> list[str]:
     auth_type = normalize_auth_type(auth_type)
