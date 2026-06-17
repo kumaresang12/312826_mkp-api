@@ -83,7 +83,7 @@ def build_agent_auth_secret_name(
     asset_type: str = "agent"
 ) -> str:
 
-    env_name = os.getenv("ENV_NAME", "test01")
+    env_name = os.getenv("ENVIRONMENT", "test01")
 
     return (
         f"riaimkp/"
