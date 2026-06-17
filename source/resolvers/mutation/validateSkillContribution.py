@@ -264,6 +264,7 @@ def _validate_endpoint_connectivity(
             if "Content-Type" not in req_headers:
                 req_headers["Content-Type"] = "application/json"
 
+        print(f"[ValidationRequest] method={req_method} url={url} headers={req_headers} payload={payload}")
         req = Request(url=url, data=data, headers=req_headers, method=req_method)
         with urlopen(req, timeout=timeout) as response:
             status_code = getattr(response, "status", None)
@@ -294,6 +295,7 @@ def _fetch_endpoint_response(
             if "Content-Type" not in req_headers:
                 req_headers["Content-Type"] = "application/json"
 
+        print(f"[ValidationRequest] method={req_method} url={url} headers={req_headers} payload={payload}")
         req = Request(url=url, data=data, headers=req_headers, method=req_method)
         with urlopen(req, timeout=timeout) as response:
             status_code = getattr(response, "status", None)
@@ -314,21 +316,39 @@ def _fetch_endpoint_response(
         return False, f"Unreachable: {str(ex)}", None, "", ""
 
 
-def _fetch_oauth2_access_token(oauth_options: Dict[str, Any], timeout: int = 5) -> tuple[str | None, str | None]:
+def _fetch_oauth2_access_token(
+    oauth_options: Dict[str, Any],
+    timeout: int = 5,
+    use_direct_values: bool = False,
+) -> tuple[str | None, str | None]:
     token_endpoint = (oauth_options.get("token_endpoint") or "").strip()
-    client_id_env = (oauth_options.get("client_id_env") or "").strip()
-    client_secret_env = (oauth_options.get("client_secret_env") or "").strip()
+    client_id_env = (oauth_options.get("client_id_env") or oauth_options.get("client_id") or "").strip()
+    client_secret_env = (oauth_options.get("client_secret_env") or oauth_options.get("client_secret") or "").strip()
     scope = (oauth_options.get("scope") or "").strip()
+    if not scope:
+        scopes = oauth_options.get("scopes")
+        if isinstance(scopes, list):
+            scope = " ".join([str(s).strip() for s in scopes if str(s).strip()])
+        elif isinstance(scopes, str):
+            scope = scopes.strip()
 
     if not token_endpoint:
         return None, "oauth2 token_endpoint is missing"
 
-    client_id = os.getenv(client_id_env) if client_id_env else None
-    client_secret = os.getenv(client_secret_env) if client_secret_env else None
+    if use_direct_values:
+        client_id = client_id_env or None
+        client_secret = client_secret_env or None
+    else:
+        client_id = os.getenv(client_id_env) if client_id_env else None
+        client_secret = os.getenv(client_secret_env) if client_secret_env else None
 
     if not client_id:
+        if use_direct_values:
+            return None, "oauth2 client_id_env value is required"
         return None, f"oauth2 client id env '{client_id_env}' is not set"
     if not client_secret:
+        if use_direct_values:
+            return None, "oauth2 client_secret_env value is required"
         return None, f"oauth2 client secret env '{client_secret_env}' is not set"
 
     token_payload = {
@@ -374,7 +394,11 @@ def _describe_http_failure(status_code: int | None, endpoint_role: str) -> str:
     return f"{role_title} endpoint returned an unexpected response"
 
 
-def _build_auth_headers(authentication: Dict[str, Any], timeout: int = 5) -> tuple[Dict[str, str], str | None]:
+def _build_auth_headers(
+    authentication: Dict[str, Any],
+    timeout: int = 5,
+    auth_details: Dict[str, Any] | None = None,
+) -> tuple[Dict[str, str], str | None]:
     if not isinstance(authentication, dict):
         return {}, "authentication settings are invalid"
 
@@ -384,41 +408,66 @@ def _build_auth_headers(authentication: Dict[str, Any], timeout: int = 5) -> tup
     if auth_type == "none":
         return {}, None
 
-    selected_option = auth_options.get(auth_type)
+    using_auth_details = isinstance(auth_details, dict)
+    selected_option = auth_details if using_auth_details else auth_options.get(auth_type)
     if not isinstance(selected_option, dict):
+        if isinstance(auth_details, dict):
+            return {}, f"auth_details for '{auth_type}' is invalid"
         return {}, f"authentication.options.{auth_type} is missing"
 
     if auth_type == "bearer":
-        token_env = (selected_option.get("token_env") or "").strip()
-        token = os.getenv(token_env) if token_env else None
+        token_env = (selected_option.get("token") or selected_option.get("token_env") or selected_option.get("value") or "").strip()
+        token = token_env if using_auth_details else (os.getenv(token_env) if token_env else None)
         if not token:
+            if using_auth_details:
+                return {}, "auth_details token value is required"
             return {}, f"bearer token env '{token_env}' is not set"
-        return {"Authorization": f"Bearer {token}"}, None
+
+        header_name = (selected_option.get("header_name") or selected_option.get("header") or "Authorization").strip() or "Authorization"
+        prefix = (selected_option.get("prefix") or "Bearer").strip()
+        auth_value = f"{prefix} {token}".strip() if prefix else token
+        return {header_name: auth_value}, None
 
     if auth_type == "api_key":
-        key_env = (selected_option.get("key_env") or "").strip()
-        key_value = os.getenv(key_env) if key_env else None
+        key_env = (selected_option.get("api_key") or selected_option.get("key") or selected_option.get("key_env") or selected_option.get("value") or "").strip()
+        key_value = key_env if using_auth_details else (os.getenv(key_env) if key_env else None)
         if not key_value:
+            if using_auth_details:
+                return {}, "auth_details api key value is required"
             return {}, f"api key env '{key_env}' is not set"
 
-        header_name = (selected_option.get("header_name") or "X-API-Key").strip() or "X-API-Key"
+        header_name = (selected_option.get("header_name") or selected_option.get("header") or "X-API-Key").strip() or "X-API-Key"
         return {header_name: key_value}, None
 
     if auth_type == "basic":
-        username_env = (selected_option.get("username_env") or "").strip()
-        password_env = (selected_option.get("password_env") or "").strip()
-        username = os.getenv(username_env) if username_env else None
-        password = os.getenv(password_env) if password_env else None
+        username_env = (selected_option.get("username") or selected_option.get("username_env") or selected_option.get("user") or "").strip()
+        password_env = (
+            selected_option.get("password")
+            or selected_option.get("password_env")
+            or selected_option.get("pass")
+            or ""
+        )
+        password_env = str(password_env)
+        username = username_env if using_auth_details else (os.getenv(username_env) if username_env else None)
+        password = password_env if using_auth_details else (os.getenv(password_env) if password_env else None)
         if not username:
+            if using_auth_details:
+                return {}, "auth_details username is required"
             return {}, f"basic auth username env '{username_env}' is not set"
         if password is None or password == "":
+            if using_auth_details:
+                return {}, "auth_details password is required"
             return {}, f"basic auth password env '{password_env}' is not set"
 
         encoded = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("utf-8")
         return {"Authorization": f"Basic {encoded}"}, None
 
     if auth_type == "oauth2":
-        token, error = _fetch_oauth2_access_token(selected_option, timeout=timeout)
+        token, error = _fetch_oauth2_access_token(
+            selected_option,
+            timeout=timeout,
+            use_direct_values=using_auth_details,
+        )
         if error:
             return {}, error
         return {"Authorization": f"Bearer {token}"}, None
@@ -566,7 +615,11 @@ def _read_setting_int(settings: Dict[str, Any], key: str) -> tuple[int | None, b
         return None, True
 
 
-def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillValidationViolation], Dict[str, Any]]:
+def _validate_deployed_manifest(
+    manifest: Dict[str, Any],
+    auth_details: Dict[str, Any] | None = None,
+    request_headers: list[Dict[str, Any]] | None = None,
+) -> tuple[list[SkillValidationViolation], Dict[str, Any]]:
     violations: list[SkillValidationViolation] = []
     validated_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
@@ -592,8 +645,9 @@ def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillVal
     authentication = skill_connection.get("authentication") or {}
     auth_type = (authentication.get("type") or "").strip().lower()
     auth_options = authentication.get("options") or {}
+    auth_details_payload = auth_details if isinstance(auth_details, dict) else None
     allowed_auth_types = {"none", "bearer", "api_key", "basic", "oauth2"}
-    request_headers_payload = skill_connection.get("request_headers")
+    request_headers_payload = request_headers if isinstance(request_headers, list) else skill_connection.get("request_headers")
 
     custom_headers, custom_headers_error = _build_custom_headers(request_headers_payload)
     if custom_headers_error:
@@ -603,20 +657,31 @@ def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillVal
         if not custom_headers:
             add_violation("Authentication", "authentication.type must be one of none/bearer/api_key/basic/oauth2")
     elif auth_type != "none":
-        selected_option = auth_options.get(auth_type)
+        selected_option = auth_details_payload
         if not isinstance(selected_option, dict):
-            add_violation("Authentication", f"authentication.options.{auth_type} is missing")
-        elif auth_type == "bearer" and not selected_option.get("token_env"):
-            add_violation("Authentication", "authentication.options.bearer.token_env is required")
-        elif auth_type == "api_key" and not selected_option.get("key_env"):
-            add_violation("Authentication", "authentication.options.api_key.key_env is required")
-        elif auth_type == "basic" and (not selected_option.get("username_env") or not selected_option.get("password_env")):
-            add_violation("Authentication", "authentication.options.basic.username_env and password_env are required")
+            add_violation("Authentication", "auth_details is required as a JSON object when authentication.type is not none")
+        elif auth_type == "bearer":
+            has_token = bool(str(selected_option.get("token") or selected_option.get("token_env") or selected_option.get("value") or "").strip())
+            if not has_token:
+                add_violation("Authentication", "auth_details must include token/token_env/value for bearer auth")
+        elif auth_type == "api_key":
+            has_key = bool(str(selected_option.get("api_key") or selected_option.get("key") or selected_option.get("key_env") or selected_option.get("value") or "").strip())
+            if not has_key:
+                add_violation("Authentication", "auth_details must include api_key/key/key_env/value for api_key auth")
+        elif auth_type == "basic":
+            has_username = bool(str(selected_option.get("username") or selected_option.get("username_env") or selected_option.get("user") or "").strip())
+            has_password = bool(str(selected_option.get("password") or selected_option.get("password_env") or selected_option.get("pass") or "").strip())
+            if not (has_username and has_password):
+                add_violation("Authentication", "auth_details must include username/username_env and password/password_env for basic auth")
         elif auth_type == "oauth2":
-            required_fields = ["token_endpoint", "client_id_env", "client_secret_env"]
-            missing = [field for field in required_fields if not selected_option.get(field)]
-            if missing:
-                add_violation("Authentication", f"authentication.options.oauth2 missing fields: {', '.join(missing)}")
+            token_endpoint = bool(str(selected_option.get("token_endpoint") or "").strip())
+            has_client_id = bool(str(selected_option.get("client_id") or selected_option.get("client_id_env") or "").strip())
+            has_client_secret = bool(str(selected_option.get("client_secret") or selected_option.get("client_secret_env") or "").strip())
+            if not token_endpoint or not has_client_id or not has_client_secret:
+                add_violation(
+                    "Authentication",
+                    "auth_details must include token_endpoint, client_id/client_id_env and client_secret/client_secret_env for oauth2",
+                )
 
     endpoints = skill_connection.get("endpoints")
     if not isinstance(endpoints, list) or len(endpoints) == 0:
@@ -666,7 +731,11 @@ def _validate_deployed_manifest(manifest: Dict[str, Any]) -> tuple[list[SkillVal
 
     input_schema = manifest.get("input_schema")
     invoke_payload = _build_invoke_payload_from_input_schema(input_schema)
-    auth_headers, auth_error = _build_auth_headers(authentication, timeout=int(timeout)) if auth_type in allowed_auth_types else ({}, None)
+    auth_headers, auth_error = _build_auth_headers(
+        authentication,
+        timeout=int(timeout),
+        auth_details=auth_details_payload,
+    ) if auth_type in allowed_auth_types else ({}, None)
     if auth_error:
         add_violation("Authentication", f"Request auth setup failed: {auth_error}")
 
