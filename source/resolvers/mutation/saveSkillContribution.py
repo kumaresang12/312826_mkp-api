@@ -9,7 +9,8 @@ from dotenv import load_dotenv
 
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.saveSkillContributionSchema import SaveSkillContributionOutputSchema
-from services.contributeService import create_skill, upload_to_object_store, build_skill_repo_name, create_secret_in_store
+from services.contributeService import create_skill, upload_to_object_store, build_skill_repo_name
+from services.secretStore.secretStoreClient import create_secret_in_store
 from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import create_repo
 from services.auth.contribution_authorization import require_roles_with_response
@@ -442,24 +443,13 @@ class SaveSkillContributionMutation(Mutation):
                     "request_headers": request_headers if has_request_headers else [],
                 }
 
-                secret_response = await create_secret_in_store(
-                    name=secret_name,
-                    key_pairs=combined_secret_payload,
-                )
-
-                secret_payload = json.loads(secret_response[0]["text"])
-                secret_status_code = secret_payload.get("status_code")
-                if int(secret_status_code) >= 400:
-                    return SaveSkillContributionOutputSchema(
-                        status_code=500,
-                        status_message="Failed",
-                        status_details=secret_payload.get("message") or "Secret creation failed",
-                        contribution_id=None,
-                        skill_id=None,
-                        repo_url=None,
-                        branch=None,
-                        final_manifest=None,
+                try:
+                    await create_secret_in_store(
+                        name=secret_name,
+                        key_pairs=combined_secret_payload,
                     )
+                except Exception as secret_err:
+                    raise Exception(f"Secret creation failed: {str(secret_err)}") from secret_err
 
                 skill_connection = manifest.setdefault("skill_connection", {})
                 skill_connection["secret_store_reference"] = secret_name

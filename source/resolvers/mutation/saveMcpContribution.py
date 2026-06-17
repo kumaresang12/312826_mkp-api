@@ -265,15 +265,13 @@ class SaveMcpContribution(graphene.Mutation):
                             "request_headers": request_headers if has_request_headers else [],
                         }
 
-                        secret_response = await create_secret_in_store(
-                            name=secret_name,
-                            key_pairs=combined_secret_payload
-                        )
-
-                        secret_payload = json.loads(secret_response[0]["text"])
-                        secret_status_code = secret_payload.get("status_code")
-                        if int(secret_status_code) >= 400:
-                            raise Exception(secret_payload.get("message") or "Secret creation failed")
+                        try:
+                            await create_secret_in_store(
+                                name=secret_name,
+                                key_pairs=combined_secret_payload
+                            )
+                        except Exception as secret_err:
+                            raise Exception(f"Secret creation failed: {str(secret_err)}") from secret_err
 
                         mcp_connection = manifest_content.setdefault("mcp_connection", {})
                         mcp_connection["secret_store_reference"] = secret_name
