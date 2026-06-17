@@ -7,7 +7,8 @@ from graphene import JSONString
 from graphene.types.generic import GenericScalar
 
 from connector.database.postgresConnector import DBConnectionError, get_db_pool
-from services.contributeService import upload_to_object_store, create_secret_in_store
+from services.contributeService import upload_to_object_store
+from services.secretStore.secretStoreClient import create_secret_in_store
 from schemas.graphql.saveMcpContributionSchema import (
     MCPContributionItem,
     SaveMcpContributionData,
@@ -245,15 +246,13 @@ class SaveMcpContribution(graphene.Mutation):
 
                     if has_auth_details:
                         secret_name = f"mcp-{mcp_contribution_id}"
-                        secret_response = await create_secret_in_store(
-                            name=secret_name,
-                            key_pairs=auth_details
-                        )
-
-                        secret_payload = json.loads(secret_response[0]["text"])
-                        secret_status_code = secret_payload.get("status_code")
-                        if int(secret_status_code) >= 400:
-                            raise Exception(secret_payload.get("message") or "Secret creation failed")
+                        try:
+                            await create_secret_in_store(
+                                name=secret_name,
+                                key_pairs=auth_details
+                            )
+                        except Exception as secret_err:
+                            raise Exception(f"Secret creation failed: {str(secret_err)}") from secret_err
 
                         mcp_connection = manifest_content.setdefault("mcp_connection", {})
                         authentication = mcp_connection.setdefault("authentication", {})
