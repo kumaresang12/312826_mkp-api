@@ -3,13 +3,13 @@ import json
 import base64
 import logging
 from fastmcp import Client
-from services.appConfigServicegraphql import get_config_by_type_and_name
+#from services.appConfigServicegraphql import get_config_by_type_and_name
 
 logger = logging.getLogger(__name__)
 
 _DEFAULT_MCP_URL = "http://secretstoremcp.ethan.svc.cluster.local:9000/secretstoremcp"
-SECRETSTORE_CONFIG_TYPE = "SECRETSTORE"
-SECRETSTORE_CONFIG_NAME = "AWS"
+# SECRETSTORE_CONFIG_TYPE = "SECRETSTORE"
+# SECRETSTORE_CONFIG_NAME = "AWS"
 
 AUTH_SECRET_FIELDS = {
     "jwt": ["token"],
@@ -31,46 +31,46 @@ def _mcp_url() -> str:
     return os.getenv("SECRET_STORE_MCP_URL", _DEFAULT_MCP_URL).rstrip("/")
 
 
-async def _build_credentials(pool) -> str:
-    config = await get_config_by_type_and_name(
-        pool,
-        SECRETSTORE_CONFIG_TYPE,
-        SECRETSTORE_CONFIG_NAME
-    )
+# async def _build_credentials(pool) -> str:
+#     config = await get_config_by_type_and_name(
+#         pool,
+#         SECRETSTORE_CONFIG_TYPE,
+#         SECRETSTORE_CONFIG_NAME
+#     )
 
-    if not config:
-        raise ValueError(
-            f"Secret store configuration not found for "
-            f"{SECRETSTORE_CONFIG_TYPE}/{SECRETSTORE_CONFIG_NAME}"
-        )
+#     if not config:
+#         raise ValueError(
+#             f"Secret store configuration not found for "
+#             f"{SECRETSTORE_CONFIG_TYPE}/{SECRETSTORE_CONFIG_NAME}"
+#         )
 
-    config_data = config.get("config_data") or {}
-    secret_data = config.get("secret_data") or {}
+#     config_data = config.get("config_data") or {}
+#     secret_data = config.get("secret_data") or {}
 
-    merged_config = {
-        **config_data,
-        **secret_data
-    }
+#     merged_config = {
+#         **config_data,
+#         **secret_data
+#     }
 
-    payload = {
-        "access_key": merged_config.get("access_key", ""),
-        "secret_key": merged_config.get("secret_key", ""),
-        "region": merged_config.get("region"),
-        "kms_key_id": (
-            merged_config.get("kms_key")
-            or merged_config.get("kms_key_id")
-            or ""
-        ),
-    }
+#     payload = {
+#         "access_key": merged_config.get("access_key", ""),
+#         "secret_key": merged_config.get("secret_key", ""),
+#         "region": merged_config.get("region"),
+#         "kms_key_id": (
+#             merged_config.get("kms_key")
+#             or merged_config.get("kms_key_id")
+#             or ""
+#         ),
+#     }
 
-    if not payload["access_key"] or not payload["secret_key"]:
-        raise ValueError(
-            "AWS access_key and secret_key are required but not found in configuration"
-        )
+#     if not payload["access_key"] or not payload["secret_key"]:
+#         raise ValueError(
+#             "AWS access_key and secret_key are required but not found in configuration"
+#         )
 
-    return base64.b64encode(
-        json.dumps(payload).encode()
-    ).decode()
+#     return base64.b64encode(
+#         json.dumps(payload).encode()
+#     ).decode()
 
 def normalize_auth_type(auth_type: str) -> str:
     if not auth_type:
@@ -211,7 +211,7 @@ async def store_agent_auth_secret(pool, secret_name: str, secret_data: dict) -> 
             "secret_name": secret_name,
         }
 
-    credentials = await _build_credentials(pool)
+    # credentials = await _build_credentials(pool)
 
     try:
         async with Client(_mcp_url()) as client:
@@ -219,7 +219,7 @@ async def store_agent_auth_secret(pool, secret_name: str, secret_data: dict) -> 
                 await client.call_tool(
                     "create_secret",
                     {
-                        "credentials": credentials,
+                        # "credentials": credentials,
                         "name": secret_name,
                         "key_pairs": secret_data,
                     },
@@ -231,7 +231,7 @@ async def store_agent_auth_secret(pool, secret_name: str, secret_data: dict) -> 
                     await client.call_tool(
                         "update_secret",
                         {
-                            "credentials": credentials,
+                            # "credentials": credentials,
                             "name": secret_name,
                             "updates": secret_data,
                             "replace_all": False,
@@ -240,8 +240,7 @@ async def store_agent_auth_secret(pool, secret_name: str, secret_data: dict) -> 
                 )
 
         if result.get("status_code") == 200:
-            verify_result = await retrieve_agent_auth_secret(pool, secret_name)
-
+            
             return {
                 "success": True,
                 "message": "Secret stored successfully.",
@@ -263,7 +262,7 @@ async def store_agent_auth_secret(pool, secret_name: str, secret_data: dict) -> 
 
 
 async def retrieve_agent_auth_secret(pool, secret_name: str) -> dict:
-    credentials = await _build_credentials(pool)
+    # credentials = await _build_credentials(pool)
 
     try:
         async with Client(_mcp_url()) as client:
@@ -271,7 +270,7 @@ async def retrieve_agent_auth_secret(pool, secret_name: str) -> dict:
                 await client.call_tool(
                     "fetch_secrets",
                     {
-                        "credentials": credentials,
+                        # "credentials": credentials,
                         "name": secret_name,
                     },
                 )
