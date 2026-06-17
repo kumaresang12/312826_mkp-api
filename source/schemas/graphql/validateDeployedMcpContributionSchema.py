@@ -13,7 +13,7 @@ class McpConnectContributionData(graphene.ObjectType):
     tool_details = graphene.List(McpConnectToolItem)
 
 
-class McpConnectContributionOutput(graphene.ObjectType):
+class ValidateDeployedMcpContributionOutput(graphene.ObjectType):
     status = graphene.String()
     status_message = graphene.String()
     data = graphene.Field(McpConnectContributionData)

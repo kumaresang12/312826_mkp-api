@@ -49,7 +49,7 @@ class DeploySourceCodeContributionMutation(Mutation):
 
             scm = await get_scm_config_from_app_config(db_pool)
 
-            route = await run_deploy_source_code_contribution(
+            deploy_result = await run_deploy_source_code_contribution(
                 payload={
                     "contribution_id": str(agent.get("contribution_id")),
                     "app_name": agent.get("name"),
@@ -69,16 +69,19 @@ class DeploySourceCodeContributionMutation(Mutation):
                 }
             )
 
+            route = deploy_result.get("route")
+            message = deploy_result.get("data")
+
             if not route:
                 return DeploySourceCodeContributionResponseSchema(
                     status_code=500,
-                    status_message="Failed to generate helm",
+                    status_message=message or "Failed to generate helm",
                     route=None,
                 )
 
             return DeploySourceCodeContributionResponseSchema(
                 status_code=200,
-                status_message="Deployment completed",
+                status_message=message or "Deployment completed",
                 route=route,
             )
 
