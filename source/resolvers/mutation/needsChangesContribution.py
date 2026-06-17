@@ -2,6 +2,8 @@ from graphene import Mutation, Int, NonNull
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.needsChangesContributionSchema import NeedsChangesContributionOutputSchema
 from services.contributeService import update_agent_status
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, REVIEWER
 
 import os
 from dotenv import load_dotenv
@@ -15,6 +17,7 @@ class NeedsChangesContributionMutation(Mutation):
 
     Output = NeedsChangesContributionOutputSchema
 
+    @require_roles_with_response(NeedsChangesContributionOutputSchema, ADMIN, REVIEWER)
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()

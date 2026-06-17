@@ -4,6 +4,8 @@ import json
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from typing import List as PyList, Dict, Any
 from schemas.graphql.validateSCMSchema import FetchToolsOutputSchema, ValidationDetailsSchema, ToolValidationStatusSchema
+from services.auth.check_kcrole_settings import check_roles_fetch_tools
+from services.auth.contibution_roles import ADMIN,CONTRIBUTOR,USER,REVIEWER
 
 class GitHubMCPConnector:
     
@@ -106,7 +108,7 @@ class GitHubMCPConnector:
             "validations": validations
         }
 
-
+@check_roles_fetch_tools(FetchToolsOutputSchema, ADMIN, CONTRIBUTOR, REVIEWER)
 async def validateSCM(root, info, url, token, organization, scmType, enterpriseId):
 
     try:

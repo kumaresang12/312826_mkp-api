@@ -4,6 +4,8 @@ from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import create_repo
 import os
 from dotenv import load_dotenv
+from services.auth.agent_contribution_authorization import check_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 if(os.path.exists(".env")):
     load_dotenv()
@@ -15,6 +17,7 @@ class CreateRepoForImageSubmissionMutation(Mutation):
 
     Output = CreateRepoForImageSubmissionOutputSchema
 
+    @check_roles_with_response(CreateRepoForImageSubmissionOutputSchema, ADMIN, CONTRIBUTOR, unauthorized_kwargs={"status_details":"User not authorized to perform the action", "repo_url":None, "branch":None,})
     async def mutate(self, info, **kwargs):
         try:
             scm_details = await fetch_scm_config()

@@ -4,6 +4,8 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.validateContributionSchema import ValidateContributionResponseSchema, ValidateContributionAgentResult
 from services.contributeService import get_validations_by_names, insert_contribution_validations, update_agent_status
 from services.triggerValidatorAgentsService import run_validation_checks
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 class ValidateContributionMutation(Mutation):
     class Arguments:
@@ -19,6 +21,7 @@ class ValidateContributionMutation(Mutation):
 
     Output = ValidateContributionResponseSchema
 
+    @require_roles_with_response(ValidateContributionResponseSchema, ADMIN, CONTRIBUTOR)
     async def mutate(self, info, **kwargs):
         try:
             repo_url = kwargs["repo_url"]
@@ -31,7 +34,15 @@ class ValidateContributionMutation(Mutation):
             department_id = kwargs["department_id"]
 
             # Get access token from cookies (if required)
-            access_token = info.context.get("request").cookies.get("access_token")
+            auth_header = info.context.get("request").headers.get("authorization")
+            if not auth_header or not auth_header.startswith("Bearer "):
+                return ValidateContributionResponseSchema(
+                    status_code=401,
+                    status_message="Authorization Bearer token required",
+                    contribution_id=contribution_id,
+                    compliance_checks=[]
+                )
+            access_token = auth_header.split(" ", 1)[1]
 
             # Get DB pool
             db_pool = await get_db_pool()

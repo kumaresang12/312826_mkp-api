@@ -4,6 +4,8 @@ from schemas.graphql.rejectContributionSchema import RejectContributionOutputSch
 from services.contributeService import update_reject_status
 from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import reject_repo_pr
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, REVIEWER
 
 import os
 from dotenv import load_dotenv
@@ -20,6 +22,7 @@ class RejectContributionMutation(Mutation):
 
     Output = RejectContributionOutputSchema
 
+    @require_roles_with_response(RejectContributionOutputSchema, ADMIN, REVIEWER)
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()

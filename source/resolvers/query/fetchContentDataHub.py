@@ -2,9 +2,13 @@ from schemas.graphql.fetchDataHubContentSchema import StoredFileOutputSchema
 from services.contributeService import fetch_from_object_store
 import os
 from dotenv import load_dotenv
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
+
 if os.path.exists(".env"):
     load_dotenv()
 
+@require_roles_with_response(StoredFileOutputSchema, ADMIN, CONTRIBUTOR)
 async def fetch_stored_file(root, info, **kwargs):
     try:
         file_path = kwargs.get("file_path")
@@ -21,16 +25,16 @@ async def fetch_stored_file(root, info, **kwargs):
         content = response.get("content")
 
         return StoredFileOutputSchema(
-            statusCode=response.get("status_code", 200),
-            statusMessage=response.get("message", "Success"),
+            status_code=response.get("status_code", 200),
+            status_message=response.get("message", "Success"),
             data=content
         )
 
     except Exception as e:
         print(f"ERROR while fetching stored file: {str(e)}")
         return StoredFileOutputSchema(
-            statusCode=500,
-            statusMessage="Failed to fetch file from datahub",
+            status_code=500,
+            status_message="Failed to fetch file from datahub",
             data=None
         )
 
