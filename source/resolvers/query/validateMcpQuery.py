@@ -1,6 +1,7 @@
 import json
 from services.mcpAgentValidatorService import validate_mcp_agent_service
-
+from services.auth.agent_contribution_authorization import check_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 class ValidateMcpResponse:
     def __init__(self, status_code, status_message, data):
@@ -37,7 +38,7 @@ async def load_json_file(uploaded_file, field_name):
     except UnicodeDecodeError:
         raise Exception(f"Unable to decode {field_name}. File must be UTF-8 JSON")
 
-
+@check_roles_with_response(ValidateMcpResponse, ADMIN, CONTRIBUTOR,unauthorized_kwargs={"data": "User not authorized to perform the action"})
 async def validate_mcp(parent, info, manifestFile, mcpManifestFile):
     try:
         manifest = await load_json_file(manifestFile, "manifestFile")

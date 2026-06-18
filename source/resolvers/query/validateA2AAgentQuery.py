@@ -1,6 +1,7 @@
 import json
 from services.validateA2AAgentService import validate_a2a_agent_service
-
+from services.auth.agent_contribution_authorization import check_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 class ValidateA2AAgentResponse:
     def __init__(self, status_code, status_message, data):
@@ -24,7 +25,7 @@ async def load_json_file(uploaded_file):
     except UnicodeDecodeError:
         raise Exception(f"Unable to decode file: {uploaded_file.filename}")
 
-
+@check_roles_with_response(ValidateA2AAgentResponse, ADMIN, CONTRIBUTOR,unauthorized_kwargs={"data": "User not authorized to perform the action"})
 async def validate_a2a_agent(parent, info, manifestFile, a2aConfig):
     try:
         manifest = await load_json_file(manifestFile)
