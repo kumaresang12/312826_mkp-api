@@ -23,6 +23,7 @@ from schemas.graphql.k8sVersionSchema import K8sVersionOutputSchema
 from schemas.graphql.validateManifestSchema import ManifestAnalysisResponse
 from schemas.graphql.checkRegistryImageExistsSchema import CheckImageExistsOutput
 
+
 from schemas.graphql.objectStoreSchema import FetchObjectStoreOutputSchema
 from schemas.graphql.catalogueSchemas import (
     FetchAgentsOutput,
@@ -64,6 +65,7 @@ from schemas.graphql.fetchSkillContributionsSchema import FetchSkillContribution
 from schemas.graphql.mcpConnectContributionSchema import McpConnectContributionOutput
 from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 from schemas.graphql.validateMcpSchema import ValidateMcpOutput
+from schemas.graphql.fetchSecretDetailsSchema import SecretOutputSchema
 
 
 #Query
@@ -125,6 +127,7 @@ from resolvers.query.fetchMcpContributions import fetch_mcp_contributions
 from resolvers.query.fetchSkillContributions import fetch_skill_contributions
 from resolvers.query.mcpConnectContribution import mcp_connect_contribution
 from resolvers.query.validateMcpQuery import validate_mcp
+from resolvers.query.fetchSecretDetails import fetch_secret_details
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
@@ -254,6 +257,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     mcpConnectContribution = graphene.Field( McpConnectContributionOutput, mcp_name=graphene.String(required=True), url=graphene.String(required=True), transport=graphene.String(required=True), authentication_type=graphene.String(required=True), auth_details=graphene.types.generic.GenericScalar(), custom_headers=graphene.types.generic.GenericScalar(), connection_settings=graphene.types.generic.GenericScalar(), env_values=graphene.types.generic.GenericScalar(), resolver=mcp_connect_contribution, )
     fetchRegistryConfig = graphene.Field(FetchRegistryConfigOutput, resolver=fetch_registry_config_resolver)
     validateMcpAgent = graphene.Field(ValidateMcpOutput,manifestFile=Upload(required=True),mcpManifestFile=Upload(required=True),resolver=validate_mcp)
+    fetchSecretDetails = graphene.Field(SecretOutputSchema, secret_name=graphene.String(required=True), resolver=fetch_secret_details)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
