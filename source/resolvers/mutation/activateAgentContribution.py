@@ -54,7 +54,7 @@ class ActivateAgentContributionMutation(Mutation):
                     "branch": agent.get("branch"),
                     "token": scm["token_name"],
                     "base_url": scm["repo_url"],
-                    "secret_name": f"agent-{contribution_id}",
+                    "secret_name": f"riaimkp/{os.getenv('ENVIRONMENT')}/agent/authentication/{agent_id}",
                 }
             )
 

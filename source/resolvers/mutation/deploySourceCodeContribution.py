@@ -51,6 +51,7 @@ class DeploySourceCodeContributionMutation(Mutation):
 
             deploy_result = await run_deploy_source_code_contribution(
                 payload={
+                    "agent_id": kwargs["agent_id"],
                     "contribution_id": str(agent.get("contribution_id")),
                     "app_name": agent.get("name"),
                     "image": kwargs["image"],

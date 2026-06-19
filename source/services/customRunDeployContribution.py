@@ -221,7 +221,7 @@ async def run_deploy_source_code_contribution(*, payload):
         except Exception:
             configmap_values = {}
 
-    secret_name = f"agent-{payload.get('contribution_id')}"
+    secret_name = f"riaimkp/{os.getenv('ENVIRONMENT')}/agent/authentication/{payload.get('agent_id')}"
     configmap_items = list(configmap_values.items())
     configmap_count = len(configmap_items)
     configmap_text = ", ".join([f"{k}=###{k}###" for k, _ in configmap_items])

@@ -1,5 +1,6 @@
 import json
 import base64
+import os
 from uuid import uuid4
 
 import graphene
@@ -259,7 +260,7 @@ class SaveMcpContribution(graphene.Mutation):
                     manifest_path_id = created.get("contribution_id")
 
                     if has_auth_details or has_request_headers:
-                        secret_name = f"mcp-{mcp_contribution_id}"
+                        secret_name = f"riaimkp/{os.getenv('ENVIRONMENT')}/mcp/authentication/{created['id']}"
                         combined_secret_payload = {
                             "auth_details": auth_details if has_auth_details else {},
                             "request_headers": request_headers if has_request_headers else [],
