@@ -51,6 +51,7 @@ global:
     ENCRYPTION_KEY:                     ""
     HELMCHART_GEN_URL:                  ""
     LANGUAGE_TRANSLATE_AGENT_URL:       ""
+    ENVIRONMENT:                        ""
   secrets:
     PGSQL_PASS:                         ""
     CLOUDFRONT_PRIV_KEY:                ""
@@ -243,6 +244,7 @@ configmap:
     IMAGE_REGISTRY_PASSWORD: "{{- .Values.env.IMAGE_REGISTRY_PASSWORD }}"
     HELMCHART_GEN_URL: "{{- .Values.env.HELMCHART_GEN_URL }}"
     LANGUAGE_TRANSLATE_AGENT_URL: "{{- .Values.env.LANGUAGE_TRANSLATE_AGENT_URL }}"
+    ENVIRONMENT: "{{ .Values.env.HOST | trimPrefix "https://" | trimPrefix "http://" | splitList "." | first }}"
 
 secrets:
   create: true
