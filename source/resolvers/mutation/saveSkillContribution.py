@@ -437,7 +437,7 @@ class SaveSkillContributionMutation(Mutation):
             has_request_headers = isinstance(request_headers, list) and len(request_headers) > 0
 
             if has_auth_details or has_request_headers:
-                secret_name = f"skill-{contribution_id}"
+                secret_name = f"riaimkp/{os.getenv('ENVIRONMENT')}/skill/authentication/{skill_id}"
                 combined_secret_payload = {
                     "auth_details": auth_details if has_auth_details else {},
                     "request_headers": request_headers if has_request_headers else [],
