@@ -264,7 +264,6 @@ def _validate_endpoint_connectivity(
             if "Content-Type" not in req_headers:
                 req_headers["Content-Type"] = "application/json"
 
-        print(f"[ValidationRequest] method={req_method} url={url} headers={req_headers} payload={payload}")
         req = Request(url=url, data=data, headers=req_headers, method=req_method)
         with urlopen(req, timeout=timeout) as response:
             status_code = getattr(response, "status", None)
@@ -295,7 +294,6 @@ def _fetch_endpoint_response(
             if "Content-Type" not in req_headers:
                 req_headers["Content-Type"] = "application/json"
 
-        print(f"[ValidationRequest] method={req_method} url={url} headers={req_headers} payload={payload}")
         req = Request(url=url, data=data, headers=req_headers, method=req_method)
         with urlopen(req, timeout=timeout) as response:
             status_code = getattr(response, "status", None)
