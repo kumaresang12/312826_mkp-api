@@ -5,11 +5,9 @@ from graphene.types.generic import GenericScalar
 
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.installAgentToIHSchema import InstallAgentToIHOutputSchema
+from config.config import INTEGRATION_HUB_BASE_URL, IH_TENANT_ID
 
-IH_ENDPOINT = (
-    os.getenv("INTEGRATION_HUB_BASE_URL", "https://dev01.riai-le.accenture.com").rstrip("/")
-    + "/riai/integration-hub/v1/agents?manifest_type=marketplace"
-)
+IH_ENDPOINT = INTEGRATION_HUB_BASE_URL.rstrip("/") + "/riai/integration-hub/v1/agents?manifest_type=marketplace"
 
 
 class AssetInstallInput(graphene.InputObjectType):
@@ -54,7 +52,7 @@ class InstallAgentToIHMutation(graphene.Mutation):
                 "accept": "application/json",
                 "authorization": f"Bearer {auth_token}",
                 "content-type": "application/json",
-                "tenant-id": os.getenv("IH_TENANT_ID", "ihtenant1"),
+                "tenant-id": IH_TENANT_ID,
             }
 
             agents = kwargs["assets"]
