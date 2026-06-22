@@ -1,16 +1,19 @@
 from pymilvus import FieldSchema, CollectionSchema, DataType, Collection, utility
-import os
-
-# Milvus Configuration
-MILVUS_COLLECTION = os.getenv("MILVUS_COLLECTION")
+from connector.database.milvusConnector import _fetch_milvus_connection_config
 # text-embedding-3-small → 1536
 # text-embedding-3-large → 3072
 EMBEDDING_DIM = 1536
 
 
 # Milvus Collection Setup
-def create_agent_collection() -> Collection:
-    if not utility.has_collection(MILVUS_COLLECTION):
+async def create_agent_collection() -> Collection:
+    milvus_connection_config = await _fetch_milvus_connection_config()
+    collection_name = milvus_connection_config.get("collection")
+
+    if not collection_name:
+        raise ValueError("Milvus collection is not configured")
+
+    if not utility.has_collection(collection_name):
         fields = [
             FieldSchema(
                 name="asset_id",
@@ -32,7 +35,7 @@ def create_agent_collection() -> Collection:
         )
 
         collection = Collection(
-            name=MILVUS_COLLECTION,
+            name=collection_name,
             schema=schema
         )
 
@@ -45,7 +48,7 @@ def create_agent_collection() -> Collection:
             }
         )
     else:
-        collection = Collection(MILVUS_COLLECTION)
+        collection = Collection(collection_name)
 
     collection.load()
     return collection
