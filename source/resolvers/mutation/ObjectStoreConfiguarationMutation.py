@@ -4,7 +4,9 @@ from graphql import GraphQLError
 from graphene import Mutation, String, List, Int
 from schemas.graphql.objectStoreSchema import ObjectStoreConfigOutputSchema
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
-
+from services.encryption.encryptionData import decrypt_key, encrypt_key
+from services.auth.check_kcrole_settings import check_roles_object_store_config
+from services.auth.contibution_roles import ADMIN
 
 class ObjectStoreConfiguration(Mutation):
     class Arguments:
@@ -18,6 +20,7 @@ class ObjectStoreConfiguration(Mutation):
 
     object_storage_config_output = List(ObjectStoreConfigOutputSchema)
 
+    @check_roles_object_store_config(ObjectStoreConfigOutputSchema, ADMIN)
     async def mutate(self, info, **kwargs):
         result = []
 
@@ -26,10 +29,14 @@ class ObjectStoreConfiguration(Mutation):
             if isinstance(db_pool, DBConnectionError):
                 raise Exception("Database connection failed")
             
-            access_key = base64.b64encode(kwargs["access_key"].encode()).decode()
-            secret_key = base64.b64encode(kwargs["secret_key"].encode()).decode()
-
-
+            encrypted_access_key, ok = encrypt_key(kwargs["access_key"])
+            if not ok:
+                raise Exception(f"Encryption failed: {encrypted_access_key}")
+            
+            encrypted_secret_key, ok = encrypt_key(kwargs["secret_key"])
+            if not ok:
+                raise Exception(f"Encryption failed: {encrypted_secret_key}")
+            
             async with db_pool.acquire() as conn:
                 if kwargs["query_type"] == "insert":
                     await conn.execute(
@@ -41,8 +48,8 @@ class ObjectStoreConfiguration(Mutation):
                         kwargs["storage_type"],
                         kwargs["bucket_name"],
                         kwargs["region"],
-                        access_key,
-                        secret_key
+                        encrypted_access_key,
+                        encrypted_secret_key
                         
                     )
                 elif kwargs["query_type"] == "update":
@@ -54,8 +61,8 @@ class ObjectStoreConfiguration(Mutation):
                         SET  access_key = $1, secret_key = $2
                         WHERE object_storage_id = $3
                         """,
-                        access_key,
-                        secret_key,
+                        encrypted_access_key,
+                        encrypted_secret_key,
                         kwargs["object_storage_id"]
                     )
 

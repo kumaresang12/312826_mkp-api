@@ -1,6 +1,6 @@
-import base64
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchSCMConfigSchema import SCMConfigModel
+from services.encryption.encryptionData import decrypt_key
 
 async def fetch_scm_config():
     db_pool = await get_db_pool()
@@ -19,12 +19,21 @@ async def fetch_scm_config():
     async with db_pool.acquire() as connection:
         records = await connection.fetch(query)
 
-    return [
-        SCMConfigModel(
-            scm_name=r["scm_name"],
-            repo_url=r["repo_url"],
-            organization=r["organization"],
-            token_name=base64.b64decode(r["token_name"]).decode()
+    scm_configs = []
+    for r in records:
+        decrypted_token = None
+        if r["token_name"]:
+            decrypted_token, ok = decrypt_key(r["token_name"])
+            if not ok:
+                raise Exception("Decryption failed for token")
+
+        scm_configs.append(
+            SCMConfigModel(
+                scm_name=r["scm_name"],
+                repo_url=r["repo_url"],
+                organization=r["organization"],
+                token_name=decrypted_token,
+            )
         )
-        for r in records
-    ]
+
+    return scm_configs

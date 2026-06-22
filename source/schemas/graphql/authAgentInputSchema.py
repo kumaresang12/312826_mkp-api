@@ -11,6 +11,9 @@ class AgentAuthenticationCreateInput(graphene.InputObjectType):
     client_secret = graphene.String()
     token_endpoint = graphene.String()
     token = graphene.String()
+    client_scope = graphene.String()
+    headers = graphene.String()
+    agentcard_endpoint = graphene.String()
 
 class AgentAuthenticationUpdateInput(graphene.InputObjectType):
     auth_type = graphene.String()
@@ -20,3 +23,7 @@ class AgentAuthenticationUpdateInput(graphene.InputObjectType):
     client_secret = graphene.String()
     token_endpoint = graphene.String()
     token = graphene.String()
+    agent_id = graphene.Int()
+    client_scope = graphene.String()
+    headers = graphene.String()
+    agentcard_endpoint = graphene.String()

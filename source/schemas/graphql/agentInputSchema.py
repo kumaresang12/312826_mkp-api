@@ -62,3 +62,5 @@ class AgentCreateInput(graphene.InputObjectType):
     deployed = graphene.Boolean()
     has_ui = graphene.Boolean()
     agentasmcp = graphene.Boolean()
+    catalog_id = graphene.List(graphene.Int)
+    catalog_data_id = graphene.List(graphene.Int)

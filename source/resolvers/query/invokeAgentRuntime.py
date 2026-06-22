@@ -1,3 +1,5 @@
+import base64
+import httpx
 import json
 import os
 import requests
@@ -8,8 +10,13 @@ from services.invoke_hosted_agents import invoke_hosted_agent
 from services.VertexAIService import invoke_vertex_ai_runtime
 from schemas.graphql.invokeAgentRuntimeSchema import InvokeAgentRuntimeOutputSchema,AgentRuntimeOutputDetails
 from config.config import FOUNDRY_API_KEY
+from services.agentAsMcpClient import agent_as_mcp_client
 from services.languageTranslationService import get_agents
-
+from services.a2aAgentClient import a2a_agent_client
+from services.encryption.encryptionData import decrypt_key
+from services.auth.check_kcrole_settings import check_roles_data_none
+from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN, USER
+ 
 
 # =========================================
 # COMMON HELPERS
@@ -121,11 +128,15 @@ async def fetch_llm_config():
 def initialize_azure_llm(llm_config):
     print("Initializing llm with config")
     endpoint = llm_config.get("endpoint")
-    api_key = llm_config.get("token")
+    api_key_raw = llm_config.get("token")
     deployment_name = llm_config.get("model")
 
-    if not endpoint or not api_key or not deployment_name:
+    if not endpoint or not api_key_raw or not deployment_name:
         raise Exception("Missing Azure OpenAI credentials")
+
+    # Decrypt the token — falls back to raw value if decryption fails (plain-text)
+    decrypted, ok = decrypt_key(api_key_raw)
+    api_key = decrypted if ok else api_key_raw
 
     llm = AzureChatOpenAI(
         azure_endpoint=endpoint,
@@ -144,6 +155,7 @@ def invoke_custom_llm(llm, system_prompt, prompt):
     ]
 
     result = llm.invoke(messages)
+    
 
     content = result.content
 
@@ -171,6 +183,7 @@ async def update_chat_history(runtime_session_id,username,asset_id,user_prompt,a
             )
 
             if chat_history:
+                print("Existing chat history found, updating conversation.")
                 conversation = chat_history['conversation']
                 if isinstance(conversation, str):
                     conversation = json.loads(conversation)
@@ -239,6 +252,8 @@ async def fetch_chat_history(session_id):
         """
         async with db_pool.acquire() as connection:
             record = await connection.fetchrow(query,session_id)
+        if record is None:
+            return []
         conversation = record["conversation"]
         if conversation is None:
             conversation = []
@@ -348,13 +363,13 @@ async def generate_next_prompt(conversation_history, agent_details, turn_count):
 async def fetch_agent_authentication_details(agent_id,db_pool):
     # This function can be used to fetch the authentication details for a given agent from the database
     # based on the agent name or any other identifier available in the agent details
-    print("Fetching authentication details for agent_id: ", agent_id)
+    print("Fetching authentication details for agent_id: ")
     if isinstance(db_pool, DBConnectionError):
         raise Exception(str(db_pool.error))
     async with db_pool.acquire() as conn:
         auth_details = await conn.fetchrow(
             """
-            SELECT auth_type, username, password, client_id, client_secret, token_endpoint, token
+            SELECT auth_type, username, password, client_id, client_secret, token_endpoint, token, client_scope
             FROM neump.agent_authentication
             WHERE agent_id   = $1
             """,
@@ -367,6 +382,113 @@ async def fetch_agent_authentication_details(agent_id,db_pool):
 
         return auth_details
 
+async def build_auth_header(auth_details: dict) -> dict:
+    """Build the Authorization header dict from a neump.agent_authentication record.
+
+    Follows official HTTP authentication standards:
+    - bearer  : RFC 6750  — Authorization: Bearer <token>
+    - api_key : de-facto  — X-API-Key: <token>
+    - basic   : RFC 7617  — Authorization: Basic base64(username:password)
+    - oauth   : RFC 6749 §4.4 — client_credentials grant → Authorization: Bearer <access_token>
+    - jwt     : RFC 7519 + RFC 6750 — Authorization: Bearer <jwt_token> (or exchange if no token stored)
+    """
+    def _safe_decrypt(value: str) -> str:
+        if not value:
+            return value
+        decrypted, ok = decrypt_key(value)
+        return decrypted if ok else value
+
+    auth_type = (auth_details.get("auth_type") or "").lower()
+    print(f"Building auth header for auth_type: {auth_type}")
+    # Decrypt all sensitive fields except token_endpoint and client_scope — falls back to raw value if decryption fails (plain-text)
+    token = _safe_decrypt(auth_details.get("token") or "")
+    password = _safe_decrypt(auth_details.get("password") or "")
+    client_secret = _safe_decrypt(auth_details.get("client_secret") or "")
+    username = _safe_decrypt(auth_details.get("username") or "")
+    client_id = _safe_decrypt(auth_details.get("client_id") or "")
+    scope = auth_details.get("client_scope") or ""
+
+    if auth_type == "bearer":
+        # RFC 6750: Bearer Token
+        # Also include Ocp-Apim-Subscription-Key for Azure API Management endpoints
+        return {
+            "Authorization": f"Bearer {token}",
+            "Ocp-Apim-Subscription-Key": token,
+            "Accept": "application/json",
+        }
+
+    elif auth_type == "api_key":
+        # De-facto standard: X-API-Key header (no RFC; widely adopted convention)
+        return {
+            "X-API-Key": token,
+            "Accept": "application/json",
+        }
+
+    elif auth_type == "basic":
+        # RFC 7617: HTTP Basic Authentication — credentials MUST be base64-encoded
+        credentials = base64.b64encode(
+            f"{username}:{password}".encode()
+        ).decode()
+        return {
+            "Authorization": f"Basic {credentials}",
+            "Accept": "application/json",
+        }
+
+    elif auth_type == "oauth":
+        # RFC 6749 §4.4: Client Credentials Grant
+        # POST client_id + client_secret to token_endpoint, receive access_token, send as Bearer
+        token_data = {
+            "grant_type": "client_credentials",
+            "client_id": client_id,
+            "client_secret": client_secret,
+        }
+        if scope:
+            token_data["scope"] = scope
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.post(
+                auth_details["token_endpoint"],
+                data=token_data,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            resp.raise_for_status()
+            access_token = resp.json()["access_token"]
+        return {
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/json",
+        }
+
+    elif auth_type == "jwt":
+        # RFC 7519 + RFC 6750: JWT is a token format, transmitted as a Bearer token
+        # If the token is already stored in DB, use it directly
+        if token:
+            return {
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/json",
+            }
+        # Otherwise exchange client credentials at the token endpoint (same as OAuth)
+        token_data = {
+            "grant_type": "client_credentials",
+            "client_id": client_id,
+            "client_secret": client_secret,
+        }
+        if scope:
+            token_data["scope"] = scope
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.post(
+                auth_details["token_endpoint"],
+                data=token_data,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            resp.raise_for_status()
+            access_token = resp.json()["access_token"]
+        return {
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/json",
+        }
+
+    return {"Accept": "application/json"}
+
+@check_roles_data_none(InvokeAgentRuntimeOutputSchema, USER, CONTRIBUTOR, REVIEWER, ADMIN)
 async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,username,user_prompt,session_id,lang,extra_variables=None): 
     try:
         print("Runtime invocation handler called")
@@ -380,7 +502,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         async with db_pool.acquire() as conn:
             agent_details = await conn.fetchrow(
                 """
-                SELECT agent_id, name, capabilities, description,agent_endpoint,runtime,agentasmcp,agent_type
+                SELECT agent_id, name, capabilities, description,agent_endpoint,runtime,agentasmcp,agent_type,a2a_compliant
                 FROM neump.agent
                 WHERE asset_id = $1
                 """,
@@ -411,12 +533,13 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         service = result.get("runtime_service")
         agent_type = agent_details.get("agent_type")
         agent_runtime = agent_details.get("runtime")
+        a2a_compliant = agent_details.get("a2a_compliant")
 
         input_data = json.dumps({"prompt": user_prompt})
         runtime_session_id = session_id
         agent_response = ""
-
-        print(f"Service type from DB: '{service}'")
+        mcp_input_required = None
+        print(f"Service type from DB: ")
 
 
         #check the agent runtime type and call the respective invocation function
@@ -455,7 +578,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             if not agent_response and isinstance(response, dict):
                 agent_response = json.dumps(response)
         
-        if service == 'Microsoft_Foundry':
+        elif service == 'Microsoft_Foundry':
             print("inside the Microsoft Foundry agent invocation logic")
             # Call the Microsoft Foundry agent invocation function
             agent_runtime_arn = agent_endpoint  # Assuming the ARN is stored in the agent_endpoint field    
@@ -472,12 +595,37 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             agent_response = foundry_response["response"]
 
 
-        elif service == 'External' and agent_as_mcp == False:
+        elif service == 'External' and agent_as_mcp == False and a2a_compliant == False:
             print("inside the External agent invocation logic")
-            # Call the hosted agent invocation function here
-            response = await invoke_hosted_agent(agent_endpoint, extra_variables)
+            ext_auth_headers = {}
+            try:
+                ext_auth = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
+                ext_auth_headers = await build_auth_header(dict(ext_auth))
+                print(f"Built auth headers for external agent: {ext_auth_headers}")
+            except Exception as auth_err:
+                print(f"Warning: failed to build auth headers for external agent: {auth_err}")
+                raise Exception(f"Authentication failed for external agent: {auth_err}")
+            response = await invoke_hosted_agent(agent_endpoint, extra_variables, auth_headers=ext_auth_headers)
             agent_response = response if isinstance(response, str) else json.dumps(response)
-            
+        
+        elif service == 'External' and  agent_as_mcp:
+            agent_auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
+            auth_details = dict(agent_auth_details)
+            agent_as_mcp_response = await agent_as_mcp_client(auth_details, agent_endpoint, session_id, user_prompt)
+            agent_response = agent_as_mcp_response.get("response", "") if isinstance(agent_as_mcp_response, dict) else str(agent_as_mcp_response)
+            mcp_input_required = agent_as_mcp_response.get("input_required") if isinstance(agent_as_mcp_response, dict) else None
+        
+        #a2a compliant agent invocation !!
+        elif service == 'External' and a2a_compliant:
+            print("inside the External A2A compliant agent invocation logic")
+            agent_auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
+            auth_details = dict(agent_auth_details)
+            a2a_response = await a2a_agent_client(auth_details, agent_endpoint, session_id, user_prompt, agent_id)
+            agent_response = a2a_response.get("response", "") if isinstance(a2a_response, dict) else str(a2a_response)
+            print("Response from A2A agent client inside invoke funtion: ", agent_response)
+            mcp_input_required = a2a_response.get("input_required") if isinstance(a2a_response, dict) else None
+            print("A2A input required flag from A2A agent client inside invoke funtion: ", mcp_input_required)
+
         #this function is called when agent is deployed in same cluster so we have Below details for thsi type 
         elif service == 'Internal':
             print("inside the Internal agent invocation logic")
@@ -511,37 +659,8 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             else:
                 print("Fetching authentication details for internal agent invocation")
                 auth_details = await fetch_agent_authentication_details(agent_id=agent_id, db_pool=db_pool)
-                if auth_details['auth_type'] == 'oauth' or auth_details['auth_type'] == 'jwt':
-                    auth_details = {
-                        "auth_type": auth_details['auth_type'],
-                        "client_id": auth_details['client_id'],
-                        "client_secret": auth_details['client_secret'],
-                        "token_endpoint": auth_details['token_endpoint']
-                    }
-                    headers = {
-                    "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['client_id']}:{auth_details['client_secret']}:{auth_details['token_endpoint']}",
-                    "Accept": "application/json",
-                    }
-
-                elif auth_details['auth_type'] == 'api_key' or auth_details['auth_type'] == 'bearer':
-                    auth_details = {
-                        "auth_type": auth_details['auth_type'],
-                        "token": auth_details['token']
-                    }
-                    headers = {
-                        "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['token']}",
-                        "Accept": "application/json",
-                    }
-                elif auth_details['auth_type'] == 'basic':
-                    auth_details = {
-                        "auth_type": auth_details['auth_type'],
-                        "username": auth_details['username'],
-                        "password": auth_details['password']
-                    }
-                    headers = {
-                    "Authorization": f"{auth_details['auth_type'].capitalize()} {auth_details['username']}:{auth_details['password']}",
-                    "Accept": "application/json",
-                    }                
+                headers = await build_auth_header(dict(auth_details))
+                print(f"Built auth headers for internal agent: {headers}")
                 
                 # Using form-data style payload to match curl -F behavior.
                 payload = {
@@ -636,7 +755,7 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             #Azure OpenAI API call
             agent_response = invoke_custom_llm(llm,system_prompt, prompt)
             #call the function that will generate the next prompt based on the agentCore response 
-        
+
         if not agent_response:
             raise Exception(f"No response received. Service type '{service}' may be unsupported or the agent returned an empty response.")
 
@@ -647,10 +766,12 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
             try:
                 generate_next_prompt_response = await generate_next_prompt(chat_history[-10:], {"agent_name":agent_name , "capabilities": capabilities, "description": description}, turn_count=turn_count)
             except Exception as prompt_err:
-                raise Exception(f"Failed to generate next prompts: {str(prompt_err)}")
+                print(f"Warning: failed to generate next prompts (non-fatal): {str(prompt_err)}")
+                generate_next_prompt_response = []
 
-        #update the chat history with the user prompt and agent response
-        update_chat_history_response = await update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response)
+        if not (agent_as_mcp or a2a_compliant):
+            #update the chat history with the user prompt and agent response
+            update_chat_history_response = await update_chat_history(runtime_session_id,username,asset_id,user_prompt,agent_response)
         
         translating_data = [
             {
@@ -667,12 +788,12 @@ async def runtime_invocation_handler(root,info,asset_id,agent_runtime_type,usern
         return InvokeAgentRuntimeOutputSchema(
             status_code=200,
             status_message="Invocation successful",
-            data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt_response)
+            data=AgentRuntimeOutputDetails(agent_response=agent_response, next_prompt=generate_next_prompt_response, expected_format=json.dumps(mcp_input_required) if mcp_input_required else None)
         )
     except Exception as e:
         error_msg = str(e) or f"{type(e).__name__} - No details available"
         return InvokeAgentRuntimeOutputSchema(
             status_code=500,
             status_message="Invocation failed",
-            data=AgentRuntimeOutputDetails(agent_response=f"Failed to invoke agent runtime. Error: {error_msg}", next_prompt=[])
+            data=AgentRuntimeOutputDetails(agent_response=f"Failed to invoke agent runtime. Error: {error_msg}", next_prompt=[], expected_format=None)
         )

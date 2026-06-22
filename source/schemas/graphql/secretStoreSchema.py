@@ -21,6 +21,10 @@ class ValidationResults(ObjectType):
 class SaveSecretInput(InputObjectType):
     provider_type = String(required=True)
     region = String(required=True)
+    access_key = String(required=True)
+    secret_key = String(required=True)
+    kms_key = String(required=True)
+    config_mode = String(required=True)
 
 class SaveSecretResponse(ObjectType):
     status_code = Int()

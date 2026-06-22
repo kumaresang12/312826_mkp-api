@@ -2,6 +2,9 @@ from graphene import Mutation, NonNull, JSONString, String, Int
 from schemas.graphql.addManifestToObjectStoreOutputSchema import AddManifestToObjectStoreOutputSchema
 from services.contributeService import upload_to_object_store
 
+from services.auth.agent_contribution_authorization import check_roles_with_response
+from services.auth.contibution_roles import CONTRIBUTOR, ADMIN
+
 class AddManifestToObjectStore(Mutation):
     class Arguments:
         manifest = NonNull(JSONString)
@@ -10,6 +13,7 @@ class AddManifestToObjectStore(Mutation):
         
     Output = AddManifestToObjectStoreOutputSchema
 
+    @check_roles_with_response(AddManifestToObjectStoreOutputSchema, ADMIN, CONTRIBUTOR, unauthorized_kwargs={"status_details":"User not authorized to perform the action", "contribution_id":None, "agent_id":None, "final_manifest":None})
     async def mutate(self, info, **kwargs):
 
         try:

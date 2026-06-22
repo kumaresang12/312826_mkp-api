@@ -1,9 +1,10 @@
 from graphene import Mutation, String, Int, NonNull
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.approveContributionSchema import ApproveContributionOutputSchema
-from services.contributeService import update_approve_status
-from services.fetchSCMConfigService import fetch_scm_config
+from services.contributeService import update_approve_status, get_scm_config_from_app_config
 from services.mcpService import merge_repo_pr
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, REVIEWER
 
 import os
 from dotenv import load_dotenv
@@ -19,18 +20,18 @@ class ApproveContributionMutation(Mutation):
 
     Output = ApproveContributionOutputSchema
 
+    @require_roles_with_response(ApproveContributionOutputSchema, ADMIN, REVIEWER)
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
 
-            scm_details = await fetch_scm_config()
-            scm = scm_details[0]
+            scm = await get_scm_config_from_app_config(db_pool)
 
-            base_url = scm.repo_url
-            organization = scm.organization
-            token_name = scm.token_name
+            base_url = scm["repo_url"]
+            organization = scm["organization"]
+            token_name = scm["token_name"]
 
             MCP_SERVERS = {
                 "MCP_STORE": {
@@ -39,10 +40,7 @@ class ApproveContributionMutation(Mutation):
                 }
             }
 
-            scm_type = {
-                "GitHub Enterprise": "github",
-                "GitLab": "gitlab",
-            }.get(scm.scm_name)
+            scm_type = scm.get("scm_type")
 
             merge_details = await merge_repo_pr(
                 base_url=base_url,

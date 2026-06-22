@@ -1,9 +1,10 @@
 from graphene import Mutation, String, Int, NonNull
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.rejectContributionSchema import RejectContributionOutputSchema
-from services.contributeService import update_reject_status
-from services.fetchSCMConfigService import fetch_scm_config
+from services.contributeService import update_reject_status, get_scm_config_from_app_config
 from services.mcpService import reject_repo_pr
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, REVIEWER
 
 import os
 from dotenv import load_dotenv
@@ -20,18 +21,18 @@ class RejectContributionMutation(Mutation):
 
     Output = RejectContributionOutputSchema
 
+    @require_roles_with_response(RejectContributionOutputSchema, ADMIN, REVIEWER)
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
 
-            scm_details = await fetch_scm_config()
-            scm = scm_details[0]
+            scm = await get_scm_config_from_app_config(db_pool)
 
-            base_url = scm.repo_url
-            organization = scm.organization
-            token_name = scm.token_name
+            base_url = scm["repo_url"]
+            organization = scm["organization"]
+            token_name = scm["token_name"]
 
             MCP_SERVERS = {
                 "MCP_STORE": {
@@ -40,10 +41,7 @@ class RejectContributionMutation(Mutation):
                 }
             }
 
-            scm_type = {
-                "GitHub Enterprise": "github",
-                "GitLab": "gitlab",
-            }.get(scm.scm_name)
+            scm_type = scm.get("scm_type")
 
             reject_details = await reject_repo_pr(
                 base_url=base_url,

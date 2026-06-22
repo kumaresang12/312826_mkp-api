@@ -1,4 +1,6 @@
 import json
+import base64
+import os
 from uuid import uuid4
 
 import graphene
@@ -7,13 +9,14 @@ from graphene.types.generic import GenericScalar
 
 from connector.database.postgresConnector import DBConnectionError, get_db_pool
 from services.contributeService import upload_to_object_store
+from services.secretStore.secretStoreClient import create_secret_in_store
 from schemas.graphql.saveMcpContributionSchema import (
     MCPContributionItem,
     SaveMcpContributionData,
     SaveMcpContributionOutput,
 )
-from services.auth.contribution_authorization import require_save_mcp_contribution_roles
-from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 class SaveMcpContribution(graphene.Mutation):
     class Arguments:
@@ -33,10 +36,16 @@ class SaveMcpContribution(graphene.Mutation):
         updated_by = graphene.String(required=False)
         usage = GenericScalar(required=False)
         manifest = JSONString(required=True)
+        auth_details = graphene.String(required=False)
+        request_headers = graphene.String(required=False)
 
     Output = SaveMcpContributionOutput
 
-    @require_save_mcp_contribution_roles(ADMIN, CONTRIBUTOR, REVIEWER)
+    @require_roles_with_response(
+        SaveMcpContributionOutput,
+        ADMIN, CONTRIBUTOR,
+        unauthorized_kwargs={"data": SaveMcpContributionData(mcp_details=[])},
+    )
     async def mutate(self, info, **kwargs):
         try:
             user = info.context.get("user")
@@ -114,7 +123,36 @@ class SaveMcpContribution(graphene.Mutation):
             usage_json = json.dumps(usage_value) if usage_value is not None else None
             mcp_contribution_id = uuid4()
 
+            auth_details = payload.get("auth_details")
+            if isinstance(auth_details, str):
+                auth_details = auth_details.strip()
+                try:
+                    auth_details = json.loads(base64.b64decode(auth_details).decode("utf-8")) if auth_details else None
+                except Exception as exc:
+                    raise Exception("auth_details must be a valid base64 encoded JSON string") from exc
+
+            has_auth_details = isinstance(auth_details, dict) and len(auth_details) > 0
+
+            request_headers = payload.get("request_headers")
+            if isinstance(request_headers, str):
+                request_headers = request_headers.strip()
+                try:
+                    request_headers = json.loads(base64.b64decode(request_headers).decode("utf-8")) if request_headers else None
+                except Exception as exc:
+                    raise Exception("request_headers must be a valid base64 encoded JSON string")
+
+            has_request_headers = isinstance(request_headers, list) and len(request_headers) > 0
+
             async with db_pool.acquire() as connection:
+                existing_mcp = await connection.fetchval("SELECT 1 FROM neump.mcp WHERE LOWER(name) = LOWER($1) LIMIT 1", payload.get("name"))
+
+                if existing_mcp:
+                    return SaveMcpContributionOutput(
+                        status="failed",
+                        status_message="MCP already exists",
+                        data=SaveMcpContributionData(mcp_details=[]),
+                    )
+
                 async with connection.transaction():
                     try:
                         created = await connection.fetchrow(
@@ -219,7 +257,25 @@ class SaveMcpContribution(graphene.Mutation):
                     if not created:
                         raise Exception("Failed to insert MCP contribution")
 
-                    manifest_path_id = created.get("contribution_id") or created["asset_id"]
+                    manifest_path_id = created.get("contribution_id")
+
+                    if has_auth_details or has_request_headers:
+                        secret_name = f"riaimkp/{os.getenv('ENVIRONMENT')}/mcp/authentication/{created['id']}"
+                        combined_secret_payload = {
+                            "auth_details": auth_details if has_auth_details else {},
+                            "request_headers": request_headers if has_request_headers else [],
+                        }
+
+                        try:
+                            await create_secret_in_store(
+                                name=secret_name,
+                                key_pairs=combined_secret_payload
+                            )
+                        except Exception as secret_err:
+                            raise Exception(f"Secret creation failed: {str(secret_err)}") from secret_err
+
+                        mcp_connection = manifest_content.setdefault("mcp_connection", {})
+                        mcp_connection["secret_store_reference"] = secret_name
 
                     tool_response = await upload_to_object_store(
                         content=manifest_content,
@@ -227,7 +283,10 @@ class SaveMcpContribution(graphene.Mutation):
                         file_path=f"contribution/mcp/{manifest_path_id}/manifest/manifest.json",
                     )
 
-                    if not tool_response:
+                    upload_payload = json.loads(tool_response[0]["text"])
+                    upload_status_code = upload_payload.get("status_code")
+
+                    if int(upload_status_code) >= 400:
                         raise Exception("Manifest upload failed")
 
             mcp_details = [
@@ -275,6 +334,8 @@ mutation SaveMcpContribution {
         runtime: "python3.11",
         usage: {rating: "4.8", total_runs: "10"},
         manifest: "<manifest_json_string>"
+        authDetails: "<auth_details_encoded_string>",
+        requestHeaders: "<request_headers_encoded_string>"
     ) {
         status
         statusMessage
@@ -292,5 +353,4 @@ mutation SaveMcpContribution {
         }
     }
 }
-'''
- 
+''' 

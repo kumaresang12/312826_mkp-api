@@ -77,7 +77,7 @@ async def execute_image_gen(*, repo_url, branch, token, image_name, image_tag, r
                         )
 
                         if contribution_id:
-                            await update_data_object_store(
+                            image_manifest_update_response = await update_data_object_store(
                                 file_path=f"contribution/agent/{contribution_id}/manifest/manifest.json",
                                 file_name="manifest.json",
                                 updates={
@@ -109,10 +109,28 @@ async def execute_image_gen(*, repo_url, branch, token, image_name, image_tag, r
                                     }
                                 }
                             )
+
+                            image_manifest_payload = json.loads(image_manifest_update_response["upload_response"][0]["text"])
+                            image_manifest_status_code = image_manifest_payload.get("status_code")
+                            if image_manifest_status_code is not None and int(image_manifest_status_code) >= 400:
+                                raise Exception("Runtime manifest update failed")
                     build_succeeded = True
                     break
 
                 if status in {"failed", "error", "cancelled"}:
+                    failure_result = None
+                    try:
+                        result_response = await client.get(result_url)
+                        if result_response.status_code < 400:
+                            result_payload = result_response.json()
+                            failure_result = ((result_payload.get("apps") or [{}])[0].get("result") if isinstance(result_payload, dict) else None)
+                    except Exception:
+                        failure_result = None
+
+                    if failure_result:
+                        print(f"Build failure result: {failure_result}")
+                        raise Exception(f"Build failed: {failure_result}")
+
                     raise Exception(f"Build failed for job_id={job_id}")
 
                 await asyncio.sleep(poll_interval_seconds)
@@ -203,51 +221,73 @@ async def run_deploy_source_code_contribution(*, payload):
         except Exception:
             configmap_values = {}
 
-    configmap_items = list(configmap_values.items())[:7]
-    configmap_text = ", ".join([f"{k}:{v}" for k, v in configmap_items])
+    secret_name = f"riaimkp/{os.getenv('ENVIRONMENT')}/agent/authentication/{payload.get('agent_id')}"
+    configmap_items = list(configmap_values.items())
+    configmap_count = len(configmap_items)
+    configmap_text = ", ".join([f"{k}=###{k}###" for k, _ in configmap_items])
 
-    query = (
-        f"Create and deploy helmchart for {app_name} which will be using {payload['image']} "
-        f"as image with {payload['regcred_name']} as registry credential having configmap values {configmap_text} "
-        f"my cluster dns is {payload['dns']} with containerport {payload['port']} and my application "
-        f"should be accessible at path /{payload['ingress_path']}(/|$)(.*) having 2 ingress annotation "
-        f"nginx.ingress.kubernetes.io/rewrite-target: /$2 and kubernetes.io/ingress.class: nginx and tls secret as ingress-ssl-cert "
-        f"for namespace {payload['namespace']}"
-    )
-
-    if payload.get("invoke_path"):
-        query += f" and invoke path {payload['invoke_path']}"
+    if payload.get("has_ui"):
+        query = (
+            f"Create and deploy helmchart for {app_name} which will be using {payload['image']} "
+            f"as image with {payload['regcred_name']} as registry credential having {configmap_count} configmap values {configmap_text} "
+            f"my cluster dns is {payload['dns']} with containerport {payload['port']} and my application "
+            f"should be accessible at path /{payload['ingress_path']}(/|$)(.*) having 2 ingress annotation "
+            f"nginx.ingress.kubernetes.io/rewrite-target: /$2 and kubernetes.io/ingress.class: nginx and tls secret as ingress-ssl-cert "
+            f"for namespace {payload['namespace']}"
+        )
+    else:
+        query = (
+            f"Create and deploy helmchart for {app_name} which will be using {payload['image']} "
+            f"as image with {payload['regcred_name']} as registry credential having {configmap_count} configmap values {configmap_text} "
+            f"with containerport {payload['port']} and my application for namespace {payload['namespace']}"
+        )
 
     helmchart_gen_url = os.getenv("HELMCHART_GEN_URL")
     endpoint = f"{helmchart_gen_url.rstrip('/')}/generateordeploy"
 
-    route = payload["dns"].rstrip("/") + "/" + payload["ingress_path"].strip("/")
-    if payload.get("invoke_path"):
-        route += "/" + payload["invoke_path"].strip("/")
+    request_body = {
+        "query": query,
+        "repo": payload.get("repo"),
+        "branch": payload.get("branch"),
+        "token": payload.get("token"),
+        "base_url": payload.get("base_url"),
+        "secret_name": secret_name,
+        "secret_data": configmap_values,
+    }
 
-    async with httpx.AsyncClient(timeout=120.0) as client:
-        response = await client.post(endpoint, json={"query": query})
-       
+    async with httpx.AsyncClient(timeout=300.0) as client:
+        response = await client.post(endpoint, json=request_body)
+
         response_body = response.json()
         if isinstance(response_body, dict):
             response_status_code = response_body.get("status_code")
+            response_message = response_body.get("data")
 
         if response_status_code is not None and response_status_code != 200:
-            return None
+            return {
+                "route": None,
+                "data": response_message,
+            }
 
-        if response_status_code == 200 and payload.get("update_manifest"):
-            encoded_configmap_values = {}
-            for key, value in (payload.get("configmap_values") or {}).items():
-                encoded_configmap_values[key] = base64.b64encode(str(value).encode("utf-8")).decode("utf-8")
+        if response_status_code == 200:
+            service_name = (response_body.get("service_name") if isinstance(response_body, dict) else None) or app_name
 
-            await update_data_object_store(
+            if payload.get("has_ui"):
+                route = ("https://" + payload["dns"].lstrip("http://").lstrip("https://").rstrip("/") + "/" + payload["ingress_path"].strip("/"))
+            else:
+                route = f"http://{service_name}.{payload.get('namespace')}.svc.cluster.local:{payload.get('port')}"
+
+            if payload.get("invoke_path"):
+                route += "/" + payload["invoke_path"].strip("/")
+
+            manifest_update_response = await update_data_object_store(
                 file_path=f"contribution/agent/{payload['contribution_id']}/manifest/manifest.json",
                 file_name="manifest.json",
                 updates={
                     "deployment": {
                         "service_endpoint": {
                             "base_url": route,
-                            "protocol": "https",
+                            "protocol": "https" if payload.get("has_ui") else "http",
                             "port": payload["port"],
                             "timeout": {
                                 "connect_seconds": 0,
@@ -300,7 +340,7 @@ async def run_deploy_source_code_contribution(*, payload):
                             },
                         },
                         "hasUI": {
-                            "enabled": payload.get("has_ui", False),
+                            "enabled": payload.get("has_ui"),
                             "config": {
                                 "authentication": {
                                     "type": "NA",
@@ -329,9 +369,56 @@ async def run_deploy_source_code_contribution(*, payload):
                             "temperature": "0.2",
                             "max_tokens": 4000
                         },
-                        "configmap_values": encoded_configmap_values,
+                        "vault_reference": secret_name,
                     },
                 },
             )
 
-        return route
+            manifest_payload = json.loads(manifest_update_response["upload_response"][0]["text"])
+            manifest_status_code = manifest_payload.get("status_code")
+
+            if manifest_status_code is not None and int(manifest_status_code) >= 400:
+                return {
+                    "route": None,
+                    "data": "Manifest update failed",
+                }
+
+        return {
+            "route": route,
+            "data": response_message,
+        }
+
+
+async def deploy_chart_from_repo(*, payload):
+    await asyncio.sleep(0)
+
+    app_name = (payload.get("app_name") or "").replace(" ", "").lower()
+
+    helmchart_gen_url = os.getenv("HELMCHART_GEN_URL")
+    endpoint = f"{helmchart_gen_url.rstrip('/')}/clonedeploy"
+
+    request_body = {
+        "chart_name": app_name,
+        "release_name": app_name,
+        "namespace": payload.get("namespace"),
+        "repo": payload.get("repo"),
+        "branch": payload.get("branch"),
+        "token": payload.get("token"),
+        "base_url": payload.get("base_url"),
+        "secret_name": payload.get("secret_name"),
+    }
+
+    request_body = {k: v for k, v in request_body.items() if v is not None}
+
+    try:
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(endpoint, json=request_body)
+
+        response_body = response.json()
+
+        # Success condition
+        return response_body.get("status_code") == 200
+
+    except Exception:
+        # Any failure (network / parsing / etc.)
+        return False

@@ -1,6 +1,8 @@
 import graphene
 import shutil
 from pathlib import Path
+from services.auth.agent_contribution_authorization import check_roles_with_manifest_response
+from services.auth.contibution_roles import CONTRIBUTOR, ADMIN
 
 from schemas.graphql.manifestSchema import (
     ManifestValidationInput,
@@ -18,6 +20,7 @@ class GenerateManifestMutation(graphene.Mutation):
 
     Output = ManifestGenerationResponse
 
+    @check_roles_with_manifest_response(ManifestGenerationResponse, ADMIN, CONTRIBUTOR, unauthorized_kwargs={"isValid": False, "validationErrors":["User not authorized to perform the action"], "warnings":None, "analysis":"User not authorized to perform the action", "recommendations":None, "crdGenerated":False, "kubernetesVersion":None, "kubernetesManifests":None, "generatedFiles":None, "k8sValidation":None, "generationMethod":None})
     async def mutate(root, info, input):
         file_path = Path("/app/k8s_manifests")
         if file_path.exists():

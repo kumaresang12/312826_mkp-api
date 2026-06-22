@@ -68,16 +68,6 @@ spec:
                 secretKeyRef:
                   name: neumpapi-secrets
                   key: FERNET_KEY
-            - name: AWS_ACCESS_KEY_ID
-              valueFrom:
-                secretKeyRef:
-                  name: neumpapi-secrets
-                  key: AWS_ACCESS_KEY_ID 
-            - name: AWS_SECRET_ACCESS_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: neumpapi-secrets
-                  key: AWS_SECRET_ACCESS_KEY
             - name: AZURE_SUBSCRIPTION_ID
               valueFrom:
                 secretKeyRef:

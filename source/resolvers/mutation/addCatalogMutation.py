@@ -7,7 +7,8 @@ from schemas.graphql.addCatalogSchema import (
     AddCatalogResponseType,
     CatalogItemResponseType
 )
-
+from services.auth.check_kcrole_settings import check_roles_data_none
+from services.auth.contibution_roles import ADMIN
 
 class AddCatalog(graphene.Mutation):
 
@@ -16,6 +17,7 @@ class AddCatalog(graphene.Mutation):
 
     Output = AddCatalogResponseType
 
+    @check_roles_data_none(AddCatalogResponseType, ADMIN)
     async def mutate(self, info, input):
 
         try:

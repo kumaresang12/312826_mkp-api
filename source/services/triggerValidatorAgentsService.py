@@ -9,13 +9,12 @@ from services.contributeService import (
     are_all_validators_finished,
     upload_to_object_store,
     update_data_object_store,
+    get_scm_config_from_app_config,
 )
 from services.manifestDetailsService import compliance_check_status_update
-from services.fetchSCMConfigService import fetch_scm_config
 from services.websocketManagerService import ws_manager
 from connector.database import postgresConnector
 import json
-from services.auth.token_service import decrypt_token_if_needed
 import logging
 import os
 from dotenv import load_dotenv
@@ -108,11 +107,11 @@ async def stream( validator_name: str, validation_id: int, *, validator_base_url
                         if not scheme:
                             continue
                 try:
-                    auth_token = decrypt_token_if_needed(access_token)
+                    auth_token = access_token
                 except Exception as e:
                     raise RuntimeError("Validator authentication failed") from e
                 auth_interceptor = BearerTokenAuthInterceptor(auth_token)
-
+                
                 # async with httpx.AsyncClient( timeout=60.0, event_hooks={ "request": [auth_interceptor.intercept] } ) as agent_http_client:
                 httpx_client.event_hooks = { "request": [auth_interceptor.intercept] }
                 client = A2AClient( agent_card=agent_card, httpx_client=httpx_client, )
@@ -173,6 +172,12 @@ async def upload_artifact(event):
             f"/validations/{content['metadata']['validation_id']}"
             f"/report.json"
         ))
+
+    payload = json.loads(tool_response[0]["text"])
+    upload_status_code = payload.get("status_code")
+    if int(upload_status_code) >= 400:
+        raise Exception("Artifact upload failed")
+
     return tool_response
 
 
@@ -196,12 +201,8 @@ async def run_validation_checks( *, compliance_checks, validation_ids, payload, 
 
 async def run_single_check( *, validator_name: str, validation_id: int, validator_base_url: str, payload, db_pool, access_token ):
     try:
-        scm_details = await fetch_scm_config()
-        scm = scm_details[0]
-        scm_type = {
-            "GitHub Enterprise": "github",
-            "GitLab": "gitlab",
-        }.get(scm.scm_name)
+        scm = await get_scm_config_from_app_config(db_pool)
+        scm_type = scm.get("scm_type")
 
         async for raw_event in stream(
             validator_name=validator_name,
@@ -209,7 +210,7 @@ async def run_single_check( *, validator_name: str, validation_id: int, validato
             validator_base_url=validator_base_url,
             repo_url=payload["repo_url"],
             scm_type=scm_type,
-            token=scm.token_name,
+            token=scm["token_name"],
             branch=payload["branch"],
             domains=payload["domains"],
             contribution_id=payload["contribution_id"],
@@ -293,7 +294,7 @@ async def run_single_check( *, validator_name: str, validation_id: int, validato
                 )
 
                 if all_finished:
-                    await update_data_object_store(
+                    manifest_update_response = await update_data_object_store(
                         file_path=f"contribution/agent/{payload['contribution_id']}/manifest/manifest.json",
                         file_name="manifest.json",
                         updates={
@@ -302,6 +303,11 @@ async def run_single_check( *, validator_name: str, validation_id: int, validato
                         },
                         update_handler=compliance_check_status_update,
                     )
+                    
+                    manifest_payload = json.loads(manifest_update_response["upload_response"][0]["text"])
+                    manifest_status_code = manifest_payload.get("status_code")
+                    if manifest_status_code is not None and int(manifest_status_code) >= 400:
+                        raise Exception("Manifest update failed")
 
                     # Clear replay buffer
                     ws_manager.clear_user_buffer(user)

@@ -3,10 +3,11 @@ import os
 from graphene import Mutation, Int, String
 from dotenv import load_dotenv
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
-from services.fetchSCMConfigService import fetch_scm_config
 from services.customRunDeployContribution import image_generation
 from schemas.graphql.imageGenContributionSchema import ImageGenContributionResponseSchema
-from services.contributeService import fetch_agent_details
+from services.contributeService import fetch_agent_details, get_scm_config_from_app_config
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 if os.path.exists(".env"):
     load_dotenv()
@@ -19,6 +20,7 @@ class ImageGenContributionMutation(Mutation):
 
     Output = ImageGenContributionResponseSchema
 
+    @require_roles_with_response(ImageGenContributionResponseSchema, ADMIN, CONTRIBUTOR)
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()
@@ -32,18 +34,11 @@ class ImageGenContributionMutation(Mutation):
                     status_message="Agent not found"
                 )
 
-            scm_details = await fetch_scm_config()
-            if not scm_details:
-                return ImageGenContributionResponseSchema(
-                    status_code=404,
-                    status_message="SCM config not found"
-                )
+            scm = await get_scm_config_from_app_config(db_pool)
+            token = scm["token_name"].strip()
 
-            scm = scm_details[0]
-            token = scm.token_name.strip()
-
-            org_name = (scm.organization or "").strip()
-            agent_name = (agent.get("name") or "").strip().lower().replace(" ", "-")
+            org_name = (scm.get("organization") or "").strip()
+            agent_name = (agent.get("name") or "").strip().lower().replace(" ", "")
 
             image_name = f"{org_name}/{agent_name}" if org_name else agent_name
             image_tag = agent.get("version")

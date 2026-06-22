@@ -1,15 +1,14 @@
-# main.py
 import os
 import uvicorn
-from starlette_graphene3 import GraphQLApp
+import requests
 import threading
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+from starlette_graphene3 import GraphQLApp
 from routes.router import router
 from graphqlSchema import schema
-from services.auth.dependencies import get_current_identity  
-from services.auth.token_service import extract_user_from_token
 from confluent_kafka import Producer
 from config.config import (
     KAFKA_BOOTSTRAP_SERVERS,
@@ -20,7 +19,7 @@ from config.config import (
     BASE_PATH
 )
 
-
+# Kafka Background Polling
 def poll_loop(stop_event: threading.Event, producer_getter):
     """Continuously polls Kafka for delivery callbacks in the background."""
     while not stop_event.is_set():
@@ -28,25 +27,19 @@ def poll_loop(stop_event: threading.Event, producer_getter):
         if producer:
             producer.poll(0.1)
         else:
-            # Avoid tight-looping when Kafka is disabled/unavailable.
             stop_event.wait(0.1)
 
+# FastAPI Lifespan (startup/shutdown)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Kafka is optional: failures here must NOT prevent the API from starting.
     app.state.kafka_producer = None
     app.state.kafka_stop_event = threading.Event()
     app.state.kafka_polling_thread = None
 
     try:
-        kafka_conf = {
-            "linger.ms": 5,
-        }
-
+        kafka_conf = {"linger.ms": 5}
         if KAFKA_BOOTSTRAP_SERVERS:
             kafka_conf["bootstrap.servers"] = KAFKA_BOOTSTRAP_SERVERS
-
-        # Only set optional security fields when provided (avoids invalid None values).
         if KAFKA_SECURITY_PROTOCOL:
             kafka_conf["security.protocol"] = KAFKA_SECURITY_PROTOCOL
         if KAFKA_SASL_MECHANISM:
@@ -68,13 +61,12 @@ async def lifespan(app: FastAPI):
             )
             app.state.kafka_polling_thread.start()
     except Exception as e:
-        # Fail open: the rest of the API should still run.
         app.state.kafka_producer = None
         print(f"Kafka Producer init failed; continuing without Kafka. Error: {e}")
 
-    yield 
+    yield
 
-    # Shutdown: stop polling and flush any pending messages (best effort).
+    # Shutdown: stop polling and flush any pending messages
     try:
         app.state.kafka_stop_event.set()
         t = app.state.kafka_polling_thread
@@ -89,49 +81,84 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(root_path=f"/{BASE_PATH}/marketplace-api", lifespan=lifespan)
 
+# CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[os.getenv("APP_URL"), 'http://localhost:3000'],
+    allow_origins=[os.getenv("APP_URL"), "http://localhost:3000"],
     allow_credentials=True,
-    allow_methods=["GET", "POST","PUT","DELETE","PATCH"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
     allow_headers=["Content-Type", "Authorization", "Accept"],
 )
 
+# REST routes
 app.include_router(router)
 
-async def graphql_context(request: Request):
-    auth_header = request.headers.get("authorization")
-    token = None
-
-    if auth_header and auth_header.startswith("Bearer "):
+# Middleware: Token Validation 
+@app.middleware("http")
+async def require_auth_for_graphql(request: Request, call_next):
+    protected_paths = ("/graphql", "/getcookies")
+    if request.url.path.startswith(protected_paths):
+        auth_header = request.headers.get("authorization")
+        if not auth_header or not auth_header.startswith("Bearer "):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Authorization Bearer token required"},
+            )
         token = auth_header.split(" ", 1)[1]
-
-    elif "access_token" in request.cookies:
-        token = request.cookies.get("access_token")
-    elif "id_token" in request.cookies:
-        token = request.cookies.get("id_token")
-
-    user = None
-
-    if token:
         try:
-            user = extract_user_from_token(token)
-        except Exception as e:
-            user = None
+            # Backend Keycloak token introspection
+            keycloak_url = (
+                f"{os.getenv('KEYCLOAK_BASE_URL')}/realms/{os.getenv('KEYCLOAK_REALM')}"
+                "/protocol/openid-connect/token/introspect"
+            )
+            data = {
+                "token": token,
+                "client_id": os.getenv("KEYCLOAK_CLIENT_ID"),
+                "client_secret": os.getenv("KEYCLOAK_CLIENT_SECRET")
+            }
 
+            resp = requests.post(keycloak_url, data=data)
+            resp.raise_for_status()
+            token_data = resp.json()
+
+            if not token_data.get("active"):
+                raise Exception("Inactive token")
+
+            # Check audience claim
+            expected_aud = os.getenv("KEYCLOAK_CLIENT_ID")
+            aud_claim = token_data.get("aud")
+            if isinstance(aud_claim, list):
+                if expected_aud not in aud_claim:
+                    raise Exception("Token audience invalid")
+            else:
+                if aud_claim != expected_aud:
+                    raise Exception("Token audience invalid")
+
+            # attach user info to request.state
+            request.state.user = {
+                "username": token_data.get("username").split("@")[0],
+                "email": token_data.get("email"),
+                "roles": token_data.get("resource_access", {}).get("marketplace-backend-core", {}).get("roles", [])
+            }
+
+        except Exception:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Invalid or expired token"},
+            )
+    return await call_next(request)
+
+async def graphql_context(request: Request):
     return {
         "request": request,
-        "user": user,
+        "user": getattr(request.state, "user", None),
         "kafka_producer": getattr(request.app.state, "kafka_producer", None),
     }
 
-graphql_app = GraphQLApp(
-    schema,
-    context_value=graphql_context
-)
+
+# GraphQL App
+graphql_app = GraphQLApp(schema, context_value=graphql_context)
 app.mount("/graphql", graphql_app)
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8030, reload=True)
-
-

@@ -1,4 +1,5 @@
 import graphene
+
 from schemas.graphql.appConfigInputSchema import AppConfigType
 
 

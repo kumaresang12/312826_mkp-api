@@ -1,12 +1,12 @@
 from uuid import uuid4
+import json
 from graphene import Mutation, String, Int, Float, NonNull, List, Boolean, JSONString
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.saveContributionSchema import SaveContributionOutputSchema
-from services.contributeService import create_agent, upload_to_object_store
-from services.fetchSCMConfigService import fetch_scm_config
+from services.contributeService import create_agent, upload_to_object_store, get_scm_config_from_app_config
 from services.mcpService import create_repo
-from services.auth.contribution_authorization import require_save_contribution_roles
-from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
 import os
 from dotenv import load_dotenv
@@ -40,19 +40,29 @@ class SaveContributionMutation(Mutation):
 
     Output = SaveContributionOutputSchema
 
-    @require_save_contribution_roles(ADMIN, CONTRIBUTOR, REVIEWER)
+    @require_roles_with_response(
+        SaveContributionOutputSchema,
+        ADMIN, CONTRIBUTOR,
+        unauthorized_kwargs={
+            "status_details": "Unauthorized",
+            "contribution_id": None,
+            "agent_id": None,
+            "repo_url": None,
+            "branch": None,
+            "final_manifest": None,
+        }
+    )
     async def mutate(self, info, **kwargs):
         try:
             db_pool = await get_db_pool()
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
 
-            scm_details = await fetch_scm_config()
-            scm = scm_details[0]
+            scm = await get_scm_config_from_app_config(db_pool)
 
-            base_url = scm.repo_url
-            organization = scm.organization
-            token_name = scm.token_name
+            base_url = scm["repo_url"]
+            organization = scm["organization"]
+            token_name = scm["token_name"]
 
             MCP_SERVERS = {
                 "MCP_STORE": {
@@ -61,10 +71,7 @@ class SaveContributionMutation(Mutation):
                 }
             }
 
-            scm_type = {
-                "GitHub Enterprise": "github",
-                "GitLab": "gitlab",
-            }.get(scm.scm_name)
+            scm_type = scm.get("scm_type")
 
             repo_details = await create_repo(
                 base_url=base_url,
@@ -129,7 +136,10 @@ class SaveContributionMutation(Mutation):
                 file_path= f"contribution/agent/{contribution_id}/manifest/manifest.json"
             )
 
-            if not tool_response:
+            payload = json.loads(tool_response[0]["text"])
+            upload_status_code = payload.get("status_code")
+
+            if int(upload_status_code) >= 400:
                 return SaveContributionOutputSchema(
                     status_code=500,
                     status_message="Failed",

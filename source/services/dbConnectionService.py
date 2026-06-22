@@ -1,8 +1,5 @@
-# services/dbconnectionservice.py
-
 import json
 import logging
-import os
 from connector.mcp.client import get_mcp_client
 
 logger = logging.getLogger(__name__)
@@ -11,7 +8,7 @@ TEST_TABLE = "neump.testconnection"
 
 
 # ============================================================
-# 🔎 MCP Result Parser
+# MCP Result Parser
 # ============================================================
 
 def _parse_mcp_result(result):
@@ -33,28 +30,37 @@ def _parse_mcp_result(result):
 
 
 # ============================================================
-# 🚀 DB Verification Flow (Per-Request Client)
+# DB Verification Flow - Per-Request Client
 # ============================================================
 
 async def verify_db_operations(db_config: dict):
     print("Inside the verify db operation")
+
     validations = []
     overall_status = "success"
     connection_id = None
     test_id = None
 
-    # ✅ Create NEW MCP client per request
+    # Create new MCP client per request
     async with get_mcp_client() as client:
 
         # --------------------------------------------------------
-        # 1️⃣ CONNECT
+        # 1. CONNECT
         # --------------------------------------------------------
         try:
-            db_config["ssl_mode"] = os.getenv("DB_SSL_MODE", "disable")
+            # Send only the arguments accepted by the connect_db MCP tool.
+            # Do not send ssl_mode / sslmode / ssl.
+            connect_payload = {
+                "host": db_config["host"],
+                "port": int(db_config["port"]),
+                "user": db_config["user"],
+                "password": db_config["password"],
+                "database": db_config["database"],
+            }
 
             conn_resp = await client.call_tool(
                 "connect_db",
-                db_config
+                connect_payload,
             )
 
             conn_data = _parse_mcp_result(conn_resp)
@@ -67,8 +73,25 @@ async def verify_db_operations(db_config: dict):
             validations.append({
                 "toolName": "test_db_connection",
                 "status": "success",
-                "message": "Database connection established successfully."
+                "message": "Database connection established successfully.",
             })
+
+        except KeyError as e:
+            missing_key = str(e).strip("'")
+            logger.error(f"Connection config missing required key: {missing_key}")
+
+            return {
+                "status": "failure",
+                "statusCode": 400,
+                "details": {
+                    "overallStatus": "failure",
+                    "validations": [{
+                        "toolName": "test_db_connection",
+                        "status": "failure",
+                        "message": f"Missing required database config key: {missing_key}",
+                    }],
+                },
+            }
 
         except Exception as e:
             logger.error(f"Connection failed: {e}")
@@ -81,13 +104,13 @@ async def verify_db_operations(db_config: dict):
                     "validations": [{
                         "toolName": "test_db_connection",
                         "status": "failure",
-                        "message": str(e)
+                        "message": str(e),
                     }],
                 },
             }
 
         # --------------------------------------------------------
-        # 2️⃣ INSERT
+        # 2. INSERT
         # --------------------------------------------------------
         try:
             insert_result = await client.call_tool(
@@ -97,7 +120,7 @@ async def verify_db_operations(db_config: dict):
                     "table": TEST_TABLE,
                     "data": {
                         "name": "connection-test",
-                        "is_active": True
+                        "is_active": True,
                     },
                     "returning": ["id"],
                 },
@@ -113,7 +136,7 @@ async def verify_db_operations(db_config: dict):
             validations.append({
                 "toolName": "insert_entry",
                 "status": "success",
-                "message": f"Inserted test row with ID {test_id}."
+                "message": f"Inserted test row with ID {test_id}.",
             })
 
         except Exception as e:
@@ -123,11 +146,11 @@ async def verify_db_operations(db_config: dict):
             validations.append({
                 "toolName": "insert_entry",
                 "status": "failure",
-                "message": str(e)
+                "message": str(e),
             })
 
         # --------------------------------------------------------
-        # 3️⃣ READ
+        # 3. READ
         # --------------------------------------------------------
         if test_id:
             try:
@@ -144,12 +167,12 @@ async def verify_db_operations(db_config: dict):
                 rows = _parse_mcp_result(read_result)
 
                 if not rows:
-                    raise Exception("Read operation failed — no row returned")
+                    raise Exception("Read operation failed - no row returned")
 
                 validations.append({
                     "toolName": "get_entry",
                     "status": "success",
-                    "message": f"Fetched test row ID {test_id} successfully."
+                    "message": f"Fetched test row ID {test_id} successfully.",
                 })
 
             except Exception as e:
@@ -159,15 +182,15 @@ async def verify_db_operations(db_config: dict):
                 validations.append({
                     "toolName": "get_entry",
                     "status": "failure",
-                    "message": str(e)
+                    "message": str(e),
                 })
 
         # --------------------------------------------------------
-        # 4️⃣ UPDATE
+        # 4. UPDATE
         # --------------------------------------------------------
         if test_id:
             try:
-                await client.call_tool(
+                update_result = await client.call_tool(
                     "update_rows",
                     {
                         "connection_id": connection_id,
@@ -178,10 +201,15 @@ async def verify_db_operations(db_config: dict):
                     },
                 )
 
+                updated = _parse_mcp_result(update_result)
+
+                if not updated:
+                    raise Exception("Update operation failed")
+
                 validations.append({
                     "toolName": "update_entry",
                     "status": "success",
-                    "message": f"Updated test row ID {test_id} successfully."
+                    "message": f"Updated test row ID {test_id} successfully.",
                 })
 
             except Exception as e:
@@ -191,15 +219,15 @@ async def verify_db_operations(db_config: dict):
                 validations.append({
                     "toolName": "update_entry",
                     "status": "failure",
-                    "message": str(e)
+                    "message": str(e),
                 })
 
         # --------------------------------------------------------
-        # 5️⃣ DELETE
+        # 5. DELETE
         # --------------------------------------------------------
         if test_id:
             try:
-                await client.call_tool(
+                delete_result = await client.call_tool(
                     "delete_rows",
                     {
                         "connection_id": connection_id,
@@ -208,10 +236,15 @@ async def verify_db_operations(db_config: dict):
                     },
                 )
 
+                deleted = _parse_mcp_result(delete_result)
+
+                if not deleted:
+                    raise Exception("Delete operation failed")
+
                 validations.append({
                     "toolName": "delete_entry",
                     "status": "success",
-                    "message": f"Deleted test row ID {test_id} successfully."
+                    "message": f"Deleted test row ID {test_id} successfully.",
                 })
 
             except Exception as e:
@@ -221,7 +254,7 @@ async def verify_db_operations(db_config: dict):
                 validations.append({
                     "toolName": "delete_entry",
                     "status": "failure",
-                    "message": str(e)
+                    "message": str(e),
                 })
 
     return {
@@ -232,4 +265,3 @@ async def verify_db_operations(db_config: dict):
             "validations": validations,
         },
     }
-

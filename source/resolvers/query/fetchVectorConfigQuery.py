@@ -1,9 +1,11 @@
+import json
+
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
-from schemas.graphql.fetchVectorConfigSchema import (
-    VectorConfigModel,
-    fetchVectorConfigOutputSchema
-)
+from schemas.graphql.fetchVectorConfigSchema import fetchVectorConfigOutputSchema
 from services.languageTranslationService import get_agents
+from services.awsVectorSecretManagerService import retrieve_vector_secret
+
+VECTOR_CONFIG_TYPE = "VECTOR_DB_CONFIG"
 
 
 async def fetch_vectorConfig(root, info, **kwargs):
@@ -14,32 +16,52 @@ async def fetch_vectorConfig(root, info, **kwargs):
 
         query = """
             SELECT
-                vector_config_id,
-                vector_type,
-                url,
-                port,
-                username,
+                id,
+                config_data,
                 is_active
-            FROM neump.vector_config;
+            FROM neump.app_configurations
+            WHERE config_type = $1
+              AND is_active = true;
         """
 
         async with db_pool.acquire() as connection:
-            records = await connection.fetch(query)
+            records = await connection.fetch(query, VECTOR_CONFIG_TYPE)
 
-            vectorDetails = [
-                {
-                    "vector_config_id": r["vector_config_id"],
-                    "vector_type": r["vector_type"],
-                    "url": r["url"],
-                    "port": r["port"],
-                    "username": r["username"],
-                    "is_active": r["is_active"],
-                }
-                for r in records
-            ]
+        vectorDetails = []
 
-            translating_fields = ["vector_type"]
-            translated_data = await get_agents(vectorDetails, kwargs.get("lang", "en-English"), translating_fields)
+        for r in records:
+            config_data = r["config_data"]
+
+            if isinstance(config_data, str):
+                config_data = json.loads(config_data)
+
+            actual_username = None
+            actual_password = None
+
+            secret_name = config_data.get("username") or config_data.get("password")
+
+            if secret_name:
+                secret_result = await retrieve_vector_secret(secret_name)
+
+                if secret_result["success"] and secret_result["data"]:
+                    actual_username = secret_result["data"].get("username")
+                    actual_password = secret_result["data"].get("password")
+
+            vectorDetails.append({
+                "vector_config_id": r["id"],
+                "vector_type": config_data.get("vector_type"),
+                "url": config_data.get("url"),
+                "port": config_data.get("port"),
+                "username": actual_username,
+                "password": actual_password,
+                "is_active": r["is_active"],
+            })
+
+        translated_data = await get_agents(
+            vectorDetails,
+            kwargs.get("lang", "en-English"),
+            ["vector_type"]
+        )
 
         return fetchVectorConfigOutputSchema(
             status_code=200,

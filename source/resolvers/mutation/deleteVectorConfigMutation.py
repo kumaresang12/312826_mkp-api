@@ -1,6 +1,11 @@
 import graphene
+
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.deleteVectorConfigSchema import DeleteVectorConfigOutputSchema
+from services.auth.check_kcrole_settings import check_roles_vector_updates
+from services.auth.contibution_roles import ADMIN
+
+VECTOR_CONFIG_TYPE = "VECTOR_DB_CONFIG"
 
 
 class DeleteVectorConfig(graphene.Mutation):
@@ -12,6 +17,7 @@ class DeleteVectorConfig(graphene.Mutation):
 
     Output = DeleteVectorConfigOutputSchema
 
+    @check_roles_vector_updates(DeleteVectorConfigOutputSchema, ADMIN)
     async def mutate(self, info, vector_config_id, username, hard_delete=False):
 
         try:
@@ -23,32 +29,29 @@ class DeleteVectorConfig(graphene.Mutation):
             async with db_pool.acquire() as connection:
 
                 if hard_delete:
-
                     query = """
-                        DELETE FROM neump.vector_config
-                        WHERE vector_config_id = $1
-                        AND username = $2
-                        RETURNING username;
+                        DELETE FROM neump.app_configurations
+                        WHERE id = $1
+                          AND config_type = $2
+                        RETURNING id;
                     """
-
                 else:
-
                     query = """
-                        UPDATE neump.vector_config
-                        SET is_active = false
-                        WHERE vector_config_id = $1
-                        AND username = $2
-                        RETURNING username;
+                        UPDATE neump.app_configurations
+                        SET is_active = false,
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id = $1
+                          AND config_type = $2
+                        RETURNING id;
                     """
 
                 result = await connection.fetchval(
                     query,
                     vector_config_id,
-                    username
+                    VECTOR_CONFIG_TYPE
                 )
 
             if not result:
-
                 return DeleteVectorConfigOutputSchema(
                     success=False,
                     username=None,
@@ -58,13 +61,12 @@ class DeleteVectorConfig(graphene.Mutation):
 
             return DeleteVectorConfigOutputSchema(
                 success=True,
-                username=result,
+                username=username,
                 error_code=None,
                 message="Vector configuration deleted successfully"
             )
 
         except Exception as e:
-
             return DeleteVectorConfigOutputSchema(
                 success=False,
                 username=None,
