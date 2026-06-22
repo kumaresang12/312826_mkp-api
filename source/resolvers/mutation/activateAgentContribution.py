@@ -7,13 +7,13 @@ from services.contributeService import (
     activate_agent_contribution,
     fetch_agent_details,
     fetch_from_object_store,
+    get_scm_config_from_app_config,
 )
 from services.manifestDetailsService import extract_activation_manifest_details, decode_configmap_values
 from services.customRunDeployContribution import deploy_chart_from_repo
 from services.createAgentEmbeddingsService import create_agent_embeddings
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, REVIEWER
-from services.fetchSCMConfigService import fetch_scm_config
 
 
 class ActivateAgentContributionMutation(Mutation):
@@ -38,8 +38,7 @@ class ActivateAgentContributionMutation(Mutation):
                     status_message="Agent not found",
                 )
 
-            scm_details = await fetch_scm_config()
-            scm = scm_details[0]
+            scm = await get_scm_config_from_app_config(db_pool)
 
             repo_name = (agent.get("repo_url")).split("/gitlab/")[1]
 
@@ -53,9 +52,9 @@ class ActivateAgentContributionMutation(Mutation):
                     "namespace": kwargs["namespace"],
                     "repo": repo_name,
                     "branch": agent.get("branch"),
-                    "token": scm.token_name,
-                    "base_url": scm.repo_url,
-                    "secret_name": f"agent-{contribution_id}",
+                    "token": scm["token_name"],
+                    "base_url": scm["repo_url"],
+                    "secret_name": f"riaimkp/{os.getenv('ENVIRONMENT')}/agent/authentication/{agent_id}",
                 }
             )
 

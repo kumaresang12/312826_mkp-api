@@ -4,60 +4,95 @@ import re
 
 from langchain_openai import AzureChatOpenAI
 from langchain_core.messages import HumanMessage
+
 from connector.database.postgresConnector import (
     get_db_pool,
     DBConnectionError
 )
 
-from services.encryption.encryptionData import decrypt_key
+from services.appConfigServicegraphql import (
+    get_config_by_type_and_name
+)
+
 
 async def fetch_llm_config():
+    print("[LLM_CONFIG] Fetching DB pool...")
 
     db_pool = await get_db_pool()
 
-    if isinstance(db_pool, DBConnectionError):
-        raise Exception(str(db_pool.error))
+    print("[LLM_CONFIG] DB pool type:", type(db_pool))
 
-    async with db_pool.acquire() as conn:
+    if isinstance(db_pool, DBConnectionError) or hasattr(db_pool, "error"):
+        print("[LLM_CONFIG] DB pool error:", getattr(db_pool, "error", db_pool))
+        raise Exception(str(getattr(db_pool, "error", db_pool)))
 
-        llm_config = await conn.fetchrow(
-            """
-            SELECT model, endpoint, token
-            FROM neump.llm_config
-            WHERE model = 'gpt-5.2'
-            """
+    print("[LLM_CONFIG] Fetching app config: type=LLM, name=AZUREOPENAI")
+
+    llm_config = await get_config_by_type_and_name(
+        db_pool,
+        "LLM",
+        "AZUREOPENAI"
+    )
+
+    print("[LLM_CONFIG] Raw config type:", type(llm_config))
+    print("[LLM_CONFIG] Config found:", bool(llm_config))
+
+    if llm_config:
+        print("[LLM_CONFIG] Config keys:", list(llm_config.keys()))
+        print("[LLM_CONFIG] config_data:", llm_config.get("config_data"))
+        print(
+            "[LLM_CONFIG] secret_data keys:",
+            list((llm_config.get("secret_data") or {}).keys())
+        )
+        print(
+            "[LLM_CONFIG] token present:",
+            bool((llm_config.get("secret_data") or {}).get("token"))
         )
 
     if not llm_config:
         raise Exception(
-            "Azure OpenAI configuration not found in the database."
+            "Azure OpenAI configuration not found in the configuration store."
         )
 
-    return dict(llm_config)
+    return llm_config
 
 
 def initialize_azure_llm(llm_config):
+    print("[LLM_INIT] Initializing AzureChatOpenAI...")
 
-    endpoint = llm_config.get("endpoint")
-    api_key_raw = llm_config.get("token")
-    deployment_name = llm_config.get("model")
+    config_data = llm_config.get("config_data") or {}
+    secret_data = llm_config.get("secret_data") or {}
 
-    if not endpoint or not api_key_raw or not deployment_name:
+    endpoint = config_data.get("endpoint")
+    deployment_name = config_data.get("model")
+    api_version = config_data.get("version") or "2024-02-15-preview"
+    api_key = secret_data.get("token")
+
+    print("[LLM_INIT] endpoint present:", bool(endpoint))
+    print("[LLM_INIT] deployment_name:", deployment_name)
+    print("[LLM_INIT] api_version:", api_version)
+    print("[LLM_INIT] api_key present:", bool(api_key))
+
+    if not endpoint or not api_key or not deployment_name:
+        print("[LLM_INIT] Missing values:", {
+            "endpoint": bool(endpoint),
+            "api_key": bool(api_key),
+            "deployment_name": bool(deployment_name),
+        })
         raise Exception("Missing Azure OpenAI credentials")
-
-    decrypted, ok = decrypt_key(api_key_raw)
-
-    api_key = decrypted if ok else api_key_raw
 
     llm = AzureChatOpenAI(
         azure_endpoint=endpoint,
         api_key=api_key,
         azure_deployment=deployment_name,
-        api_version="2024-02-15-preview",
+        api_version=api_version,
         temperature=0
     )
 
+    print("[LLM_INIT] AzureChatOpenAI initialized successfully")
+
     return llm
+
 
 SENSITIVE_KEYS = {
     "token",
@@ -85,6 +120,9 @@ URL_KEYS = {
 
 
 def scrub_for_llm(value):
+    """
+    Recursively scrub sensitive data from values before sending to LLM.
+    """
     if isinstance(value, dict):
         scrubbed = {}
 
@@ -126,22 +164,49 @@ async def analyze_manifest_with_llm(
     agent_mode,
     final_output_to_input=None
 ):
-
+    """
+    Analyze manifest with LLM for security and compliance validation.
+    """
+    print("DEBUG [analyze_manifest_with_llm]: Starting analyze_manifest_with_llm")
+    
     llm_config = await fetch_llm_config()
+    
+    if not llm_config:
+        print("ERROR [analyze_manifest_with_llm]: llm_config is None, cannot proceed")
+        return {
+            "summary": "LLM configuration unavailable",
+            "risk_level": "UNKNOWN",
+            "top_issues": ["LLM configuration not found or database error"],
+            "recommendations": ["Check database connectivity and LLM configuration"]
+        }
 
-    llm = initialize_azure_llm(llm_config)
+    print("DEBUG [analyze_manifest_with_llm]: Initializing Azure LLM")
+    try:
+        llm = initialize_azure_llm(llm_config)
+    except Exception as init_error:
+        print(f"ERROR [analyze_manifest_with_llm]: Failed to initialize Azure LLM: {str(init_error)}")
+        import traceback
+        print(f"ERROR [analyze_manifest_with_llm]: Traceback:\n{traceback.format_exc()}")
+        return {
+            "summary": "LLM initialization failed",
+            "risk_level": "UNKNOWN",
+            "top_issues": [str(init_error)],
+            "recommendations": ["Check Azure OpenAI credentials in database"]
+        }
 
+    print("DEBUG [analyze_manifest_with_llm]: Scrubbing manifest data")
     safe_manifest = scrub_for_llm(copy.deepcopy(manifest))
     safe_final_output_to_input = scrub_for_llm(
         copy.deepcopy(final_output_to_input)
     )
+    
     analysis_payload = {
         "agent_name": safe_manifest.get("stepName"),
         "description": safe_manifest.get("description"),
         "agent_mode": agent_mode,
         "input_output": safe_manifest.get("input_output", {}),
         "deployment": safe_manifest.get("deployment", {}),
-        "final_output_to_input": final_output_to_input
+        "final_output_to_input": safe_final_output_to_input
     }
 
     prompt = f"""
@@ -222,15 +287,29 @@ Manifest:
 {json.dumps(analysis_payload, indent=2)}
 """
 
-    response = await llm.ainvoke([
-        HumanMessage(content=prompt)
-    ])
+    print("DEBUG [analyze_manifest_with_llm]: Sending request to LLM")
+    try:
+        response = await llm.ainvoke([
+            HumanMessage(content=prompt)
+        ])
+        print("DEBUG [analyze_manifest_with_llm]: LLM response received")
+    except Exception as llm_error:
+        print(f"ERROR [analyze_manifest_with_llm]: LLM invocation failed: {str(llm_error)}")
+        import traceback
+        print(f"ERROR [analyze_manifest_with_llm]: Traceback:\n{traceback.format_exc()}")
+        return {
+            "summary": "LLM invocation failed",
+            "risk_level": "UNKNOWN",
+            "top_issues": [str(llm_error)],
+            "recommendations": ["Check Azure OpenAI endpoint connectivity"]
+        }
 
     content = response.content
+    print(f"DEBUG [analyze_manifest_with_llm]: Response content type: {type(content)}")
 
     try:
-
         if isinstance(content, list):
+            print("DEBUG [analyze_manifest_with_llm]: Content is list, joining")
             content = "".join(
                 [
                     c.get("text", "")
@@ -240,10 +319,15 @@ Manifest:
                 ]
             )
 
-        return json.loads(content)
+        print(f"DEBUG [analyze_manifest_with_llm]: Parsing JSON response")
+        result = json.loads(content)
+        print("DEBUG [analyze_manifest_with_llm]: JSON parsing successful")
+        return result
 
-    except Exception:
-
+    except Exception as parse_error:
+        print(f"ERROR [analyze_manifest_with_llm]: Failed to parse LLM response: {str(parse_error)}")
+        print(f"DEBUG [analyze_manifest_with_llm]: Raw content: {content}")
+        
         return {
             "summary": "LLM analysis parsing failed",
             "risk_level": "UNKNOWN",
