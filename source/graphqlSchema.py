@@ -66,6 +66,7 @@ from schemas.graphql.mcpConnectContributionSchema import McpConnectContributionO
 from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 from schemas.graphql.validateMcpSchema import ValidateMcpOutput
 from schemas.graphql.fetchSecretDetailsSchema import SecretOutputSchema
+from schemas.graphql.installAgentToIHSchema import InstallAgentToIHOutputSchema
 
 
 #Query
@@ -207,6 +208,7 @@ from resolvers.mutation.saveRegistryConfigMutation import (
     fetch_registry_config_resolver,
 )
 from resolvers.mutation.manifestLanguageTranslationMutation import ManifestLanguageTranslationMutation
+from resolvers.mutation.installAgentToIH import InstallAgentToIHMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -319,5 +321,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     testImagePush = TestImagePushMutation.Field()
     saveRegistryConfig = SaveRegistryConfigMutation.Field()
     manifestLanguageTranslation = ManifestLanguageTranslationMutation.Field()
+    installAgentToIH = InstallAgentToIHMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
