@@ -19,6 +19,7 @@ values:
   MILVUS_HOST:              "ssm:///${ENVIRONMENT}/riai/milvus/host"
   MILVUS_PORT:              "ssm:///${ENVIRONMENT}/riai/milvus/port"
   REDIS_PASSWORD:           "ssm:///${ENVIRONMENT}/riai/redis/password"
+  CLOUD_ENVIRONMENT:        "ssm:///${ENVIRONMENT}/riai/environment/name"
 
   #### From GitHub Secrets #####################################
   CLOUDFRONT_PRIV_KEY:                "secret://MKP_CLOUDFRONT_PRIV_KEY"
