@@ -15,6 +15,7 @@ class LlmconfigGet(BaseModel):
     provider: str
     model: str
     model_description: Optional[str] = None
+    version: Optional[str] = None
     endpoint: Optional[str] = None
     token: str
 

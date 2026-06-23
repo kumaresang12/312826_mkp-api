@@ -7,6 +7,7 @@ class VectorConfigModel(graphene.ObjectType):
     url = graphene.String()
     port = graphene.Int()
     username = graphene.String()
+    password = graphene.String()
     is_active = graphene.Boolean()
 
 

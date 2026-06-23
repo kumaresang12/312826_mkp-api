@@ -19,7 +19,7 @@ EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
 async def catalog_semantic_search(root, info, query: str):
     try:
         # ---------- Milvus connection ----------
-        if not connect_to_milvus():
+        if not await connect_to_milvus():
             return CatalogSearchResponse(
                 status_code=500,
                 status_message="Failed to connect to Milvus",

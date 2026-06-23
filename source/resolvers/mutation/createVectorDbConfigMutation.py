@@ -1,10 +1,12 @@
 import graphene
 from graphene import Mutation
+
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from services.createVectorDbConfig import create_vector_config
 from schemas.graphql.createVectorDbConfigSchema import CreateVectorOutputSchema
 from services.auth.check_kcrole_settings import check_roles_vector
 from services.auth.contibution_roles import ADMIN
+
 
 class CreateVectorConfig(graphene.Mutation):
 
@@ -39,7 +41,6 @@ class CreateVectorConfig(graphene.Mutation):
             )
 
         try:
-
             success, vector_config_id, username_result, error = await create_vector_config(
                 pool,
                 vector_type,
@@ -54,7 +55,7 @@ class CreateVectorConfig(graphene.Mutation):
                     success=False,
                     vector_config_id=None,
                     username=None,
-                    error_code="USERNAME_EXISTS",
+                    error_code="VECTOR_CONFIG_EXISTS",
                     message=error
                 )
 
@@ -67,7 +68,6 @@ class CreateVectorConfig(graphene.Mutation):
             )
 
         except Exception as e:
-
             return CreateVectorOutputSchema(
                 success=False,
                 vector_config_id=None,

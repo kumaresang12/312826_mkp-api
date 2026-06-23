@@ -10,7 +10,7 @@ import os
 from typing import Callable
 from dotenv import load_dotenv
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
-from services.encryption.encryptionData import decrypt_key
+from services.appConfigServicegraphql import get_config_by_type_and_name
 
 if os.path.exists(".env"):
     load_dotenv()
@@ -944,50 +944,25 @@ async def fetch_object_storage_config():
     if isinstance(db_pool, DBConnectionError):
         raise Exception(str(db_pool.error))
 
-    query = """
-        SELECT
-            object_storage_id,
-            storage_type,
-            bucket_name,
-            region,
-            access_key,
-            secret_key,
-            is_active
-        FROM neump.object_storage_config
-        WHERE is_active = TRUE;
-    """
+    storage_config = await get_config_by_type_and_name(db_pool, "OBJECTSTORE", "AWSS3")
 
-    async with db_pool.acquire() as connection:
-        records = await connection.fetch(query)
+    if not storage_config:
+        return []
 
-    object_storage_config = []
-    for r in records:
-        access_key = None
-        secret_key = None
+    config_data = storage_config.get("config_data") or {}
+    secret_data = storage_config.get("secret_data") or {}
 
-        if r["access_key"]:
-            access_key, ok = decrypt_key(r["access_key"])
-            if not ok:
-                raise Exception("Decryption failed for access_key")
-
-        if r["secret_key"]:
-            secret_key, ok = decrypt_key(r["secret_key"])
-            if not ok:
-                raise Exception("Decryption failed for secret_key")
-
-        object_storage_config.append(
-            ObjectStorageConfigModel(
-                object_storage_id=r["object_storage_id"],
-                storage_type=r["storage_type"],
-                bucket_name=r["bucket_name"],
-                region=r["region"],
-                access_key=access_key,
-                secret_key=secret_key,
-                is_active=r["is_active"]
-            )
+    return [
+        ObjectStorageConfigModel(
+            object_storage_id=storage_config.get("id"),
+            storage_type=config_data.get("storage_type"),
+            bucket_name=config_data.get("bucket_name"),
+            region=config_data.get("region"),
+            access_key=secret_data.get("access_key"),
+            secret_key=secret_data.get("secret_key"),
+            is_active=storage_config.get("is_active", True),
         )
-
-    return object_storage_config
+    ]
 
 
 async def get_active_object_storage_context():
@@ -1267,126 +1242,33 @@ async def get_contribution_id_by_agent_id(db_pool, agent_id: int):
         return str(row["contribution_id"])
 
 
-async def fetch_secret_store_tools():
-    secret_store_url = os.getenv("SECRET_STORE_MCP_URL")
-    if not secret_store_url:
-        raise RuntimeError("SECRET_STORE_MCP_URL is not configured")
+async def get_scm_config_from_app_config(pool):
+    scm = await get_config_by_type_and_name(pool, "SCM", "GITLAB")
 
-    mcp_servers = {
-        "MCP_STORE": {
-            "url": f"{secret_store_url}",
-            "transport": "streamable_http"
-        }
+    if not scm:
+        raise ValueError("SCM config not found")
+
+    scm_config_data = scm.get("config_data") or {}
+    scm_secret_data = scm.get("secret_data") or {}
+
+    repo_url = scm_config_data.get("repo_url")
+    organization = scm_config_data.get("organization")
+    token_name = scm_secret_data.get("token")
+    scm_name = scm.get("config_name")
+    scm_type = None
+
+    if scm_name == "GITLAB":
+        scm_type = "gitlab"
+    elif scm_name == "GITHUB_ENTERPRISE":
+        scm_type = "github"
+
+    if not token_name:
+        raise ValueError("Invalid SCM config")
+
+    return {
+        "repo_url": repo_url,
+        "organization": organization,
+        "token_name": token_name,
+        "scm_name": scm_name,
+        "scm_type": scm_type,
     }
-
-    client = MultiServerMCPClient(mcp_servers)
-    tools_list = await client.get_tools()
-    return tools_list
-
-
-async def fetch_secret_store_config():
-    db_pool = await get_db_pool()
-    if isinstance(db_pool, DBConnectionError):
-        raise Exception(str(db_pool.error))
-
-    query = """
-        SELECT
-            secret_store_id,
-            provider_type,
-            region,
-            access_key,
-            secret_key,
-            kms_key,
-            is_active
-        FROM neump.secret_store_config
-        WHERE is_active = TRUE
-        ORDER BY secret_store_id;
-    """
-
-    async with db_pool.acquire() as connection:
-        records = await connection.fetch(query)
-
-    secret_store_configs = []
-    for r in records:
-        access_key = None
-        secret_key = None
-        kms_key = None
-
-        if r["access_key"]:
-            access_key, ok = decrypt_key(r["access_key"])
-            if not ok:
-                raise Exception("Decryption failed for secret store access_key")
-
-        if r["secret_key"]:
-            secret_key, ok = decrypt_key(r["secret_key"])
-            if not ok:
-                raise Exception("Decryption failed for secret store secret_key")
-
-        if r["kms_key"]:
-            kms_key, ok = decrypt_key(r["kms_key"])
-            if not ok:
-                raise Exception("Decryption failed for secret store kms_key")
-
-        secret_store_configs.append(
-            {
-                "secret_store_id": r["secret_store_id"],
-                "provider_type": r["provider_type"],
-                "region": r["region"],
-                "access_key": access_key,
-                "secret_key": secret_key,
-                "kms_key": kms_key,
-                "is_active": r["is_active"],
-            }
-        )
-
-    return secret_store_configs
-
-
-async def get_encoded_secret_store_credentials():
-    secret_store_configs = await fetch_secret_store_config()
-    if not secret_store_configs:
-        raise RuntimeError("No active secret store config found")
-
-    secret_store = secret_store_configs[0]
-    credentials = {
-        "access_key": secret_store.get("access_key"),
-        "secret_key": secret_store.get("secret_key"),
-        "region": secret_store.get("region"),
-        "kms_key_id": secret_store.get("kms_key"),
-    }
-
-    if not credentials["access_key"] or not credentials["secret_key"] or not credentials["region"] or not credentials["kms_key_id"]:
-        raise RuntimeError("Secret store credentials are incomplete")
-
-    return base64.b64encode(json.dumps(credentials).encode()).decode()
-
-
-async def create_secret_in_store(name: str, key_pairs: dict):
-    tools_list = await fetch_secret_store_tools()
-    tools = {tool.name: tool for tool in tools_list}
-
-    if "create_secret" not in tools:
-        raise RuntimeError("create_secret tool not found")
-
-    return await tools["create_secret"].ainvoke(
-        {
-            "credentials": await get_encoded_secret_store_credentials(),
-            "name": name,
-            "key_pairs": key_pairs,
-        }
-    )
-
-
-async def fetch_secret_from_store(name: str):
-    tools_list = await fetch_secret_store_tools()
-    tools = {tool.name: tool for tool in tools_list}
-
-    if "fetch_secrets" not in tools:
-        raise RuntimeError("fetch_secrets tool not found")
-
-    return await tools["fetch_secrets"].ainvoke(
-        {
-            "credentials": await get_encoded_secret_store_credentials(),
-            "name": name,
-        }
-    )

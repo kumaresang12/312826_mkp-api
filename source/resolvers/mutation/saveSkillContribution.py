@@ -1,5 +1,6 @@
 from uuid import uuid4
 import json
+import base64
 import os
 from datetime import datetime, timezone
 
@@ -9,6 +10,7 @@ from dotenv import load_dotenv
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.saveSkillContributionSchema import SaveSkillContributionOutputSchema
 from services.contributeService import create_skill, upload_to_object_store, build_skill_repo_name
+from services.secretStore.secretStoreClient import create_secret_in_store
 from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import create_repo
 from services.auth.contribution_authorization import require_roles_with_response
@@ -255,6 +257,8 @@ class SaveSkillContributionMutation(Mutation):
         catalog_data = List(Int)
         usage = JSONString()
         manifest = NonNull(JSONString)
+        auth_details = String()
+        request_headers = String()
 
     Output = SaveSkillContributionOutputSchema
 
@@ -419,6 +423,38 @@ class SaveSkillContributionMutation(Mutation):
                 domain_names=domain_names,
             )
 
+            auth_details = kwargs.get("auth_details")
+            if isinstance(auth_details, str):
+                auth_details = auth_details.strip()
+                auth_details = json.loads(base64.b64decode(auth_details).decode("utf-8")) if auth_details else None
+
+            request_headers = kwargs.get("request_headers")
+            if isinstance(request_headers, str):
+                request_headers = request_headers.strip()
+                request_headers = json.loads(base64.b64decode(request_headers).decode("utf-8")) if request_headers else None
+
+            has_auth_details = isinstance(auth_details, dict) and len(auth_details) > 0
+            has_request_headers = isinstance(request_headers, list) and len(request_headers) > 0
+
+            if has_auth_details or has_request_headers:
+                secret_name = f"riaimkp/{os.getenv('ENVIRONMENT')}/skill/authentication/{skill_id}"
+                combined_secret_payload = {
+                    "auth_details": auth_details if has_auth_details else {},
+                    "request_headers": request_headers if has_request_headers else [],
+                }
+
+                try:
+                    await create_secret_in_store(
+                        name=secret_name,
+                        key_pairs=combined_secret_payload,
+                    )
+                except Exception as secret_err:
+                    raise Exception(f"Secret creation failed: {str(secret_err)}") from secret_err
+
+                skill_connection = manifest.setdefault("skill_connection", {})
+                skill_connection["secret_store_reference"] = secret_name
+                skill_connection.pop("request_headers_vault_reference", None)
+
             tool_response = await upload_to_object_store(
                 content=manifest,
                 file_name="manifest.json",
@@ -480,6 +516,7 @@ mutation saveSkillContribution {
         catalogData: [10]
         usage: "{\"rating\":\"4.8\",\"total_runs\":\"10\"}"
         manifest: "<manifest json>"
+        authDetails: "<auth_details_encoded_string>"
     ) {
         statusCode
         statusMessage
