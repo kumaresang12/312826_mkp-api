@@ -86,15 +86,19 @@ async def catalog_semantic_search(root, info, query: str):
         row_map = {}
         async with db_pool.acquire() as conn:
             for table_name, ids in table_to_ids.items():
-                rows = await conn.fetch(
-                    f"""
-                    SELECT asset_id, name, description
-                    FROM neump.{table_name}
-                    WHERE asset_id = ANY($1)
-                    """,
-                    ids
-                )
+                published_col = "is_publish" if table_name in ['agent'] else "published"
+                rows = await conn.fetch(f"SELECT asset_id, name, description FROM neump.{table_name} WHERE asset_id = ANY($1) AND {published_col} = true", ids)
                 row_map.update({row["asset_id"]: row for row in rows})
+
+                #rows = await conn.fetch(
+                #    f"""
+                #    SELECT asset_id, name, description
+                #    FROM neump.{table_name}
+                #    WHERE asset_id = ANY($1)
+                #    """,
+                #    ids
+                #)
+                #row_map.update({row["asset_id"]: row for row in rows})
 
         # ---------- Build response (Milvus order preserved) ----------
         search_result = [

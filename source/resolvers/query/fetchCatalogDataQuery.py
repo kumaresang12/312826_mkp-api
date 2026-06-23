@@ -17,7 +17,7 @@ async def fetch_catalog_data_resolver(root, info, **kwargs):
     try:
         pool = await get_db_pool()
 
-        result = await service.fetch_catalog_data(pool)
+        result = await service.fetch_catalog_data(pool, info)
         if result is None:
             return FetchCatalogDataResponseType(
                 status_code=500,
