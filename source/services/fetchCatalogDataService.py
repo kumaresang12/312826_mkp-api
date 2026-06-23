@@ -54,6 +54,7 @@ async def fetch_catalog_data(pool: Pool, info=None):
                         "icon": row["icon"]
                     })
                     catalog_to_data_mapping[cid].append(cd_id)
+            print(catalog_to_data_mapping)
 
             # Get counts by calling fetch query functions for each catalog
             catalog_counts = {}
@@ -65,17 +66,17 @@ async def fetch_catalog_data(pool: Pool, info=None):
                 print(f"Processing catalog_id: {cid}")
                 # Fetch agents count for this catalog_id
                 agents_result = await fetch_agents_query(None, info, catalog_id=cid, limit=1, page=1)
-                agent_count = agents_result.total_count if agents_result and hasattr(agents_result, 'total_count') else 0
+                agent_count = len(agents_result.data) if agents_result and hasattr(agents_result, 'data') and agents_result.data else 0
                 print(f"  Catalog {cid} - Agents: {agent_count}")
                 
                 # Fetch mcps count for this catalog_id
                 mcps_result = await fetch_mcps_query(None, info, catalog_id=cid, limit=1, page=1)
-                mcp_count = mcps_result.total_count if mcps_result and hasattr(mcps_result, 'total_count') else 0
+                mcp_count = len(mcps_result.data) if mcps_result and hasattr(mcps_result, 'data') and mcps_result.data else 0
                 print(f"  Catalog {cid} - MCPs: {mcp_count}")
                 
                 # Fetch skills count for this catalog_id
                 skills_result = await fetch_skills_query(None, info, catalog_id=cid, limit=1, page=1)
-                skill_count = skills_result.total_count if skills_result and hasattr(skills_result, 'total_count') else 0
+                skill_count = len(skills_result.data) if skills_result and hasattr(skills_result, 'data') and skills_result.data else 0
                 print(f"  Catalog {cid} - Skills: {skill_count}")
                 
                 catalog_counts[cid] = {
@@ -93,17 +94,17 @@ async def fetch_catalog_data(pool: Pool, info=None):
                     print(f"Processing catalog_data_id: {cd_id} (catalog_id: {cid})")
                     # Fetch agents count for this catalog_data_id
                     agents_result = await fetch_agents_query(None, info, catalog_id=cid, catalog_data_id=cd_id, limit=1, page=1)
-                    agent_count = agents_result.total_count if agents_result and hasattr(agents_result, 'total_count') else 0
+                    agent_count = len(agents_result.data) if agents_result and hasattr(agents_result, 'data') and agents_result.data else 0
                     print(f"  CatalogData {cd_id} - Agents: {agent_count}")
                     
                     # Fetch mcps count for this catalog_data_id
                     mcps_result = await fetch_mcps_query(None, info, catalog_id=cid, catalog_data_id=cd_id, limit=1, page=1)
-                    mcp_count = mcps_result.total_count if mcps_result and hasattr(mcps_result, 'total_count') else 0
+                    mcp_count = len(mcps_result.data) if mcps_result and hasattr(mcps_result, 'data') and mcps_result.data else 0
                     print(f"  CatalogData {cd_id} - MCPs: {mcp_count}")
                     
                     # Fetch skills count for this catalog_data_id
                     skills_result = await fetch_skills_query(None, info, catalog_id=cid, catalog_data_id=cd_id, limit=1, page=1)
-                    skill_count = skills_result.total_count if skills_result and hasattr(skills_result, 'total_count') else 0
+                    skill_count = len(skills_result.data) if skills_result and hasattr(skills_result, 'data') and skills_result.data else 0
                     print(f"  CatalogData {cd_id} - Skills: {skill_count}")
                     
                     catalog_data_counts[cd_id] = {
