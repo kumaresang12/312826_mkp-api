@@ -89,6 +89,7 @@ jobs:
         MILVUS_HOST=/riai/milvus/host
         MILVUS_PORT=/riai/milvus/port
         REDIS_PASSWORD=/riai/redis/password
+        ENVIRONMENT=/riai/environment/name
       ssm-fail-on-missing: true
 
     secrets:
@@ -132,6 +133,5 @@ jobs:
           "global.config.ENCRYPTION_KEY": "${{ secrets.ENCRYPTION_KEY }}",
           "global.config.HELMCHART_GEN_URL": "${{ secrets.HELMCHART_GEN_URL }}",
           "global.config.FOUNDRY_API_KEY": "${{ secrets.FOUNDRY_API_KEY }}",
-          "global.config.LANGUAGE_TRANSLATE_AGENT_URL": "${{ secrets.LANGUAGE_TRANSLATE_AGENT_URL }}",
-          "global.config.ENVIRONMENT": "${{ secrets.ENVIRONMENT }}"
+          "global.config.LANGUAGE_TRANSLATE_AGENT_URL": "${{ secrets.LANGUAGE_TRANSLATE_AGENT_URL }}"
         }
