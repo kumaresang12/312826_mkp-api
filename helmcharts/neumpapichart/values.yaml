@@ -64,7 +64,6 @@ global:
     # GCP Credentials (The entire JSON content goes here)
     GCP_CREDENTIALS_JSON: ""
     LANGUAGE_TRANSLATE_AGENT_URL: ""
-    INTEGRATION_HUB_BASE_URL: ""
     BACKEND_CORE_AUDIENCE: ""
     IH_TENANT_ID: ""
     ENVIRONMENT: ""
@@ -232,14 +231,10 @@ configmap:
     IMAGE_REGISTRY_PASSWORD: "{{- .Values.global.config.IMAGE_REGISTRY_PASSWORD }}"
     HELMCHART_GEN_URL: "{{- .Values.global.config.HELMCHART_GEN_URL }}"
     LANGUAGE_TRANSLATE_AGENT_URL: "{{- .Values.global.config.LANGUAGE_TRANSLATE_AGENT_URL }}"
-<<<<<<< HEAD
-    INTEGRATION_HUB_BASE_URL: "{{- .Values.global.config.INTEGRATION_HUB_BASE_URL }}"
     BACKEND_CORE_AUDIENCE: "{{- .Values.global.config.BACKEND_CORE_AUDIENCE }}"
     IH_TENANT_ID: "{{- .Values.global.config.IH_TENANT_ID }}"
-=======
     ENVIRONMENT: "{{- .Values.global.config.ENVIRONMENT }}"
     
->>>>>>> dd846aa586f12fa7d82e2aac705b79ddba3e25ed
 
 
 
