@@ -138,7 +138,7 @@ class InstallAgentToIHMutation(graphene.Mutation):
                                                 }
                                             }
                                         }
-                                    
+                        print("payload to IH endpoint:", payload)           
                         try:
                             response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
 
