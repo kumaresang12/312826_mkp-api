@@ -108,6 +108,37 @@ class InstallAgentToIHMutation(graphene.Mutation):
                             failed.append(f"{asset_id}: unknown type '{typ}' — must be Agent, MCP, or Skill")
                             continue
 
+                        # Fetch auth details from neump.agent_authentication to enrich the payload
+                        try:
+                            auth_row = await conn.fetchrow(
+                                """
+                                SELECT aa.auth_type, aa.agentcard_endpoint
+                                FROM neump.agent_authentication aa
+                                JOIN neump.agent a ON a.agent_id = aa.agent_id
+                                WHERE a.asset_id = $1
+                                LIMIT 1
+                                """,
+                                asset_id,
+                            )
+                        except Exception:
+                            auth_row = None
+
+                        if auth_row:
+                            payload["authType"] = auth_row["auth_type"]
+                            agentcard_url = auth_row.get("agentcard_endpoint")
+
+                            if agentcard_url:
+                                payload["agentcarddetails"]["agentAsA2A"]["server"] = {
+                                            "agent_card_path_url": agentcard_url,
+                                            "authentication": {
+                                                "enabled": True,
+                                                "type": payload.get("authType"),
+                                                "headers": {
+                                                    "Content-Type": "application/json"
+                                                }
+                                            }
+                                        }
+                                    
                         try:
                             response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
 
