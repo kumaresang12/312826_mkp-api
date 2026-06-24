@@ -118,6 +118,19 @@ async def execute_image_gen(*, repo_url, branch, token, image_name, image_tag, r
                     break
 
                 if status in {"failed", "error", "cancelled"}:
+                    failure_result = None
+                    try:
+                        result_response = await client.get(result_url)
+                        if result_response.status_code < 400:
+                            result_payload = result_response.json()
+                            failure_result = ((result_payload.get("apps") or [{}])[0].get("result") if isinstance(result_payload, dict) else None)
+                    except Exception:
+                        failure_result = None
+
+                    if failure_result:
+                        print(f"Build failure result: {failure_result}")
+                        raise Exception(f"Build failed: {failure_result}")
+
                     raise Exception(f"Build failed for job_id={job_id}")
 
                 await asyncio.sleep(poll_interval_seconds)
@@ -208,7 +221,7 @@ async def run_deploy_source_code_contribution(*, payload):
         except Exception:
             configmap_values = {}
 
-    secret_name = f"agent-{payload.get('contribution_id')}"
+    secret_name = f"riaimkp/{os.getenv('ENVIRONMENT')}/agent/authentication/{payload.get('agent_id')}"
     configmap_items = list(configmap_values.items())
     configmap_count = len(configmap_items)
     configmap_text = ", ".join([f"{k}=###{k}###" for k, _ in configmap_items])
@@ -244,17 +257,21 @@ async def run_deploy_source_code_contribution(*, payload):
 
     async with httpx.AsyncClient(timeout=300.0) as client:
         response = await client.post(endpoint, json=request_body)
-       
+
         response_body = response.json()
         if isinstance(response_body, dict):
             response_status_code = response_body.get("status_code")
+            response_message = response_body.get("data")
 
         if response_status_code is not None and response_status_code != 200:
-            return None
+            return {
+                "route": None,
+                "data": response_message,
+            }
 
         if response_status_code == 200:
             service_name = (response_body.get("service_name") if isinstance(response_body, dict) else None) or app_name
-    
+
             if payload.get("has_ui"):
                 route = ("https://" + payload["dns"].lstrip("http://").lstrip("https://").rstrip("/") + "/" + payload["ingress_path"].strip("/"))
             else:
@@ -361,9 +378,15 @@ async def run_deploy_source_code_contribution(*, payload):
             manifest_status_code = manifest_payload.get("status_code")
 
             if manifest_status_code is not None and int(manifest_status_code) >= 400:
-                return None
+                return {
+                    "route": None,
+                    "data": "Manifest update failed",
+                }
 
-        return route
+        return {
+            "route": route,
+            "data": response_message,
+        }
 
 
 async def deploy_chart_from_repo(*, payload):

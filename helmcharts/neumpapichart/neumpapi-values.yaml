@@ -55,5 +55,6 @@ global:
     APP_URL: "###APP_URL###"
     BACKEND_CORE_AUDIENCE: "###BACKEND_CORE_AUDIENCE###"
     IH_TENANT_ID: "###IH_TENANT_ID###"
+    ENVIRONMENT: "###ENVIRONMENT###"
   neumpapi:
     image: "###neumpapi###"
