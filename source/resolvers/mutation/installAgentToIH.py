@@ -88,7 +88,7 @@ class InstallAgentToIHMutation(graphene.Mutation):
                 "Skill": "UPDATE neump.skill SET isinstalled = TRUE, last_updated = now() WHERE asset_id = $1",
             }
 
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(timeout=60.0) as client:
                 async with db_pool.acquire() as conn:
                     for entry in agents:
                         asset_id = entry["asset_id"]
@@ -126,6 +126,7 @@ class InstallAgentToIHMutation(graphene.Mutation):
                         if auth_row:
                             payload["authType"] = auth_row["auth_type"]
                             agentcard_url = auth_row.get("agentcard_endpoint")
+                            print(f"[installAgentToIH] auth_row for {asset_id}: auth_type={auth_row['auth_type']}, agentcard_endpoint={agentcard_url}")
 
                             if agentcard_url:
                                 payload["agentcarddetails"]["agentAsA2A"]["server"] = {
@@ -138,6 +139,9 @@ class InstallAgentToIHMutation(graphene.Mutation):
                                                 }
                                             }
                                         }
+                        else:
+                            print(f"[installAgentToIH] No auth record found in neump.agent_authentication for asset_id={asset_id}")
+
                         print("payload to IH endpoint:", payload)           
                         try:
                             response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
