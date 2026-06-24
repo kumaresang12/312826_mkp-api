@@ -4,21 +4,30 @@ from graphene.types.generic import GenericScalar
 
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.installAgentToIHSchema import InstallAgentToIHOutputSchema
-from config.config import APP_URL, BACKEND_CORE_AUDIENCE
+from config.config import APP_URL, BACKEND_CORE_AUDIENCE, IH_TENANT_ID
 from services.tokenExchangeService import exchange_token
 
 IH_ENDPOINT = APP_URL.rstrip("/") + "/riai/integration-hub/v1/agents?manifest_type=marketplace"
 
 # Parse the audience string: split by ",", keep only entries prefixed with "IH@", extract the value after "@"
 # BACKEND_CORE_AUDIENCE = "IH@integration-hub-backend-core,canvas@canvas-backend-core"
-# IH_KEYCLOAK_CLIENT_ID = next(
-#     (entry.strip().split("@", 1)[1] for entry in BACKEND_CORE_AUDIENCE.split(",")
-#      if entry.strip().split("@", 1)[0] == "IH"),
-#     None,
-# )
-
-IH_KEYCLOAK_CLIENT_ID = "integration-hub-backend-core" 
-IH_TENANT_ID = "ihtenant1"
+def _resolve_ih_client_id() -> str:
+    if not BACKEND_CORE_AUDIENCE:
+        raise ValueError(
+            "BACKEND_CORE_AUDIENCE env var is not set; "
+            "cannot resolve IH Keycloak client ID."
+        )
+    client_id = next(
+        (entry.strip().split("@", 1)[1] for entry in BACKEND_CORE_AUDIENCE.split(",")
+         if entry.strip().split("@", 1)[0] == "IH"),
+        None,
+    )
+    if not client_id:
+        raise ValueError(
+            f"No 'Integrationhub' entry found in BACKEND_CORE_AUDIENCE='{BACKEND_CORE_AUDIENCE}'; "
+            "cannot resolve IH Keycloak client ID."
+        )
+    return client_id
 
 class AssetInstallInput(graphene.InputObjectType):
     asset_id   = graphene.String(required=True)    # e.g. "agent_1", "mcp_1", "skill_1"
@@ -46,6 +55,11 @@ class InstallAgentToIHMutation(graphene.Mutation):
 
     async def mutate(self, info, **kwargs):
         try:
+            if not IH_TENANT_ID:
+                raise ValueError("IH_TENANT_ID env var is not set or is empty.")
+
+            ih_client_id = _resolve_ih_client_id()
+
             db_pool = await get_db_pool()
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
@@ -53,7 +67,7 @@ class InstallAgentToIHMutation(graphene.Mutation):
             request = info.context.get("request")
 
             async with httpx.AsyncClient(timeout=30.0) as exchange_client:
-                ih_exchange_token = await exchange_token(request, IH_KEYCLOAK_CLIENT_ID, exchange_client)
+                ih_exchange_token = await exchange_token(request, ih_client_id, exchange_client)
 
             headers = {
                 "accept": "application/json",
