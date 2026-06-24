@@ -1,14 +1,24 @@
-import os
 import httpx
 import graphene
 from graphene.types.generic import GenericScalar
 
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.installAgentToIHSchema import InstallAgentToIHOutputSchema
-from config.config import INTEGRATION_HUB_BASE_URL, IH_TENANT_ID
+from config.config import APP_URL, BACKEND_CORE_AUDIENCE
+from services.tokenExchangeService import exchange_token
 
-IH_ENDPOINT = INTEGRATION_HUB_BASE_URL.rstrip("/") + "/riai/integration-hub/v1/agents?manifest_type=marketplace"
+IH_ENDPOINT = APP_URL.rstrip("/") + "/riai/integration-hub/v1/agents?manifest_type=marketplace"
 
+# Parse the audience string: split by ",", keep only entries prefixed with "IH@", extract the value after "@"
+# BACKEND_CORE_AUDIENCE = "IH@integration-hub-backend-core,canvas@canvas-backend-core"
+# IH_KEYCLOAK_CLIENT_ID = next(
+#     (entry.strip().split("@", 1)[1] for entry in BACKEND_CORE_AUDIENCE.split(",")
+#      if entry.strip().split("@", 1)[0] == "IH"),
+#     None,
+# )
+
+IH_KEYCLOAK_CLIENT_ID = "integration-hub-backend-core" 
+IH_TENANT_ID = "ihtenant1"
 
 class AssetInstallInput(graphene.InputObjectType):
     asset_id   = graphene.String(required=True)    # e.g. "agent_1", "mcp_1", "skill_1"
@@ -40,17 +50,14 @@ class InstallAgentToIHMutation(graphene.Mutation):
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
 
-            # Forward the caller's Bearer token to the IH API
-            request     = info.context.get("request")
-            auth_header = request.headers.get("authorization", "") if request else ""
-            auth_token  = auth_header.removeprefix("Bearer ").strip()
+            request = info.context.get("request")
 
-            if not auth_token:
-                raise ValueError("Authorization token is required to call the IntegrationHub API")
+            async with httpx.AsyncClient(timeout=30.0) as exchange_client:
+                ih_exchange_token = await exchange_token(request, IH_KEYCLOAK_CLIENT_ID, exchange_client)
 
             headers = {
                 "accept": "application/json",
-                "authorization": f"Bearer {auth_token}",
+                "authorization": f"Bearer {ih_exchange_token}",
                 "content-type": "application/json",
                 "tenant-id": IH_TENANT_ID,
             }
@@ -109,6 +116,11 @@ class InstallAgentToIHMutation(graphene.Mutation):
                 failed=failed,
             )
 
+        except PermissionError as e:
+            return InstallAgentToIHOutputSchema(
+                status_code=403,
+                status_message=str(e),
+            )
         except Exception as e:
             print(f"Error in installAgentToIH mutation: {e}")
             return InstallAgentToIHOutputSchema(
