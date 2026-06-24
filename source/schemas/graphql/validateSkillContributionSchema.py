@@ -3,7 +3,6 @@ import graphene
 
 class SkillValidationViolation(graphene.ObjectType):
     section = graphene.String()
-    line = graphene.Int()
     message = graphene.String()
 
 
