@@ -118,6 +118,8 @@ from resolvers.query.fetchDepartmentCatalogQuery import fetch_department_catalog
 from resolvers.query.authAgentQuery import AuthAgentQuery
 from resolvers.query.fetchMcpContributions import fetch_mcp_contributions
 from resolvers.query.mcpConnectContribution import mcp_connect_contribution
+from resolvers.query.deptDetailsQuery import DeptDetailsQuery
+from resolvers.query.agentDetailsQuery import AgentQuery
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
@@ -178,6 +180,7 @@ from resolvers.mutation.updateMcpStatusContribution import UpdateMcpStatusContri
 from resolvers.mutation.activateMcpContribution import ActivateMcpContribution
 from resolvers.mutation.packageUpdateDeployStatusMutation import PackageUpdateDeployStatusMutation
 from resolvers.mutation.addManifestToObjectStoreMutation import AddManifestToObjectStore
+from resolvers.mutation.addManifestAndConfigToObjectStoreMutation import AddManifestAndConfigToObjectStore
 from resolvers.mutation.approveDeployedAgentMutation import ApproveDeployedAgentMutation
 from resolvers.mutation.containerRegistryMutation import (
     TestRegistryConnectivityMutation,
@@ -190,7 +193,7 @@ from resolvers.mutation.saveRegistryConfigMutation import (
 )
 from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 
-class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
+class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,AgentQuery,DeptDetailsQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
     fetchSolutions = graphene.Field(SolutionOutputSchema, resolver=fetch_solutions)
     fetchEcosystemPartner = graphene.Field(EcosystemOutputSchema, resolver=fetch_ecosystem_partner)
@@ -283,6 +286,7 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     activateMcpContribution = ActivateMcpContribution.Field()
     packageUpdateDeployStatus = PackageUpdateDeployStatusMutation.Field()
     addManifestToObjectStore = AddManifestToObjectStore.Field()
+    addManifestAndConfigToObjectStore = AddManifestAndConfigToObjectStore.Field()
     approveDeployedAgent = ApproveDeployedAgentMutation.Field()
     testRegistryConnectivity = TestRegistryConnectivityMutation.Field()
     testImagePull = TestImagePullMutation.Field()
