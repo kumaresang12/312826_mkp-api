@@ -68,6 +68,7 @@ class InstallAgentToIHMutation(graphene.Mutation):
 
             async with httpx.AsyncClient(timeout=30.0) as exchange_client:
                 ih_exchange_token = await exchange_token(request, ih_client_id, exchange_client)
+                print(f"Successfully exchanged token for IH audience '{ih_client_id}'", ih_exchange_token)
 
             headers = {
                 "accept": "application/json",
