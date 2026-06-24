@@ -325,4 +325,4 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     manifestLanguageTranslation = ManifestLanguageTranslationMutation.Field()
     installAgentToIH = InstallAgentToIHMutation.Field()
 
-schema = graphene.Schema(query=Query, mutation=Mutation) 
+schema = graphene.Schema(query=Query, mutation=Mutation)

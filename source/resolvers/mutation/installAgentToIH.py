@@ -49,7 +49,7 @@ class InstallAgentToIHMutation(graphene.Mutation):
     """
 
     class Arguments:
-        assets = graphene.List(graphene.NonNull(AssetInstallInput), required=True)
+        assets = graphene.List(AssetInstallInput, required=True)
 
     Output = InstallAgentToIHOutputSchema
 
