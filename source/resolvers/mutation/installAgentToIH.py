@@ -1,4 +1,5 @@
 import httpx
+import json as _json
 import graphene
 from graphene.types.generic import GenericScalar
 
@@ -93,6 +94,15 @@ class InstallAgentToIHMutation(graphene.Mutation):
                         asset_id = entry["asset_id"]
                         typ      = entry["type"]
                         payload  = entry["ih_payload"]
+
+                        # GenericScalar may deserialize the value as a JSON string;
+                        # ensure it is always a dict before posting to the IH API.
+                        if isinstance(payload, str):
+                            try:
+                                payload = _json.loads(payload)
+                            except _json.JSONDecodeError as je:
+                                failed.append(f"{asset_id}: ih_payload is not valid JSON – {je}")
+                                continue
 
                         if typ not in _DB_UPDATE:
                             failed.append(f"{asset_id}: unknown type '{typ}' — must be Agent, MCP, or Skill")
