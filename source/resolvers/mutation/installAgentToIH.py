@@ -68,8 +68,25 @@ class InstallAgentToIHMutation(graphene.Mutation):
             request = info.context.get("request")
 
             async with httpx.AsyncClient(timeout=30.0) as exchange_client:
-                ih_exchange_token = await exchange_token(request, ih_client_id, exchange_client)
-                print(f"Successfully exchanged token for IH audience '{ih_client_id}'", ih_exchange_token)
+                try:
+                    ih_exchange_token = await exchange_token(request, ih_client_id, exchange_client)
+                    print(f"Successfully exchanged token for IH audience '{ih_client_id}': {ih_exchange_token}")
+                except httpx.HTTPStatusError as e:
+                    print(f"[installAgentToIH] Token exchange failed: {e.response.status_code} – {e.response.text}")
+                    return InstallAgentToIHOutputSchema(
+                        status_code=403,
+                        status_message=f"Failed to generate access token for IntegrationHub. Please contact your administrator. (Keycloak returned {e.response.status_code} for audience '{ih_client_id}')",
+                        succeeded=[],
+                        failed=[f"token_exchange: {e.response.text}"],
+                    )
+                except Exception as e:
+                    print(f"[installAgentToIH] Token exchange error: {e}")
+                    return InstallAgentToIHOutputSchema(
+                        status_code=500,
+                        status_message=f"Failed to generate access token for IntegrationHub: {str(e)}",
+                        succeeded=[],
+                        failed=[f"token_exchange: {str(e)}"],
+                    )
 
             headers = {
                 "accept": "application/json",
@@ -83,16 +100,16 @@ class InstallAgentToIHMutation(graphene.Mutation):
             failed    = []
 
             _DB_UPDATE = {
-                "Agent": "UPDATE neump.agent SET isinstalled = TRUE, updated_at = now() WHERE asset_id = $1",
-                "MCP":   "UPDATE neump.mcp   SET isinstalled = TRUE, last_updated = now() WHERE asset_id = $1",
-                "Skill": "UPDATE neump.skill SET isinstalled = TRUE, last_updated = now() WHERE asset_id = $1",
+                "Agent": "UPDATE neump.agent SET is_ih_registered = TRUE, updated_at = now() WHERE asset_id = $1",
+                "MCP":   "UPDATE neump.mcp   SET is_ih_registered = TRUE, last_updated = now() WHERE asset_id = $1",
+                "Skill": "UPDATE neump.skill SET is_ih_registered = TRUE, last_updated = now() WHERE asset_id = $1",
             }
 
             async with httpx.AsyncClient(timeout=60.0) as client:
                 async with db_pool.acquire() as conn:
                     for entry in agents:
                         asset_id = entry["asset_id"]
-                        typ      = entry["type"]
+                        asset_type      = entry["type"]
                         payload  = entry["ih_payload"]
 
                         # GenericScalar may deserialize the value as a JSON string;
@@ -104,8 +121,8 @@ class InstallAgentToIHMutation(graphene.Mutation):
                                 failed.append(f"{asset_id}: ih_payload is not valid JSON – {je}")
                                 continue
 
-                        if typ not in _DB_UPDATE:
-                            failed.append(f"{asset_id}: unknown type '{typ}' — must be Agent, MCP, or Skill")
+                        if asset_type not in _DB_UPDATE:
+                            failed.append(f"{asset_id}: unknown type '{asset_type}' — must be Agent, MCP, or Skill")
                             continue
 
                         # Fetch auth details from neump.agent_authentication to enrich the payload
@@ -126,7 +143,6 @@ class InstallAgentToIHMutation(graphene.Mutation):
                         if auth_row:
                             payload["authType"] = auth_row["auth_type"]
                             agentcard_url = auth_row.get("agentcard_endpoint")
-                            print(f"[installAgentToIH] auth_row for {asset_id}: auth_type={auth_row['auth_type']}, agentcard_endpoint={agentcard_url}")
 
                             if agentcard_url:
                                 payload["agentcarddetails"]["agentAsA2A"]["server"] = {
@@ -145,12 +161,13 @@ class InstallAgentToIHMutation(graphene.Mutation):
                         print("payload to IH endpoint:", payload)           
                         try:
                             response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
+                            print("ih response", response)
 
                             if response.status_code not in (200, 201):
-                                failed.append(f"{asset_id}: IH status {response.status_code} – {response.text}")
+                                failed.append(f"{asset_id}: Installation failed — IntegrationHub returned HTTP {response.status_code}.")
                                 continue
 
-                            await conn.execute(_DB_UPDATE[typ], asset_id)
+                            await conn.execute(_DB_UPDATE[asset_type], asset_id)
                             succeeded.append(asset_id)
 
                         except Exception as entry_err:
@@ -187,3 +204,13 @@ class InstallAgentToIHMutation(graphene.Mutation):
                 status_code=500,
                 status_message=str(e),
             )
+
+'''
+mutation InstallAgentToIH{
+  installAgentToIH(assets:[{asset1_details}, {asset2_details}]) {
+    statusCode
+    statusMessage
+    failed
+  }
+}
+'''
