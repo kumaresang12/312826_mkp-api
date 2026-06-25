@@ -15,7 +15,6 @@ from urllib.parse import urlparse, urljoin, urlencode
 from urllib.request import Request, urlopen
 
 from dotenv import load_dotenv
-import graphene
 from graphene import Mutation, Int, NonNull
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
@@ -32,7 +31,6 @@ from services.contributeService import (
 from services.fetchSCMConfigService import fetch_scm_config
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
-from services.languageTranslationService import get_agents
 
 
 if os.path.exists(".env"):
@@ -952,7 +950,6 @@ async def clone_repo(
 class ValidateSkillContributionMutation(Mutation):
     class Arguments:
         skill_id = NonNull(Int)
-        lang = graphene.String(default_value="en-English")
 
     Output = ValidateSkillContributionOutputSchema
 
@@ -974,30 +971,6 @@ class ValidateSkillContributionMutation(Mutation):
             or ((user.get("email") or "").split("@")[0] if isinstance(user, dict) else None)
         ) if isinstance(user, dict) else None
 
-        lang = kwargs.get("lang", "en-English")
-
-        async def translate_response(status_message, result, violations_list):
-            """Translate statusMessage, result, and violations to target language."""
-            # Translate status_message and result
-            status_result_data = [{"status_message": status_message, "result": result}]
-            translated_status_result = await get_agents(status_result_data, lang, ["status_message", "result"])
-            translated_status_result = translated_status_result[0] if translated_status_result else {}
-
-            translated_status_message = translated_status_result.get("status_message", status_message)
-            translated_result = translated_status_result.get("result", result)
-
-            # Translate violations messages
-            translated_violations = []
-            if violations_list:
-                violations_data = [{"message": v.message} for v in violations_list]
-                translated_violations_data = await get_agents(violations_data, lang, ["message"])
-                
-                for i, v in enumerate(violations_list):
-                    translated_msg = translated_violations_data[i].get("message", v.message) if i < len(translated_violations_data) else v.message
-                    translated_violations.append(SkillValidationViolation(section=v.section, message=translated_msg))
-            
-            return translated_status_message, translated_result, translated_violations
-
         def add_violation(section, message):
             violations.append(SkillValidationViolation(section=section, message=message))
 
@@ -1008,15 +981,12 @@ class ValidateSkillContributionMutation(Mutation):
 
             skill_details = await fetch_skill_details(db_pool, kwargs["skill_id"])
             if not skill_details:
-                t_status_message, t_result, t_violations = await translate_response(
-                    "Skill contribution not found", "FAIL", violations
-                )
                 return ValidateSkillContributionOutputSchema(
                     status_code=404,
-                    status_message=t_status_message,
-                    result=t_result,
+                    status_message="Skill contribution not found",
+                    result="FAIL",
                     skill_id=kwargs["skill_id"],
-                    violations=t_violations,
+                    violations=violations,
                 )
 
             db_contribution_id = str(skill_details.get("contribution_id") or "")
@@ -1024,15 +994,12 @@ class ValidateSkillContributionMutation(Mutation):
             skill_type = (skill_details.get("type") or "").strip().lower()
 
             if skill_type == "deployed":
-                t_status_message, t_result, t_violations = await translate_response(
-                    "Use validateDeployedSkillContribution for deployed skill validation", "FAIL", violations
-                )
                 return ValidateSkillContributionOutputSchema(
                     status_code=400,
-                    status_message=t_status_message,
-                    result=t_result,
+                    status_message="Use validateDeployedSkillContribution for deployed skill validation",
+                    result="FAIL",
                     skill_id=kwargs["skill_id"],
-                    violations=t_violations,
+                    violations=violations,
                 )
 
             scm_details = await fetch_scm_config()
@@ -1110,15 +1077,12 @@ class ValidateSkillContributionMutation(Mutation):
             )
 
             if not updated:
-                t_status_message, t_result, t_violations = await translate_response(
-                    "Failed to update skill validation status", result, violations
-                )
                 return ValidateSkillContributionOutputSchema(
                     status_code=500,
-                    status_message=t_status_message,
-                    result=t_result,
+                    status_message="Failed to update skill validation status",
+                    result=result,
                     skill_id=kwargs["skill_id"],
-                    violations=t_violations,
+                    violations=violations,
                 )
 
             manifest_path = f"contribution/skill/{contribution_id}/manifest/manifest.json"
@@ -1134,39 +1098,23 @@ class ValidateSkillContributionMutation(Mutation):
                 },
             )
 
-            t_status_message, t_result, t_violations = await translate_response(
-                "Skill validation completed", result, violations
-            )
             return ValidateSkillContributionOutputSchema(
                 status_code=200,
-                status_message=t_status_message,
-                result=t_result,
+                status_message="Skill validation completed",
+                result=result,
                 skill_id=kwargs["skill_id"],
-                violations=t_violations,
+                violations=violations,
             )
 
         except Exception as e:
             _print_validation_error("skill validation mutation failed", e)
-            try:
-                t_status_message, t_result, t_violations = await translate_response(
-                    f"Skill validation failed: {str(e)}", "FAIL", violations
-                )
-                return ValidateSkillContributionOutputSchema(
-                    status_code=500,
-                    status_message=t_status_message,
-                    result=t_result,
-                    skill_id=kwargs.get("skill_id"),
-                    violations=t_violations,
-                )
-            except Exception:
-                # If translation fails, return untranslated response
-                return ValidateSkillContributionOutputSchema(
-                    status_code=500,
-                    status_message=f"Skill validation failed: {str(e)}",
-                    result="FAIL",
-                    skill_id=kwargs.get("skill_id"),
-                    violations=violations,
-                )
+            return ValidateSkillContributionOutputSchema(
+                status_code=500,
+                status_message=f"Skill validation failed: {str(e)}",
+                result="FAIL",
+                skill_id=kwargs.get("skill_id"),
+                violations=violations,
+            )
         finally:
             if temp_dir and temp_dir.exists():
                 shutil.rmtree(temp_dir, ignore_errors=True)
