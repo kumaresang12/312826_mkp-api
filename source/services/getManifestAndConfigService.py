@@ -17,7 +17,19 @@ async def get_manifest_and_config(data):
         "agent_103"
     }
 
-    config = (await fetch_object_storage_config())[0]
+    configs = await fetch_object_storage_config()
+
+    print(" STORAGE CONFIGS ")
+    print(configs)
+
+    if not configs:
+        return {
+            "status": "FAILED",
+            "status_message": "No active storage config found",
+            "data": []
+        }
+
+    config = configs[0]
 
     encoded_creds = base64.b64encode(
         json.dumps({
@@ -32,27 +44,36 @@ async def get_manifest_and_config(data):
 
     async with Client(os.getenv("STORAGE_MCP_URL")) as client:
 
-        result = await S3Connector(
+        connection = await S3Connector(
             client,
             config.storage_type,
             encoded_creds
         ).check_connection()
 
-        if result["status_code"] != 200:
+        print(" CONNECTION RESULT ")
+        print(connection)
+
+        if connection["status_code"] != 200:
             return {
                 "status": "FAILED",
-                "status_message": result["message"],
+                "status_message": connection["message"],
                 "data": []
             }
 
         for item in data:
 
+            print("===== PROCESSING AGENT =====")
+            print(item)
+
             if item["asset_id"] not in TARGET_ASSETS:
+                print(f"Skipping {item['asset_id']}")
                 continue
 
             try:
 
                 contribution_id = item["contribution_id"]
+
+                print(f"Fetching manifest/config for {contribution_id}")
 
                 manifest_file = await client.call_tool(
                     "read_file",
@@ -91,8 +112,23 @@ async def get_manifest_and_config(data):
                     ]
                 })
 
-            except Exception:
-                continue
+                print(f"Successfully fetched {item['asset_id']}")
+
+            except Exception as e:
+
+                print(f"Failed for {item['asset_id']}")
+                print(str(e))
+
+                results.append({
+                    "asset_id": item["asset_id"],
+                    "a2a_compliant": item["a2a_compliant"],
+                    "data": [],
+                    "fetch_status": "FAILED",
+                    "fetch_message": str(e)
+                })
+
+    print(" SERVICE 2 OUTPUT ")
+    print(results)
 
     return {
         "status": "SUCCESS",

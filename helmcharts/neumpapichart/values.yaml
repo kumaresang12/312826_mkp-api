@@ -56,9 +56,6 @@ global:
     HELMCHART_GEN_URL: ""
     CLOUDFRONT_PRIV_KEY: ""
     FOUNDRY_API_KEY: ""
-    # AWS Credentials
-    AWS_ACCESS_KEY_ID: ""
-    AWS_SECRET_ACCESS_KEY: ""
     # Azure Credentials
     AZURE_SUBSCRIPTION_ID: ""
     AZURE_TENANT_ID: ""
@@ -66,6 +63,8 @@ global:
     AZURE_CLIENT_SECRET: ""
     # GCP Credentials (The entire JSON content goes here)
     GCP_CREDENTIALS_JSON: ""
+    LANGUAGE_TRANSLATE_AGENT_URL: ""
+    ENVIRONMENT: ""
 
 deployment:
   # Annotations to add to deployment
@@ -229,6 +228,9 @@ configmap:
     IMAGE_REGISTRY_USERNAME: "{{- .Values.global.config.IMAGE_REGISTRY_USERNAME }}"
     IMAGE_REGISTRY_PASSWORD: "{{- .Values.global.config.IMAGE_REGISTRY_PASSWORD }}"
     HELMCHART_GEN_URL: "{{- .Values.global.config.HELMCHART_GEN_URL }}"
+    LANGUAGE_TRANSLATE_AGENT_URL: "{{- .Values.global.config.LANGUAGE_TRANSLATE_AGENT_URL }}"
+    ENVIRONMENT: "{{- .Values.global.config.ENVIRONMENT }}"
+    
 
 
 

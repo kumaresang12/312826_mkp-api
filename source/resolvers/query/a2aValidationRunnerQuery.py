@@ -14,9 +14,15 @@ class AgentQuery(graphene.ObjectType):
     async def resolve_get_agents(self, info):
 
         try:
+
+            print(" STARTING FLOW ")
+
             pool = await get_db_pool()
+            print("DB Pool Created")
 
             service1_output = await get_active_agents(pool)
+            print(" SERVICE 1 OUTPUT ")
+            print(service1_output)
 
             if not service1_output:
                 return AgentDetails(
@@ -29,6 +35,9 @@ class AgentQuery(graphene.ObjectType):
                 service1_output
             )
 
+            print(" SERVICE 2 OUTPUT ")
+            print(service2_output)
+
             if service2_output["status"] != "SUCCESS":
                 return AgentDetails(
                     status="FAILED",
@@ -39,9 +48,16 @@ class AgentQuery(graphene.ObjectType):
                     }
                 )
 
+            
+
             service3_output = await trigger_a2a_validation(
                 service2_output["data"]
             )
+
+            print(" SERVICE 3 OUTPUT ")
+            print(service3_output)
+
+            print(" FLOW COMPLETED SUCCESSFULLY ")
 
             return AgentDetails(
                 status="SUCCESS",
@@ -54,6 +70,9 @@ class AgentQuery(graphene.ObjectType):
             )
 
         except Exception as e:
+
+            print("FLOW FAILED ")
+            print(str(e))
 
             return AgentDetails(
                 status="FAILED",

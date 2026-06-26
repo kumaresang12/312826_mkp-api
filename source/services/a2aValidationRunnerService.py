@@ -1,4 +1,4 @@
-from services.validateA2 import validate_a2a_agent_service
+from services.validateA2AAgentService import validate_a2a_agent_service
 
 
 async def trigger_a2a_validation(agent_data):
@@ -20,16 +20,42 @@ async def trigger_a2a_validation(agent_data):
 
             continue
 
+        if not agent["data"]:
+
+            validation_results.append({
+                "asset_id": asset_id,
+                "validation_status": "FAILED",
+                "validation_message": "Manifest or config fetch failed"
+            })
+
+            continue
+
         try:
 
-            manifest, config = agent["data"]
+            if len(agent["data"]) < 2:
+                validation_results.append({
+                    "asset_id": asset_id,
+                    "validation_status": "FAILED",
+                    "validation_message": "Manifest or config missing"
+                })
+                continue
+
+            manifest = agent["data"][0]
+            config = agent["data"][1]
 
             response = await validate_a2a_agent_service(
                 a2a_config=config,
                 manifest_file=manifest
             )
 
-            status_code = response.get("status_code", 500)
+            print("VALIDATION RESPONSE")
+            print(response)
+
+            status_code = (
+                response.get("statusCode")
+                or response.get("status_code")
+                or 500
+            )
 
             if status_code == 200:
 
@@ -44,15 +70,20 @@ async def trigger_a2a_validation(agent_data):
                 validation_results.append({
                     "asset_id": asset_id,
                     "validation_status": "FAILED",
-                    "validation_message": "A2A validation failed"
+                    "validation_message": response.get(
+                        "message",
+                        "A2A validation failed"
+                    )
                 })
 
-        except Exception:
+        except Exception as e:
+
+            print(f"Validation Error: {str(e)}")
 
             validation_results.append({
                 "asset_id": asset_id,
                 "validation_status": "FAILED",
-                "validation_message": "Error occurred during validation"
+                "validation_message": str(e)
             })
 
     return validation_results

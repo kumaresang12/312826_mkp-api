@@ -10,7 +10,6 @@ from services.registryConfigService import (
     fetch_registry_config,
     validate_and_save_registry_config,
 )
-from services.encryption.encryptionData import decrypt_key
 
 
 class SaveRegistryConfigMutation(graphene.Mutation):
@@ -31,24 +30,11 @@ class SaveRegistryConfigMutation(graphene.Mutation):
 
     async def mutate(self, info, input, image_name="", image_tag="latest"):
         try:
-            # The client sends AES-GCM encrypted credentials (via encryptionData.py).
-            # Decrypt them here so plaintext is used for registry validation and
-            # AWS Secrets Manager storage (the MCP server applies KMS on its end).
-            plain_username, ok = decrypt_key(input.username)
-            if not ok:
-                return RegistryConfigOutput(
-                    status_code=400,
-                    status_message="Bad Request",
-                    data=f"Failed to decrypt username: {plain_username}",
-                )
-
-            plain_password, ok = decrypt_key(input.password)
-            if not ok:
-                return RegistryConfigOutput(
-                    status_code=400,
-                    status_message="Bad Request",
-                    data=f"Failed to decrypt password: {plain_password}",
-                )
+            # Credentials arrive as plaintext from the UI, so they can be used
+            # directly for registry validation and AWS Secrets Manager storage
+            # (the MCP server applies KMS envelope encryption on its end).
+            plain_username = input.username
+            plain_password = input.password
 
             result = await validate_and_save_registry_config(
                 registry_server=input.registry_server,
