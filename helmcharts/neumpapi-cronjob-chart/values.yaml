@@ -1,0 +1,38 @@
+# CronJob Configuration
+cronjob:
+  name: validator-cronjob
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  backoffLimit: 1
+  restartPolicy: Never
+  annotations: {}
+
+# API Configuration
+config:
+  apiUrl: ""
+  tokenUrl: ""
+  agentAuthenticationId: ""
+
+# Authentication Secrets
+secrets:
+  clientId: ""
+  username: ""
+  password: "" 
+
+# Container Image
+image:
+  registry: aiindevops.azurecr.io
+  repository: poc/neumpapi
+  tag: agentandmcpvalidation1.0.1
+  pullPolicy: Always
+
+# Image Pull Secrets
+imagePullSecrets:
+  - name: regcred
+
+# Service Account
+serviceAccount:
+  name: neumpapi-sa
+
