@@ -76,9 +76,10 @@ async def fetch_agents_query(root, info, **kwargs):
                 where_clauses.append(f"a.audience && ${len(params) + 1}::varchar[]")
                 params.append(audience)
 
-            if catalog_id is not None and catalog_data_id is not None:
+            if catalog_id is not None:
                 where_clauses.append(f"${len(params) + 1} = ANY(a.catalog_id)")
                 params.append(catalog_id)
+            if catalog_data_id is not None:
                 where_clauses.append(f"${len(params) + 1} = ANY(a.catalog_data_id)")
                 params.append(catalog_data_id)
 

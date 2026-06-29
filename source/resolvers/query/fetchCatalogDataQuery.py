@@ -25,9 +25,15 @@ async def fetch_catalog_data_resolver(root, info, **kwargs):
                 data=None
             )
 
+        catalogs = result.get("catalogs", [])
+        total_agents = result.get("total_agents", 0)
+        total_mcps = result.get("total_mcps", 0)
+        total_skills = result.get("total_skills", 0)
+        grand_total = result.get("grand_total", 0)
+
         lang = kwargs.get("lang", "en-English")
         translating_fields = ["catalog_name", "catalog_description"]
-        translated_data = await get_agents(result, lang, translating_fields)
+        translated_data = await get_agents(catalogs, lang, translating_fields)
 
         for catalog_items in translated_data:
             translating_fields = ["catalog_data_name"]
@@ -37,7 +43,11 @@ async def fetch_catalog_data_resolver(root, info, **kwargs):
         return FetchCatalogDataResponseType(
             status_code=200,
             status_message="Catalog fetched successfully",
-            data=translated_data
+            data=translated_data,
+            total_agents=total_agents,
+            total_mcps=total_mcps,
+            total_skills=total_skills,
+            grand_total=grand_total
         )
 
     except Exception as e:

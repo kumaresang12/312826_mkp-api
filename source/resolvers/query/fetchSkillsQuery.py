@@ -76,9 +76,10 @@ async def fetch_skills_query(root, info, **kwargs):
                 where_clauses.append(f"s.audience && ${len(params) + 1}::varchar[]")
                 params.append(audience)
 
-            if catalog_id is not None and catalog_data_id is not None:
+            if catalog_id is not None:
                 where_clauses.append(f"${len(params) + 1} = ANY(s.catalog)")
                 params.append(catalog_id)
+            if catalog_data_id is not None:
                 where_clauses.append(f"${len(params) + 1} = ANY(s.catalog_data)")
                 params.append(catalog_data_id)
 

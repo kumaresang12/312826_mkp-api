@@ -22,4 +22,8 @@ class FetchCatalogDataResponseType(graphene.ObjectType):
     status_code = graphene.Int()
     status_message = graphene.String()
     data = graphene.List(CatalogType)
+    total_agents = graphene.Int()
+    total_mcps = graphene.Int()
+    total_skills = graphene.Int()
+    grand_total = graphene.Int()
 
