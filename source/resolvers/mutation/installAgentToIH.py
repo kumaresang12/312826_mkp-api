@@ -107,15 +107,14 @@ class InstallAgentToIHMutation(graphene.Mutation):
 
             _IH_REGISTRY_UPSERT = """
                 INSERT INTO neump.ih_asset_registry
-                    (asset_id, asset_type, ih_agent_id, ih_installed_by, ih_installed_at, ih_installed_version, is_ih_active, created_at, updated_at)
-                VALUES ($1, $2, $3, $4, now(), $5, TRUE, now(), now())
+                    (asset_id, asset_type, ih_agent_id, ih_installed_by, ih_installed_at, ih_installed_version, is_ih_active)
+                VALUES ($1, $2, $3, $4, now(), $5, TRUE)
                 ON CONFLICT (asset_id) DO UPDATE SET
                     ih_agent_id          = EXCLUDED.ih_agent_id,
                     ih_installed_by      = EXCLUDED.ih_installed_by,
                     ih_installed_at      = EXCLUDED.ih_installed_at,
                     ih_installed_version = EXCLUDED.ih_installed_version,
-                    is_ih_active         = TRUE,
-                    updated_at           = now()
+                    is_ih_active         = TRUE
             """
 
             _ASSET_IH_REGISTER = {

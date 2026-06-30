@@ -34,25 +34,18 @@ class ToggleIHAgentStatusMutation(graphene.Mutation):
     class Arguments:
         asset_id    = graphene.String(required=True)   # e.g. "agent_1"
         asset_type  = graphene.String(required=True)   # "Agent" | "MCP" | "Skill"
-        ih_agent_id = graphene.String(required=True)   # IH UUID
         enabled     = graphene.Boolean(required=True)  # True = enable, False = disable
 
     Output = ToggleIHAgentStatusOutputSchema
 
-    async def mutate(self, info, asset_id: str, asset_type: str, ih_agent_id: str, enabled: bool):
-        _DB_UPDATE = "UPDATE neump.ih_asset_registry SET is_ih_active = $2, updated_at = now() WHERE asset_id = $1"
+    async def mutate(self, info, asset_id: str, asset_type: str, enabled: bool):
+        _DB_UPDATE = "UPDATE neump.ih_asset_registry SET is_ih_active = $2 WHERE asset_id = $1"
 
         try:
             if asset_type not in ("Agent", "MCP", "Skill"):
                 return ToggleIHAgentStatusOutputSchema(
                     status_code=400,
                     status_message=f"Unknown asset type '{asset_type}' — must be Agent, MCP, or Skill.",
-                )
-
-            if not ih_agent_id:
-                return ToggleIHAgentStatusOutputSchema(
-                    status_code=400,
-                    status_message="ih_agent_id is required to toggle status in IntegrationHub.",
                 )
 
             if not IH_TENANT_ID:
@@ -91,25 +84,27 @@ class ToggleIHAgentStatusMutation(graphene.Mutation):
                 "tenant-id": IH_TENANT_ID,
             }
 
-            url = IH_AGENT_PATCH_ENDPOINT.format(ih_agent_id=ih_agent_id)
-            body = {"is_active": True, "enabled": enabled}
-
-            print(f"[toggleIHAgentStatus] PATCH {url} body={body}")
-
             # TODO: re-enable once IH is deployed in target cluster
-            # async with httpx.AsyncClient(timeout=60.0) as client:
-            #     response = await client.patch(url, json=body, headers=headers)
-            #     print(f"[toggleIHAgentStatus] IH response: {response.status_code}")
-            #     if response.status_code not in (200, 204):
-            #         return ToggleIHAgentStatusOutputSchema(
-            #             status_code=response.status_code,
-            #             status_message=(
-            #                 f"IntegrationHub returned HTTP {response.status_code}: {response.text}"
-            #             ),
-            #         )
+            # Look up ih_agent_id from registry for the PATCH URL:
+            #   reg_row = await conn.fetchrow(
+            #       "SELECT ih_agent_id FROM neump.ih_asset_registry WHERE asset_id = $1", asset_id
+            #   )
+            #   ih_agent_id = reg_row["ih_agent_id"] if reg_row else asset_id
+            #   url = IH_AGENT_PATCH_ENDPOINT.format(ih_agent_id=ih_agent_id)
+            #   body = {"is_active": True, "enabled": enabled}
+            #   async with httpx.AsyncClient(timeout=60.0) as client:
+            #       response = await client.patch(url, json=body, headers=headers)
+            #       print(f"[toggleIHAgentStatus] IH response: {response.status_code}")
+            #       if response.status_code not in (200, 204):
+            #           return ToggleIHAgentStatusOutputSchema(
+            #               status_code=response.status_code,
+            #               status_message=(
+            #                   f"IntegrationHub returned HTTP {response.status_code}: {response.text}"
+            #               ),
+            #           )
 
             # STUB: hard-coded success for DB/UI testing
-            print(f"[toggleIHAgentStatus] STUB: skipping IH PATCH for {ih_agent_id}")
+            print(f"[toggleIHAgentStatus] STUB: skipping IH PATCH for asset_id={asset_id}")
 
             async with db_pool.acquire() as conn:
                 await conn.execute(_DB_UPDATE, asset_id, enabled)

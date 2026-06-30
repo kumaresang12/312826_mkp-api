@@ -11,32 +11,9 @@ CREATE TABLE IF NOT EXISTS neump.ih_asset_registry (
     ih_installed_at       TIMESTAMPTZ   DEFAULT now(),
     ih_installed_version  VARCHAR,
     is_ih_active          BOOLEAN       NOT NULL DEFAULT TRUE,
-    created_at            TIMESTAMPTZ   DEFAULT now(),
-    updated_at            TIMESTAMPTZ   DEFAULT now(),
     CONSTRAINT uq_ih_asset_registry_asset_id UNIQUE (asset_id)
 );
 
--- Step 2: Drop IH-specific columns from individual asset tables (each keeps only is_ih_registered)
-ALTER TABLE neump.agent
-    DROP COLUMN IF EXISTS ih_installed_by,
-    DROP COLUMN IF EXISTS ih_installed_at,
-    DROP COLUMN IF EXISTS ih_installed_version,
-    DROP COLUMN IF EXISTS is_ih_active,
-    DROP COLUMN IF EXISTS ih_agent_id;
-
-ALTER TABLE neump.mcp
-    DROP COLUMN IF EXISTS ih_installed_by,
-    DROP COLUMN IF EXISTS ih_installed_at,
-    DROP COLUMN IF EXISTS ih_installed_version,
-    DROP COLUMN IF EXISTS is_ih_active,
-    DROP COLUMN IF EXISTS ih_agent_id;
-
-ALTER TABLE neump.skill
-    DROP COLUMN IF EXISTS ih_installed_by,
-    DROP COLUMN IF EXISTS ih_installed_at,
-    DROP COLUMN IF EXISTS ih_installed_version,
-    DROP COLUMN IF EXISTS is_ih_active,
-    DROP COLUMN IF EXISTS ih_agent_id;
 
 -- Step 3: Ensure is_ih_registered exists on each asset table (idempotent)
 ALTER TABLE neump.agent  ADD COLUMN IF NOT EXISTS is_ih_registered BOOLEAN DEFAULT FALSE;
