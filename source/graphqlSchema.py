@@ -67,6 +67,8 @@ from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 from schemas.graphql.validateMcpSchema import ValidateMcpOutput
 from schemas.graphql.fetchSecretDetailsSchema import SecretOutputSchema
 from schemas.graphql.installAgentToIHSchema import InstallAgentToIHOutputSchema
+from schemas.graphql.uninstallAgentFromIHSchema import UninstallAgentFromIHOutputSchema
+from schemas.graphql.fetchIHRegisteredAssetsSchema import FetchIHRegisteredAssetsOutputSchema
 
 
 #Query
@@ -78,6 +80,7 @@ from resolvers.query.fetchValidatorStatus import fetch_validator_status
 from resolvers.query.fetchContributionCount import fetch_contribution_counts
 from resolvers.query.fetchContributionByDepartment import fetch_department_contribution_counts
 from resolvers.query.fetchContributions import fetch_contributions
+from resolvers.query.fetchIHRegisteredAssets import fetch_ih_registered_assets
 from resolvers.query.authQuery import (
     resolve_loginUrl,
     resolve_loginDetails,
@@ -210,6 +213,7 @@ from resolvers.mutation.saveRegistryConfigMutation import (
 )
 from resolvers.mutation.manifestLanguageTranslationMutation import ManifestLanguageTranslationMutation
 from resolvers.mutation.installAgentToIH import InstallAgentToIHMutation
+from resolvers.mutation.uninstallAgentFromIH import UninstallAgentFromIHMutation
 from resolvers.mutation.appConfigSecretstoreMutation import AppConfigSecretstoreMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,AppConfigSecretstoreQuery,graphene.ObjectType):
@@ -221,6 +225,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchContributionCount = graphene.Field(FetchContributioCountOutputSchema, statuses=graphene.List(graphene.String), resolver=fetch_contribution_counts)
     fetchContributionByDepartment = graphene.Field(FetchContributionByDepartmentOutputSchema, resolver=fetch_department_contribution_counts)
     fetchContributions = graphene.Field(FetchContributionsOutputSchema, agentName=graphene.String(), departments=graphene.List(graphene.String), statuses=graphene.List(graphene.String), failureTypes=graphene.List(graphene.String), resolver=fetch_contributions)
+    fetchIHRegisteredAssets = graphene.Field(FetchIHRegisteredAssetsOutputSchema, resolver=fetch_ih_registered_assets)
     fetchMcpContributions = graphene.Field(FetchMcpContributionsOutputSchema, mcpName=graphene.String(), departments=graphene.List(graphene.String), statuses=graphene.List(graphene.String), resolver=fetch_mcp_contributions)
     fetchContributionSkill = graphene.Field(FetchSkillContributionsOutputSchema, skillName=graphene.String(), departments=graphene.List(graphene.String), statuses=graphene.List(graphene.String), resolver=fetch_skill_contributions)
     fetch_cart = graphene.Field(FetchCartOutput, name=graphene.String(required=True),status=graphene.String(required=True), resolver=fetch_cart_query)
@@ -324,5 +329,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     saveRegistryConfig = SaveRegistryConfigMutation.Field()
     manifestLanguageTranslation = ManifestLanguageTranslationMutation.Field()
     installAgentToIH = InstallAgentToIHMutation.Field()
+    uninstallAgentFromIH = UninstallAgentFromIHMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation)

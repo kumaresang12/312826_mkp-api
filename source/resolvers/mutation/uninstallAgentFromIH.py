@@ -1,0 +1,145 @@
+import httpx
+import graphene
+
+from connector.database.postgresConnector import get_db_pool, DBConnectionError
+from schemas.graphql.uninstallAgentFromIHSchema import UninstallAgentFromIHOutputSchema
+from config.config import APP_URL, BACKEND_CORE_AUDIENCE, IH_TENANT_ID
+from services.tokenExchangeService import exchange_token
+
+IH_DELETE_ENDPOINT = APP_URL.rstrip("/") + "/riai/integration-hub/v1/agents/{ih_agent_id}"
+
+
+def _resolve_ih_client_id() -> str:
+    if not BACKEND_CORE_AUDIENCE:
+        raise ValueError(
+            "BACKEND_CORE_AUDIENCE env var is not set; "
+            "cannot resolve IH Keycloak client ID."
+        )
+    client_id = next(
+        (entry.strip().split("@", 1)[1] for entry in BACKEND_CORE_AUDIENCE.split(",")
+         if entry.strip().split("@", 1)[0] == "IH"),
+        None,
+    )
+    if not client_id:
+        raise ValueError(
+            f"No 'IH' entry found in BACKEND_CORE_AUDIENCE='{BACKEND_CORE_AUDIENCE}'; "
+            "cannot resolve IH Keycloak client ID."
+        )
+    return client_id
+
+
+class UninstallAgentFromIHMutation(graphene.Mutation):
+    """
+    Uninstalls an agent/MCP/skill from the IntegrationHub registry.
+
+    Accepts the asset_id (e.g. "agent_1", "mcp_1", "skill_1"), the asset type
+    ("Agent" | "MCP" | "Skill"), and the IH-assigned UUID (ih_agent_id),
+    exchanges a token for the IH audience, and issues a
+    DELETE /v1/agents/{ih_agent_id} request.
+
+    On success, sets is_ih_registered = FALSE in the appropriate DB table.
+    """
+
+    class Arguments:
+        asset_id    = graphene.String(required=True)   # e.g. "agent_1", "mcp_1", "skill_1"
+        asset_type  = graphene.String(required=True)   # "Agent" | "MCP" | "Skill"
+        ih_agent_id = graphene.String(required=True)   # IH UUID
+
+    Output = UninstallAgentFromIHOutputSchema
+
+    async def mutate(self, info, asset_id: str, asset_type: str, ih_agent_id: str):
+        _DB_UPDATE = {
+            "Agent": "UPDATE neump.agent SET is_ih_registered = FALSE, updated_at = now() WHERE asset_id = $1",
+            "MCP":   "UPDATE neump.mcp   SET is_ih_registered = FALSE, last_updated = now() WHERE asset_id = $1",
+            "Skill": "UPDATE neump.skill SET is_ih_registered = FALSE, last_updated = now() WHERE asset_id = $1",
+        }
+
+        try:
+            if asset_type not in _DB_UPDATE:
+                return UninstallAgentFromIHOutputSchema(
+                    status_code=400,
+                    status_message=f"Unknown asset type '{asset_type}' — must be Agent, MCP, or Skill.",
+                )
+            if not IH_TENANT_ID:
+                raise ValueError("IH_TENANT_ID env var is not set or is empty.")
+
+            ih_client_id = _resolve_ih_client_id()
+
+            db_pool = await get_db_pool()
+            if isinstance(db_pool, DBConnectionError):
+                raise Exception(str(db_pool.error))
+
+            request = info.context.get("request")
+
+            # Exchange token for IH audience
+            async with httpx.AsyncClient(timeout=30.0) as exchange_client:
+                try:
+                    ih_exchange_token = await exchange_token(request, ih_client_id, exchange_client)
+                    print(f"[uninstallAgentFromIH] Token exchanged for audience '{ih_client_id}'")
+                except httpx.HTTPStatusError as e:
+                    print(f"[uninstallAgentFromIH] Token exchange failed: {e.response.status_code} – {e.response.text}")
+                    return UninstallAgentFromIHOutputSchema(
+                        status_code=403,
+                        status_message=(
+                            f"Failed to generate access token for IntegrationHub. "
+                            f"(Keycloak returned {e.response.status_code} for audience '{ih_client_id}')"
+                        ),
+                    )
+                except Exception as e:
+                    print(f"[uninstallAgentFromIH] Token exchange error: {e}")
+                    return UninstallAgentFromIHOutputSchema(
+                        status_code=500,
+                        status_message=f"Failed to generate access token for IntegrationHub: {str(e)}",
+                    )
+
+            headers = {
+                "accept": "application/json",
+                "authorization": f"Bearer {ih_exchange_token}",
+                "content-type": "application/json",
+                "tenant-id": IH_TENANT_ID,
+            }
+
+            url = IH_DELETE_ENDPOINT.format(ih_agent_id=ih_agent_id)
+            print(f"[uninstallAgentFromIH] DELETE {url}")
+
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                response = await client.delete(url, headers=headers)
+                print(f"[uninstallAgentFromIH] IH response: {response.status_code}")
+
+                if response.status_code not in (200, 204):
+                    return UninstallAgentFromIHOutputSchema(
+                        status_code=response.status_code,
+                        status_message=(
+                            f"IntegrationHub returned HTTP {response.status_code}: {response.text}"
+                        ),
+                    )
+
+            # Mark as unregistered in the correct table
+            async with db_pool.acquire() as conn:
+                await conn.execute(_DB_UPDATE[asset_type], asset_id)
+
+            return UninstallAgentFromIHOutputSchema(
+                status_code=200,
+                status_message=f"{asset_type} '{asset_id}' successfully uninstalled from IntegrationHub.",
+            )
+
+        except Exception as e:
+            print(f"[uninstallAgentFromIH] Error: {e}")
+            return UninstallAgentFromIHOutputSchema(
+                status_code=500,
+                status_message=str(e),
+            )
+
+
+'''
+mutation UninstallAgentFromIH {
+  uninstallAgentFromIH(
+    assetId: "agent_1",
+    assetType: "Agent",
+    ihContributionId: "b2a52edb-c084-41b9-b7f6-5ff7bf5db7e1"
+  ) {
+    statusCode
+    statusMessage
+  }
+}
+'''
