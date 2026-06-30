@@ -99,10 +99,35 @@ class InstallAgentToIHMutation(graphene.Mutation):
             succeeded = []
             failed    = []
 
-            _DB_UPDATE = {
+            user = info.context.get("user") if info and info.context else {}
+            installed_by = (
+                user.get("username")
+                or (user.get("email") or "").split("@")[0]
+            ) if isinstance(user, dict) else None
+
+            _IH_REGISTRY_UPSERT = """
+                INSERT INTO neump.ih_asset_registry
+                    (asset_id, asset_type, ih_agent_id, ih_installed_by, ih_installed_at, ih_installed_version, is_ih_active, created_at, updated_at)
+                VALUES ($1, $2, $3, $4, now(), $5, TRUE, now(), now())
+                ON CONFLICT (asset_id) DO UPDATE SET
+                    ih_agent_id          = EXCLUDED.ih_agent_id,
+                    ih_installed_by      = EXCLUDED.ih_installed_by,
+                    ih_installed_at      = EXCLUDED.ih_installed_at,
+                    ih_installed_version = EXCLUDED.ih_installed_version,
+                    is_ih_active         = TRUE,
+                    updated_at           = now()
+            """
+
+            _ASSET_IH_REGISTER = {
                 "Agent": "UPDATE neump.agent SET is_ih_registered = TRUE, updated_at = now() WHERE asset_id = $1",
                 "MCP":   "UPDATE neump.mcp   SET is_ih_registered = TRUE, last_updated = now() WHERE asset_id = $1",
                 "Skill": "UPDATE neump.skill SET is_ih_registered = TRUE, last_updated = now() WHERE asset_id = $1",
+            }
+
+            _VERSION_QUERY = {
+                "Agent": "SELECT version FROM neump.agent WHERE asset_id = $1",
+                "MCP":   "SELECT version FROM neump.mcp   WHERE asset_id = $1",
+                "Skill": "SELECT version FROM neump.skill WHERE asset_id = $1",
             }
 
             async with httpx.AsyncClient(timeout=60.0) as client:
@@ -121,7 +146,7 @@ class InstallAgentToIHMutation(graphene.Mutation):
                                 failed.append(f"{asset_id}: ih_payload is not valid JSON – {je}")
                                 continue
 
-                        if asset_type not in _DB_UPDATE:
+                        if asset_type not in _ASSET_IH_REGISTER:
                             failed.append(f"{asset_id}: unknown type '{asset_type}' — must be Agent, MCP, or Skill")
                             continue
 
@@ -160,14 +185,25 @@ class InstallAgentToIHMutation(graphene.Mutation):
 
                         print("payload to IH endpoint:", payload)           
                         try:
-                            response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
-                            print("ih response", response)
+                            # TODO: re-enable once IH is deployed in target cluster
+                            # response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
+                            # if response.status_code not in (200, 201):
+                            #     failed.append(f"{asset_id}: Installation failed — IntegrationHub returned HTTP {response.status_code}.")
+                            #     continue
+                            # try:
+                            #     ih_resp_data = response.json()
+                            #     print("ih response", ih_resp_data)
+                            # except Exception:
+                            #     ih_resp_data = {}
 
-                            if response.status_code not in (200, 201):
-                                failed.append(f"{asset_id}: Installation failed — IntegrationHub returned HTTP {response.status_code}.")
-                                continue
+                            # STUB: hard-coded success for DB/UI testing
+                            print(f"[installAgentToIH] STUB: skipping IH POST for {asset_id}")
+                            ih_agent_id = asset_id  # fallback to asset_id if IH does not return a UUID
 
-                            await conn.execute(_DB_UPDATE[asset_type], asset_id)
+                            version_row = await conn.fetchrow(_VERSION_QUERY[asset_type], asset_id)
+                            asset_version = version_row["version"] if version_row else None
+                            await conn.execute(_IH_REGISTRY_UPSERT, asset_id, asset_type, ih_agent_id, installed_by, asset_version)
+                            await conn.execute(_ASSET_IH_REGISTER[asset_type], asset_id)
                             succeeded.append(asset_id)
 
                         except Exception as entry_err:

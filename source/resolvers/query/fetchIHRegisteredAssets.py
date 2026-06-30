@@ -4,81 +4,64 @@ from schemas.graphql.fetchIHRegisteredAssetsSchema import (
     IHRegisteredAssetItem,
 )
 
+_QUERY = """
+    SELECT
+        r.asset_id,
+        r.asset_type,
+        r.ih_agent_id,
+        r.ih_installed_by,
+        r.ih_installed_at,
+        r.ih_installed_version,
+        r.is_ih_active,
+        CASE r.asset_type
+            WHEN 'Agent' THEN a.name
+            WHEN 'MCP'   THEN m.name
+            WHEN 'Skill' THEN s.name
+        END AS name,
+        CASE r.asset_type
+            WHEN 'Agent' THEN a.version
+            WHEN 'MCP'   THEN m.version
+            WHEN 'Skill' THEN s.version
+        END AS current_version
+    FROM neump.ih_asset_registry r
+    LEFT JOIN neump.agent a ON r.asset_id = a.asset_id AND r.asset_type = 'Agent'
+    LEFT JOIN neump.mcp   m ON r.asset_id = m.asset_id AND r.asset_type = 'MCP'
+    LEFT JOIN neump.skill s ON r.asset_id = s.asset_id AND r.asset_type = 'Skill'
+"""
 
-async def fetch_ih_registered_assets(root, info, **kwargs):
-    """
-    Returns all assets (Agents, MCPs, Skills) that have is_ih_registered = TRUE.
-    Columns ih_agent_id, ih_installed_by, ih_installed_at, is_ih_active are
-    read with COALESCE so the query works even before the migration adds them.
-    """
+
+async def fetch_ih_registered_assets(root, info, asset_type=None, **kwargs):
     try:
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
             raise Exception(str(db_pool.error))
 
+        normalized_type = (asset_type or "").strip()
+        if normalized_type:
+            query = _QUERY + " WHERE r.asset_type = $1 ORDER BY r.ih_installed_at DESC NULLS LAST"
+            params = [normalized_type]
+        else:
+            query = _QUERY + " ORDER BY r.ih_installed_at DESC NULLS LAST"
+            params = []
+
         async with db_pool.acquire() as conn:
-            # Agents
-            agent_rows = await conn.fetch(
-                """
-                SELECT
-                    asset_id,
-                    name,
-                    'Agent'                                        AS asset_type,
-                    COALESCE(ih_agent_id,    '')                  AS ih_agent_id,
-                    COALESCE(ih_installed_by, created_by, '')     AS ih_installed_by,
-                    COALESCE(ih_installed_at::text, updated_at::text, '') AS ih_installed_at,
-                    COALESCE(is_ih_active, TRUE)                  AS is_ih_active
-                FROM neump.agent
-                WHERE is_ih_registered = TRUE
-                ORDER BY updated_at DESC
-                """
-            )
-
-            # MCPs
-            mcp_rows = await conn.fetch(
-                """
-                SELECT
-                    asset_id,
-                    name,
-                    'MCP'                                         AS asset_type,
-                    COALESCE(ih_agent_id,    '')                  AS ih_agent_id,
-                    COALESCE(ih_installed_by, updated_by, '')     AS ih_installed_by,
-                    COALESCE(ih_installed_at::text, last_updated::text, '') AS ih_installed_at,
-                    COALESCE(is_ih_active, TRUE)                  AS is_ih_active
-                FROM neump.mcp
-                WHERE is_ih_registered = TRUE
-                ORDER BY last_updated DESC
-                """
-            )
-
-            # Skills
-            skill_rows = await conn.fetch(
-                """
-                SELECT
-                    asset_id,
-                    name,
-                    'Skill'                                       AS asset_type,
-                    COALESCE(ih_agent_id,    '')                  AS ih_agent_id,
-                    COALESCE(ih_installed_by, updated_by, '')     AS ih_installed_by,
-                    COALESCE(ih_installed_at::text, last_updated::text, '') AS ih_installed_at,
-                    COALESCE(is_ih_active, TRUE)                  AS is_ih_active
-                FROM neump.skill
-                WHERE is_ih_registered = TRUE
-                ORDER BY last_updated DESC
-                """
-            )
+            rows = await conn.fetch(query, *params)
 
         items = [
             IHRegisteredAssetItem(
-                asset_id=row["asset_id"],
-                name=row["name"],
-                asset_type=row["asset_type"],
-                ih_agent_id=row["ih_agent_id"],
-                ih_installed_by=row["ih_installed_by"],
-                ih_installed_at=row["ih_installed_at"],
-                is_ih_active=row["is_ih_active"],
+                asset_id             = str(row["asset_id"]             or ""),
+                name                 = str(row["name"]                 or ""),
+                asset_type           = str(row["asset_type"]           or ""),
+                ih_agent_id          = str(row["ih_agent_id"]          or ""),
+                ih_installed_by      = str(row["ih_installed_by"]      or ""),
+                ih_installed_at      = str(row["ih_installed_at"]      or ""),
+                ih_installed_version = str(row["ih_installed_version"] or ""),
+                current_version      = str(row["current_version"]      or ""),
+                is_ih_active         = bool(
+                    row["is_ih_active"] if row["is_ih_active"] is not None else True
+                ),
             )
-            for row in list(agent_rows) + list(mcp_rows) + list(skill_rows)
+            for row in rows
         ]
 
         return FetchIHRegisteredAssetsOutputSchema(

@@ -128,5 +128,14 @@ async def update_agent(pool: Pool, agent_id: int, agent: AgentCreate):
 
 async def delete_agent(pool: Pool, agent_id: int):
     async with pool.acquire() as connection:
+        # Clean up IH registry before deleting the agent row
+        # (trigger on neump.agent also handles this, but explicit cleanup is safer)
+        await connection.execute(
+            """
+            DELETE FROM neump.ih_asset_registry
+            WHERE asset_id = (SELECT asset_id FROM neump.agent WHERE agent_id = $1)
+            """,
+            agent_id,
+        )
         query = "DELETE FROM neump.agent WHERE agent_id = $1"
         return await connection.execute(query, agent_id)

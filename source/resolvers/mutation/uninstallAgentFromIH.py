@@ -43,19 +43,19 @@ class UninstallAgentFromIHMutation(graphene.Mutation):
     class Arguments:
         asset_id    = graphene.String(required=True)   # e.g. "agent_1", "mcp_1", "skill_1"
         asset_type  = graphene.String(required=True)   # "Agent" | "MCP" | "Skill"
-        ih_agent_id = graphene.String(required=True)   # IH UUID
 
     Output = UninstallAgentFromIHOutputSchema
 
-    async def mutate(self, info, asset_id: str, asset_type: str, ih_agent_id: str):
-        _DB_UPDATE = {
+    async def mutate(self, info, asset_id: str, asset_type: str):
+        _IH_REGISTRY_DELETE = "DELETE FROM neump.ih_asset_registry WHERE asset_id = $1"
+        _ASSET_IH_UNREGISTER = {
             "Agent": "UPDATE neump.agent SET is_ih_registered = FALSE, updated_at = now() WHERE asset_id = $1",
             "MCP":   "UPDATE neump.mcp   SET is_ih_registered = FALSE, last_updated = now() WHERE asset_id = $1",
             "Skill": "UPDATE neump.skill SET is_ih_registered = FALSE, last_updated = now() WHERE asset_id = $1",
         }
 
         try:
-            if asset_type not in _DB_UPDATE:
+            if asset_type not in _ASSET_IH_UNREGISTER:
                 return UninstallAgentFromIHOutputSchema(
                     status_code=400,
                     status_message=f"Unknown asset type '{asset_type}' — must be Agent, MCP, or Skill.",
@@ -68,6 +68,19 @@ class UninstallAgentFromIHMutation(graphene.Mutation):
             db_pool = await get_db_pool()
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
+
+            # Look up ih_agent_id from registry
+            async with db_pool.acquire() as conn:
+                reg_row = await conn.fetchrow(
+                    "SELECT ih_agent_id FROM neump.ih_asset_registry WHERE asset_id = $1",
+                    asset_id,
+                )
+            if not reg_row or not reg_row["ih_agent_id"]:
+                return UninstallAgentFromIHOutputSchema(
+                    status_code=404,
+                    status_message=f"No IH registry entry found for asset '{asset_id}'.",
+                )
+            ih_agent_id = reg_row["ih_agent_id"]
 
             request = info.context.get("request")
 
@@ -102,21 +115,25 @@ class UninstallAgentFromIHMutation(graphene.Mutation):
             url = IH_DELETE_ENDPOINT.format(ih_agent_id=ih_agent_id)
             print(f"[uninstallAgentFromIH] DELETE {url}")
 
-            async with httpx.AsyncClient(timeout=60.0) as client:
-                response = await client.delete(url, headers=headers)
-                print(f"[uninstallAgentFromIH] IH response: {response.status_code}")
+            # TODO: re-enable once IH is deployed in target cluster
+            # async with httpx.AsyncClient(timeout=60.0) as client:
+            #     response = await client.delete(url, headers=headers)
+            #     print(f"[uninstallAgentFromIH] IH response: {response.status_code}")
+            #     if response.status_code not in (200, 204):
+            #         return UninstallAgentFromIHOutputSchema(
+            #             status_code=response.status_code,
+            #             status_message=(
+            #                 f"IntegrationHub returned HTTP {response.status_code}: {response.text}"
+            #             ),
+            #         )
 
-                if response.status_code not in (200, 204):
-                    return UninstallAgentFromIHOutputSchema(
-                        status_code=response.status_code,
-                        status_message=(
-                            f"IntegrationHub returned HTTP {response.status_code}: {response.text}"
-                        ),
-                    )
+            # STUB: hard-coded success for DB/UI testing
+            print(f"[uninstallAgentFromIH] STUB: skipping IH DELETE for {ih_agent_id}")
 
-            # Mark as unregistered in the correct table
+            # Remove from IH registry and mark asset as unregistered
             async with db_pool.acquire() as conn:
-                await conn.execute(_DB_UPDATE[asset_type], asset_id)
+                await conn.execute(_IH_REGISTRY_DELETE, asset_id)
+                await conn.execute(_ASSET_IH_UNREGISTER[asset_type], asset_id)
 
             return UninstallAgentFromIHOutputSchema(
                 status_code=200,
