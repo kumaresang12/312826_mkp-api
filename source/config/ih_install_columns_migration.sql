@@ -6,7 +6,6 @@ CREATE TABLE IF NOT EXISTS neump.ih_asset_registry (
     id                    BIGSERIAL     PRIMARY KEY,
     asset_id              VARCHAR       NOT NULL,
     asset_type            VARCHAR       NOT NULL,   -- 'Agent' | 'MCP' | 'Skill'
-    ih_agent_id           VARCHAR,                  -- UUID assigned by IntegrationHub API
     ih_installed_by       VARCHAR,
     ih_installed_at       TIMESTAMPTZ   DEFAULT now(),
     ih_installed_version  VARCHAR,

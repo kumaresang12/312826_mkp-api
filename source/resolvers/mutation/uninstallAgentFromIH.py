@@ -69,18 +69,18 @@ class UninstallAgentFromIHMutation(graphene.Mutation):
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
 
-            # Look up ih_agent_id from registry
+            # Verify registry entry exists
             async with db_pool.acquire() as conn:
                 reg_row = await conn.fetchrow(
-                    "SELECT ih_agent_id FROM neump.ih_asset_registry WHERE asset_id = $1",
+                    "SELECT asset_id FROM neump.ih_asset_registry WHERE asset_id = $1",
                     asset_id,
                 )
-            if not reg_row or not reg_row["ih_agent_id"]:
+            if not reg_row:
                 return UninstallAgentFromIHOutputSchema(
                     status_code=404,
                     status_message=f"No IH registry entry found for asset '{asset_id}'.",
                 )
-            ih_agent_id = reg_row["ih_agent_id"]
+            ih_agent_id = asset_id  # asset_id is used as the IH identifier
 
             request = info.context.get("request")
 

@@ -107,10 +107,9 @@ class InstallAgentToIHMutation(graphene.Mutation):
 
             _IH_REGISTRY_UPSERT = """
                 INSERT INTO neump.ih_asset_registry
-                    (asset_id, asset_type, ih_agent_id, ih_installed_by, ih_installed_at, ih_installed_version, is_ih_active)
-                VALUES ($1, $2, $3, $4, now(), $5, TRUE)
+                    (asset_id, asset_type, ih_installed_by, ih_installed_at, ih_installed_version, is_ih_active)
+                VALUES ($1, $2, $3, now(), $4, TRUE)
                 ON CONFLICT (asset_id) DO UPDATE SET
-                    ih_agent_id          = EXCLUDED.ih_agent_id,
                     ih_installed_by      = EXCLUDED.ih_installed_by,
                     ih_installed_at      = EXCLUDED.ih_installed_at,
                     ih_installed_version = EXCLUDED.ih_installed_version,
@@ -197,11 +196,10 @@ class InstallAgentToIHMutation(graphene.Mutation):
 
                             # STUB: hard-coded success for DB/UI testing
                             print(f"[installAgentToIH] STUB: skipping IH POST for {asset_id}")
-                            ih_agent_id = asset_id  # fallback to asset_id if IH does not return a UUID
 
                             version_row = await conn.fetchrow(_VERSION_QUERY[asset_type], asset_id)
                             asset_version = version_row["version"] if version_row else None
-                            await conn.execute(_IH_REGISTRY_UPSERT, asset_id, asset_type, ih_agent_id, installed_by, asset_version)
+                            await conn.execute(_IH_REGISTRY_UPSERT, asset_id, asset_type, installed_by, asset_version)
                             await conn.execute(_ASSET_IH_REGISTER[asset_type], asset_id)
                             succeeded.append(asset_id)
 

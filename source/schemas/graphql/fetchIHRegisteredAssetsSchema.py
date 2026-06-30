@@ -5,7 +5,6 @@ class IHRegisteredAssetItem(graphene.ObjectType):
     asset_id              = graphene.String()
     name                  = graphene.String()
     asset_type            = graphene.String()   # "Agent" | "MCP" | "Skill"
-    ih_agent_id           = graphene.String()   # IH-assigned UUID
     ih_installed_by       = graphene.String()   # enterprise ID / username
     ih_installed_at       = graphene.String()   # ISO timestamp
     ih_installed_version  = graphene.String()   # version at install time

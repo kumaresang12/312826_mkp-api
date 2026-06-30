@@ -8,7 +8,6 @@ _QUERY = """
     SELECT
         r.asset_id,
         r.asset_type,
-        r.ih_agent_id,
         r.ih_installed_by,
         r.ih_installed_at,
         r.ih_installed_version,
@@ -52,7 +51,6 @@ async def fetch_ih_registered_assets(root, info, asset_type=None, **kwargs):
                 asset_id             = str(row["asset_id"]             or ""),
                 name                 = str(row["name"]                 or ""),
                 asset_type           = str(row["asset_type"]           or ""),
-                ih_agent_id          = str(row["ih_agent_id"]          or ""),
                 ih_installed_by      = str(row["ih_installed_by"]      or ""),
                 ih_installed_at      = str(row["ih_installed_at"]      or ""),
                 ih_installed_version = str(row["ih_installed_version"] or ""),
