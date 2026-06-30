@@ -115,20 +115,16 @@ class UninstallAgentFromIHMutation(graphene.Mutation):
             url = IH_DELETE_ENDPOINT.format(ih_agent_id=ih_agent_id)
             print(f"[uninstallAgentFromIH] DELETE {url}")
 
-            # TODO: re-enable once IH is deployed in target cluster
-            # async with httpx.AsyncClient(timeout=60.0) as client:
-            #     response = await client.delete(url, headers=headers)
-            #     print(f"[uninstallAgentFromIH] IH response: {response.status_code}")
-            #     if response.status_code not in (200, 204):
-            #         return UninstallAgentFromIHOutputSchema(
-            #             status_code=response.status_code,
-            #             status_message=(
-            #                 f"IntegrationHub returned HTTP {response.status_code}: {response.text}"
-            #             ),
-            #         )
-
-            # STUB: hard-coded success for DB/UI testing
-            print(f"[uninstallAgentFromIH] STUB: skipping IH DELETE for {ih_agent_id}")
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                response = await client.delete(url, headers=headers)
+                print(f"[uninstallAgentFromIH] IH response: {response.status_code}")
+                if response.status_code not in (200, 204):
+                    return UninstallAgentFromIHOutputSchema(
+                        status_code=response.status_code,
+                        status_message=(
+                            f"IntegrationHub returned HTTP {response.status_code}: {response.text}"
+                        ),
+                    )
 
             # Remove from IH registry and mark asset as unregistered
             async with db_pool.acquire() as conn:

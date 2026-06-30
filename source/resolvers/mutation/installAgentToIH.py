@@ -183,19 +183,15 @@ class InstallAgentToIHMutation(graphene.Mutation):
 
                         print("payload to IH endpoint:", payload)           
                         try:
-                            # TODO: re-enable once IH is deployed in target cluster
-                            # response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
-                            # if response.status_code not in (200, 201):
-                            #     failed.append(f"{asset_id}: Installation failed — IntegrationHub returned HTTP {response.status_code}.")
-                            #     continue
-                            # try:
-                            #     ih_resp_data = response.json()
-                            #     print("ih response", ih_resp_data)
-                            # except Exception:
-                            #     ih_resp_data = {}
-
-                            # STUB: hard-coded success for DB/UI testing
-                            print(f"[installAgentToIH] STUB: skipping IH POST for {asset_id}")
+                            response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
+                            if response.status_code not in (200, 201):
+                                failed.append(f"{asset_id}: Installation failed — IntegrationHub returned HTTP {response.status_code}.")
+                                continue
+                            try:
+                                ih_resp_data = response.json()
+                                print("ih response", ih_resp_data)
+                            except Exception:
+                                ih_resp_data = {}
 
                             version_row = await conn.fetchrow(_VERSION_QUERY[asset_type], asset_id)
                             asset_version = version_row["version"] if version_row else None

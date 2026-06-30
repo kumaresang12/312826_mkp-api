@@ -84,27 +84,20 @@ class ToggleIHAgentStatusMutation(graphene.Mutation):
                 "tenant-id": IH_TENANT_ID,
             }
 
-            # TODO: re-enable once IH is deployed in target cluster
-            # Look up ih_agent_id from registry for the PATCH URL:
-            #   reg_row = await conn.fetchrow(
-            #       "SELECT ih_agent_id FROM neump.ih_asset_registry WHERE asset_id = $1", asset_id
-            #   )
-            #   ih_agent_id = reg_row["ih_agent_id"] if reg_row else asset_id
-            #   url = IH_AGENT_PATCH_ENDPOINT.format(ih_agent_id=ih_agent_id)
-            #   body = {"is_active": True, "enabled": enabled}
-            #   async with httpx.AsyncClient(timeout=60.0) as client:
-            #       response = await client.patch(url, json=body, headers=headers)
-            #       print(f"[toggleIHAgentStatus] IH response: {response.status_code}")
-            #       if response.status_code not in (200, 204):
-            #           return ToggleIHAgentStatusOutputSchema(
-            #               status_code=response.status_code,
-            #               status_message=(
-            #                   f"IntegrationHub returned HTTP {response.status_code}: {response.text}"
-            #               ),
-            #           )
+            url = IH_AGENT_PATCH_ENDPOINT.format(ih_agent_id=asset_id)
+            body = {"is_active": True, "enabled": enabled}
+            print(f"[toggleIHAgentStatus] PATCH {url} body={body}")
 
-            # STUB: hard-coded success for DB/UI testing
-            print(f"[toggleIHAgentStatus] STUB: skipping IH PATCH for asset_id={asset_id}")
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                response = await client.patch(url, json=body, headers=headers)
+                print(f"[toggleIHAgentStatus] IH response: {response.status_code}")
+                if response.status_code not in (200, 204):
+                    return ToggleIHAgentStatusOutputSchema(
+                        status_code=response.status_code,
+                        status_message=(
+                            f"IntegrationHub returned HTTP {response.status_code}: {response.text}"
+                        ),
+                    )
 
             async with db_pool.acquire() as conn:
                 await conn.execute(_DB_UPDATE, asset_id, enabled)
