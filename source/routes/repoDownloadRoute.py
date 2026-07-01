@@ -10,7 +10,7 @@ router = APIRouter()
 
 
 
-BASE_DOWNLOAD_DIR = Path("/tmp/repo-downloads")
+BASE_DOWNLOAD_DIR = Path("/app/downloads")
 
 
 class RepoDownloadRequest(BaseModel):
