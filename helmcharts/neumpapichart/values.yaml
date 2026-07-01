@@ -67,6 +67,7 @@ global:
     BACKEND_CORE_AUDIENCE: ""
     IH_TENANT_ID: ""
     ENVIRONMENT: ""
+    AZURE_AI_PROJECT_ENDPOINT: ""
 
 deployment:
   # Annotations to add to deployment
@@ -234,9 +235,8 @@ configmap:
     BACKEND_CORE_AUDIENCE: "{{- .Values.global.config.BACKEND_CORE_AUDIENCE }}"
     IH_TENANT_ID: "{{- .Values.global.config.IH_TENANT_ID }}"
     ENVIRONMENT: "{{- .Values.global.config.ENVIRONMENT }}"
+    AZURE_AI_PROJECT_ENDPOINT: "{{- .Values.global.config.AZURE_AI_PROJECT_ENDPOINT }}"
     
-
-
 
 #############RBAC Values###################
 
