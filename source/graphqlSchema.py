@@ -68,7 +68,9 @@ from schemas.graphql.validateMcpSchema import ValidateMcpOutput
 from schemas.graphql.validateDataSkillsManifestSchema import ValidateDataSkillsManifestOutput
 from schemas.graphql.saveDataProductContributionSchema import SaveDataProductContributionOutputSchema
 from schemas.graphql.fetchDataProductContributionsSchema import FetchDataProductContributionsOutputSchema
-
+from schemas.graphql.addDataProductManifestToObjectStoreSchema import AddDataProductManifestToObjectStoreOutputSchema
+from schemas.graphql.updateDataProductContributionStatusSchema import UpdateDataProductContributionStatusOutputSchema
+from schemas.graphql.activateDataProductContributionSchema import ActivateDataProductContributionResponseSchema
 
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
@@ -215,6 +217,9 @@ from resolvers.mutation.saveRegistryConfigMutation import (
 from resolvers.mutation.manifestLanguageTranslationMutation import ManifestLanguageTranslationMutation
 from resolvers.mutation.appConfigSecretstoreMutation import AppConfigSecretstoreMutation
 from resolvers.mutation.saveDataProductContribution import SaveDataProductContributionMutation
+from resolvers.mutation.addDataProductManifestToObjectStore import AddDataProductManifestToObjectStore
+from resolvers.mutation.updateDataProductContributionStatus import UpdateDataProductContributionStatusMutation
+from resolvers.mutation.activateDataProductContribution import ActivateDataProductContributionMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,AppConfigSecretstoreQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -330,5 +335,8 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     saveRegistryConfig = SaveRegistryConfigMutation.Field()
     manifestLanguageTranslation = ManifestLanguageTranslationMutation.Field()
     saveDataProductContribution = SaveDataProductContributionMutation.Field()
+    addDataProductManifestToObjectStore = AddDataProductManifestToObjectStore.Field()
+    updateDataProductContributionStatus = UpdateDataProductContributionStatusMutation.Field()
+    activateDataProductContribution = ActivateDataProductContributionMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
