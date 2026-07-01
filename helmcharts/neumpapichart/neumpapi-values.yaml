@@ -56,5 +56,6 @@ global:
     BACKEND_CORE_AUDIENCE: "###BACKEND_CORE_AUDIENCE###"
     IH_TENANT_ID: "###IH_TENANT_ID###"
     ENVIRONMENT: "###ENVIRONMENT###"
+    AZURE_AI_PROJECT_ENDPOINT: "###AZURE_AI_PROJECT_ENDPOINT###"
   neumpapi:
     image: "###neumpapi###"
