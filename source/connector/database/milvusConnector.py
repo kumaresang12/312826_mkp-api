@@ -1,10 +1,11 @@
+import asyncio
 import os
 from pymilvus import connections
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from services.appConfigServicegraphql import get_config_by_type_and_name
 
-# Fail fast so an unreachable Milvus doesn't block API workers.
-MILVUS_CONNECT_TIMEOUT = float("10")
+# Hard wall-clock cap on connect attempts (seconds). Enforced by asyncio.
+MILVUS_CONNECT_TIMEOUT = float(os.getenv("MILVUS_CONNECT_TIMEOUT", "10"))
 
 
 async def _fetch_milvus_connection_config() -> dict:
@@ -19,6 +20,8 @@ async def _fetch_milvus_connection_config() -> dict:
 
     config_data = milvus_config.get("config_data") or {}
     secret_data = milvus_config.get("secret_data") or {}
+    print(config_data)
+    print(secret_data)
 
     return {
         "host": config_data.get("host") or config_data.get("url"),
@@ -27,6 +30,16 @@ async def _fetch_milvus_connection_config() -> dict:
         "password": secret_data.get("password"),
         "collection": config_data.get("collection"),
     }
+
+
+def _blocking_connect(cfg: dict) -> None:
+    connections.connect(
+        alias="default",
+        host=cfg["host"],
+        port=cfg["port"],
+        user=cfg["username"],
+        password=cfg["password"],
+    )
 
 
 async def connect_to_milvus() -> bool:
@@ -38,21 +51,26 @@ async def connect_to_milvus() -> bool:
         if connections.has_connection("default"):
             return True
 
-        connection_config = await _fetch_milvus_connection_config()
+        cfg = await _fetch_milvus_connection_config()
 
-        if not connection_config.get("host") or not connection_config.get("port"):
+        if not cfg.get("host") or not cfg.get("port"):
             print("Milvus Connection skipped: host/port not configured.")
             return False
 
-        connections.connect(
-            alias="default",
-            host=connection_config["host"],
-            port=connection_config["port"],
-            user=connection_config["username"],
-            password=connection_config["password"],
+        # asyncio-enforced timeout that always fires, even if pymilvus/DNS/TCP hang.
+        await asyncio.wait_for(
+            asyncio.to_thread(_blocking_connect, cfg),
             timeout=MILVUS_CONNECT_TIMEOUT,
         )
         return True
+
+    except asyncio.TimeoutError:
+        print(f"Milvus Connection timed out after {MILVUS_CONNECT_TIMEOUT}s")
+        try:
+            connections.disconnect("default")
+        except Exception:
+            pass
+        return False
     except Exception as e:
         print(f"Milvus Connection failed: {e}")
         try:
