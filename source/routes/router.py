@@ -9,7 +9,7 @@ from routes.fetchCatalogRoute import catalogRouter
 from routes.llmConfigRoute import router as llmconfigRouter
 from routes.agentRoute import router as agentRouter
 from routes.generateCDNCookiesRoute import cloudFrontRouter
-from routes.repoDownloadRoute import router as repoDownloadRouter
+
 
 router = APIRouter()
 
@@ -23,4 +23,3 @@ router.include_router(llmconfigRouter)
 router.include_router(catalogRouter)
 router.include_router(agentRouter)
 router.include_router(cloudFrontRouter)
-router.include_router(repoDownloadRouter)
