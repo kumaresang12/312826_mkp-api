@@ -16,6 +16,7 @@ from services.encryption.encryptionData import decrypt_key
 from services.mcpOnlyValidatorService import fetch_oauth_token
 from langchain_openai import AzureChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
+from services.logging.validatorLogger import validator_logger
 
 VALID_TASK_STATES = {
     "submitted",
@@ -997,6 +998,8 @@ async def validate_a2a_agent_service(
         deployment = input_data.get("deployment", {})
         agent_as_a2a = deployment.get("agentAsA2A", {})
 
+        validator_logger.info(f"Starting A2A agent validation, agent_name={agent_name}")
+
         common_response_data = {
             "agentName": agent_name,
             "agentMode": "A2A",
@@ -1058,6 +1061,8 @@ async def validate_a2a_agent_service(
                 {**common_response_data, "field": "deployment.agentAsA2A.enabled", "llm_analysis": llm_analysis},
             )
 
+        validator_logger.info("A2A is enabled in config")
+
         server = agent_as_a2a.get("server", {})
         agent_card_url = server.get("agent_card_path_url")
 
@@ -1085,6 +1090,9 @@ async def validate_a2a_agent_service(
             )
 
         submitted_agent_url = manifest_agent_url
+
+        validator_logger.info(f"Manifest agent URL resolved: {manifest_agent_url}")
+        validator_logger.info(f"Agent card URL: {agent_card_url}")
 
         agent_card_path = None
         if agent_card_url.startswith(manifest_agent_url):
@@ -1115,6 +1123,7 @@ async def validate_a2a_agent_service(
 
         db_pool = await get_db_pool()
         if hasattr(db_pool, "error"):
+            validator_logger.error(f"DB connection failed: {getattr(db_pool, 'error', str(db_pool))}")
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"error": getattr(db_pool, 'error', str(db_pool))},
                 "db_connection_error",
@@ -1127,6 +1136,7 @@ async def validate_a2a_agent_service(
 
         auth_record = await get_auth_by_agent_name(db_pool, agent_name)
         if not auth_record:
+            validator_logger.warning(f"No auth record found for agent_name={agent_name}")
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"agent_name": agent_name},
                 "auth_record_not_found",
@@ -1138,6 +1148,7 @@ async def validate_a2a_agent_service(
             )
 
         auth_type = (auth_record.get("auth_type") or "").lower()
+        validator_logger.info(f"Auth record found for agent_name={agent_name}, auth_type={auth_type}")
 
         if auth_type in ["jwt", "bearer"]:
             token = auth_record.get("token") or auth_record.get("access_token")
@@ -1181,7 +1192,9 @@ async def validate_a2a_agent_service(
             )
 
         try:
+            validator_logger.info(f"Fetching agent card from {agent_card_url}")
             agent_card = await fetch_json(agent_card_url, auth, token)
+            validator_logger.info("Agent card fetched successfully")
         except Exception as exc:
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"error": str(exc)},
@@ -1195,6 +1208,7 @@ async def validate_a2a_agent_service(
 
         sdk_valid, sdk_error = validate_agent_card_with_sdk(agent_card)
         if not sdk_valid:
+            validator_logger.warning(f"Agent card SDK validation failed: {sdk_error}")
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"sdk_error": sdk_error},
                 "invalid_agent_card",
@@ -1207,6 +1221,7 @@ async def validate_a2a_agent_service(
 
         required_field_errors = validate_agent_card_required_fields(agent_card)
         if required_field_errors:
+            validator_logger.warning(f"Agent card missing required fields: {required_field_errors}")
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"missing_fields": required_field_errors},
                 "missing_required_fields",
@@ -1216,6 +1231,8 @@ async def validate_a2a_agent_service(
                 "Agent card required field validation failed",
                 {**common_response_data, "errors": required_field_errors, "agent_card": agent_card, "llm_analysis": llm_analysis},
             )
+
+        validator_logger.info("Agent card SDK validation passed, required fields valid")
 
         agent_url = get_agent_execution_url_from_card(agent_card)
         if not agent_url:
@@ -1237,6 +1254,9 @@ async def validate_a2a_agent_service(
         normalized_agent_url = normalize_url(agent_url)
         normalized_manifest_url = normalize_url(manifest_agent_url)
         if normalized_agent_url != normalized_manifest_url:
+            validator_logger.warning(
+                f"URL mismatch: card={agent_url}, manifest={manifest_agent_url}"
+            )
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"agent_card_url": agent_url, "manifest_url": manifest_agent_url},
                 "url_mismatch",
@@ -1252,6 +1272,8 @@ async def validate_a2a_agent_service(
                 },
             )
 
+        validator_logger.info(f"Agent card URL matches manifest URL: {agent_url}")
+
         endpoint_warning = None
         if submitted_agent_url.rstrip("/") != agent_url.rstrip("/"):
             endpoint_warning = {
@@ -1260,8 +1282,10 @@ async def validate_a2a_agent_service(
                 "agent_card_execution_url": agent_url,
             }
 
+        validator_logger.info("Running manifest health checks")
         manifest_health_result = await validate_manifest_health_checks(manifest_data, auth, token)
         if not manifest_health_result.get("valid", False):
+            validator_logger.warning(f"Health check failed: {manifest_health_result.get('reason')}")
             llm_analysis = await get_llm_analysis_for_failed_response(
                 manifest_health_result,
                 "health_check_failed",
@@ -1278,6 +1302,8 @@ async def validate_a2a_agent_service(
                 },
             )
 
+        validator_logger.info("Health checks passed")
+
         input_mode = choose_input_mode(agent_card)
         streaming = is_streaming_enabled(agent_card)
         skill_example_used = get_first_skill_example(agent_card)
@@ -1285,6 +1311,7 @@ async def validate_a2a_agent_service(
         fallback_available = get_manifest_fallback_request(manifest_data) is not None
 
         try:
+            validator_logger.info(f"Calling agent via A2A SDK, agent_name={agent_name}")
             agent_response = await call_agent_with_a2a_sdk(
                 base_url=agent_url,
                 card=agent_card,
@@ -1293,6 +1320,7 @@ async def validate_a2a_agent_service(
                 agent_card_path=agent_card_path,
             )
         except Exception as exc:
+            validator_logger.warning(f"A2A SDK call failed, attempting manifest fallback: {str(exc)}")
             if fallback_available:
                 fallback_result = await call_agent_with_manifest_fallback(manifest_data, auth, token, agent_url, agent_card_path)
                 if fallback_result.get("valid"):
@@ -1350,6 +1378,10 @@ async def validate_a2a_agent_service(
         is_valid_message = is_valid_a2a_message_response(agent_response)
         response_kind = get_response_kind(agent_response, task_state)
         agent_response_summary = build_agent_response_summary(agent_response, task_state)
+
+        validator_logger.info(
+            f"A2A SDK call complete, task_state={task_state}, response_kind={response_kind}"
+        )
 
         if task_state not in VALID_TASK_STATES and not is_valid_message:
             if fallback_available:
@@ -1414,6 +1446,10 @@ async def validate_a2a_agent_service(
                 },
             )
 
+        validator_logger.info(
+            f"A2A validation complete: status_code=200, task_state={task_state}, agent_name={agent_name}"
+        )
+
         return response_obj(
             200,
             "A2A agent validated successfully",
@@ -1438,6 +1474,7 @@ async def validate_a2a_agent_service(
         )
 
     except Exception as exc:
+        validator_logger.error(f"Unexpected A2A validation error: {str(exc)}")
         llm_analysis = await get_llm_analysis_for_failed_response(
             {"error": str(exc)},
             "unexpected_error",

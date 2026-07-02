@@ -4,6 +4,7 @@ import httpx
 from connector.database.postgresConnector import get_db_pool
 from services.mcpOnlyValidatorService import validate_mcp_async
 from services.mcpOnlyValidatorService import fetch_oauth_token
+from services.logging.validatorLogger import validator_logger
 
 
 def is_empty(value):
@@ -371,6 +372,9 @@ async def validate_mcp_agent_service(manifest, mcp_config):
     warnings = []
     suggestions = []
 
+    agent_name = manifest.get("stepName") if isinstance(manifest, dict) else None
+    validator_logger.info(f"Starting MCP agent validation, agent_name={agent_name}")
+
     manifest_errors, manifest_warnings, manifest_suggestions = validate_manifest_for_mcp(manifest)
     mcp_errors, mcp_warnings, mcp_suggestions = validate_mcp_config(mcp_config)
 
@@ -378,9 +382,19 @@ async def validate_mcp_agent_service(manifest, mcp_config):
     warnings.extend(manifest_warnings)
     suggestions.extend(manifest_suggestions)
 
+    if manifest_errors:
+        validator_logger.warning(f"Manifest validation: errors={len(manifest_errors)}, warnings={len(manifest_warnings)}")
+    else:
+        validator_logger.info(f"Manifest validation: errors={len(manifest_errors)}, warnings={len(manifest_warnings)}")
+
     errors.extend(mcp_errors)
     warnings.extend(mcp_warnings)
     suggestions.extend(mcp_suggestions)
+
+    if mcp_errors:
+        validator_logger.warning(f"MCP config validation: errors={len(mcp_errors)}, warnings={len(mcp_warnings)}")
+    else:
+        validator_logger.info(f"MCP config validation: errors={len(mcp_errors)}, warnings={len(mcp_warnings)}")
 
     deployment = manifest.get("deployment", {}) if isinstance(manifest, dict) else {}
     service_endpoint = deployment.get("service_endpoint", {}) if isinstance(deployment, dict) else {}
@@ -396,6 +410,7 @@ async def validate_mcp_agent_service(manifest, mcp_config):
     chat_response = None
 
     if errors:
+        validator_logger.warning(f"Validation aborted: {len(errors)} errors before live checks")
         return {
             "valid_manifest": False,
             "valid_mcp": False,
@@ -423,9 +438,11 @@ async def validate_mcp_agent_service(manifest, mcp_config):
     }
 
     try:
+        validator_logger.debug("Acquiring DB connection pool")
         pool = await get_db_pool()
 
     except Exception as e:
+        validator_logger.error(f"DB connection failed: {str(e)}")
         return {
             "valid_manifest": True,
             "valid_mcp": False,
@@ -442,10 +459,18 @@ async def validate_mcp_agent_service(manifest, mcp_config):
             "mcp_details": None,
         }
 
+    full_url = runtime_context.get("full_url")
+    validator_logger.info(f"Running MCP async validation against {full_url}")
+
     mcp_result = await validate_mcp_async(
         mcp_config=mcp_config,
         runtime_context=runtime_context,
         db_pool=pool
+    )
+
+    validator_logger.info(
+        f"MCP async validation complete: valid={mcp_result.get('valid_mcp')}, "
+        f"tools={mcp_result.get('tool_count', 0)}"
     )
 
     errors.extend(mcp_result.get("errors") or [])
@@ -465,11 +490,18 @@ async def validate_mcp_agent_service(manifest, mcp_config):
         "runtime_type_analysis": mcp_result.get("runtime_type_analysis"),
     }
 
+    validator_logger.info(f"Executing chat test, agent_name={agent_name}")
     chat_test = await execute_chat_test(
         manifest=manifest,
         base_url=base_url,
         db_pool=pool
     )
+
+    chat_test_status = chat_test.get("status")
+    if chat_test_status == "error":
+        validator_logger.warning(f"Chat test result: status={chat_test_status}")
+    elif chat_test_status != "skipped":
+        validator_logger.info(f"Chat test result: status={chat_test_status}")
 
     if chat_test.get("status") != "skipped":
         mcp_details["chat_test"] = chat_test
@@ -481,9 +513,15 @@ async def validate_mcp_agent_service(manifest, mcp_config):
 
     chat_status, chat_response = extract_chat(chat_test)
 
+    valid_mcp = bool(mcp_result.get("valid_mcp")) and not errors
+    validator_logger.info(
+        f"validate_mcp_agent_service complete: valid_manifest=True, "
+        f"valid_mcp={valid_mcp}, errors={len(errors)}"
+    )
+
     return {
         "valid_manifest": True,
-        "valid_mcp": bool(mcp_result.get("valid_mcp")) and not errors,
+        "valid_mcp": valid_mcp,
         "errors": errors,
         "warnings": warnings,
         "suggestions": suggestions,

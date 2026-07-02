@@ -6,6 +6,7 @@ from typing import Dict, Any, List
 import httpx
 
 from services.agentAuthenticationServicegraphql import get_auth_by_agent_name
+from services.logging.validatorLogger import validator_logger
 
 
 class NormalizedTool:
@@ -879,6 +880,8 @@ async def validate_mcp_async(
                 "runtime_type_analysis": None,
             }
 
+        validator_logger.info(f"Starting MCP async validation, url={url}")
+
         server = agent_mcp.get("server", {})
         auth_config = server.get("authentication", {})
 
@@ -893,6 +896,7 @@ async def validate_mcp_async(
         auth_type = auth_config.get("type")
 
         if auth_enabled:
+            validator_logger.debug(f"Authentication enabled, type={auth_type}")
             if not auth_type:
                 errors.append("authentication.type is required when authentication is enabled")
                 suggestions.append("Set authentication.type to jwt, bearer, api_key, or oauth")
@@ -922,6 +926,7 @@ async def validate_mcp_async(
                             headers.update(db_headers)
 
                         except Exception as e:
+                            validator_logger.error(f"Auth setup failed: {str(e)}")
                             errors.append(f"Authentication setup failed: {str(e)}")
                             suggestions.append("Check stored auth configuration for this agent")
 
@@ -956,6 +961,7 @@ async def validate_mcp_async(
         )
 
         try:
+            validator_logger.info(f"Checking endpoint accessibility: {url}")
             await check_endpoint_accessibility(
                 url,
                 headers,
@@ -963,10 +969,12 @@ async def validate_mcp_async(
             )
 
         except Exception as e:
+            validator_logger.warning(f"Accessibility warning: {str(e)}")
             warnings.append(str(e))
             suggestions.append("Verify MCP endpoint URL, auth headers, and network accessibility")
 
         try:
+            validator_logger.debug("Attempting MCP connection strategies")
             (
                 tools_response,
                 tool_call_results,
@@ -978,8 +986,10 @@ async def validate_mcp_async(
                 headers,
                 timeout
             )
+            validator_logger.info(f"MCP strategy succeeded: {strategy_used}")
 
         except Exception as e:
+            validator_logger.warning(f"All MCP strategies failed: {str(e)}")
             errors.append(str(e))
             suggestions.append(
                 "Ensure the endpoint supports MCP tools/list using Streamable HTTP, SSE JSON-RPC, or bare JSON-RPC"
@@ -1018,6 +1028,8 @@ async def validate_mcp_async(
             warnings.append("No tools returned by MCP server")
             suggestions.append("Expose at least one MCP tool from the server")
 
+        validator_logger.info(f"MCP tools discovered: count={len(tools)}")
+
         has_successful_tool_call = any(
             r.get("status") == "success"
             for r in tool_call_results
@@ -1028,12 +1040,22 @@ async def validate_mcp_async(
             for r in tool_call_results
         )
 
+        validator_logger.info(
+            f"Tool call validation: successful={has_successful_tool_call}, "
+            f"business_success={has_business_success}"
+        )
+
         if not has_successful_tool_call:
             warnings.append("tools/list succeeded, but no safe tool call succeeded")
             suggestions.append("Ensure at least one safe read-only MCP tool can be called with dummy data")
 
+        valid_mcp = len(errors) == 0
+        validator_logger.info(
+            f"MCP async validation complete: valid={valid_mcp}, strategy={strategy_used}"
+        )
+
         return {
-            "valid_mcp": len(errors) == 0,
+            "valid_mcp": valid_mcp,
             "errors": errors,
             "warnings": warnings,
             "suggestions": suggestions,
@@ -1050,6 +1072,7 @@ async def validate_mcp_async(
         }
 
     except Exception as e:
+        validator_logger.error(f"Unexpected MCP validation failure: {str(e)}")
         return {
             "valid_mcp": False,
             "errors": [f"Unexpected MCP validation failure: {str(e)}"],

@@ -1,5 +1,6 @@
 import json
 from services.mcpAgentValidatorService import validate_mcp_agent_service
+from services.logging.validatorLogger import validator_logger
 
 
 class ValidateMcpResponse:
@@ -40,15 +41,33 @@ async def load_json_file(uploaded_file, field_name):
 
 async def validate_mcp(parent, info, manifestFile, mcpManifestFile):
     try:
-        manifest = await load_json_file(manifestFile, "manifestFile")
-        mcp_config = await load_json_file(mcpManifestFile, "mcpManifestFile")
+        validator_logger.info("MCP validation request received")
 
+        manifest = await load_json_file(manifestFile, "manifestFile")
+        agent_name = manifest.get("stepName", "unknown")
+        validator_logger.info(f"manifestFile parsed as valid JSON, agent_name={agent_name}")
+
+        mcp_config = await load_json_file(mcpManifestFile, "mcpManifestFile")
+        validator_logger.info("mcpManifestFile parsed as valid JSON")
+
+        validator_logger.info(f"Invoking validate_mcp_agent_service, agent_name={agent_name}")
         result = await validate_mcp_agent_service(
             manifest=manifest,
             mcp_config=mcp_config
         )
 
         status_code = 200 if not result.get("errors") else 400
+        error_count = len(result.get("errors") or [])
+        warning_count = len(result.get("warnings") or [])
+
+        if status_code == 200:
+            validator_logger.info(
+                f"MCP validation completed: status_code={status_code}, errors={error_count}, warnings={warning_count}"
+            )
+        else:
+            validator_logger.warning(
+                f"MCP validation completed: status_code={status_code}, errors={error_count}, warnings={warning_count}"
+            )
 
         return ValidateMcpResponse(
             status_code=status_code,
@@ -73,6 +92,7 @@ async def validate_mcp(parent, info, manifestFile, mcpManifestFile):
         )
 
     except Exception as e:
+        validator_logger.error(f"MCP validation exception: {str(e)}")
         return ValidateMcpResponse(
             status_code=400,
             status_message="MCP validation failed",
