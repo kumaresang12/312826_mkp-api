@@ -10,6 +10,8 @@ class IHRegisteredAssetItem(graphene.ObjectType):
     ih_installed_version  = graphene.String()   # version at install time
     current_version       = graphene.String()   # latest version from asset table
     is_ih_active          = graphene.Boolean()
+    uninstalled_at        = graphene.String()   # ISO timestamp of soft-delete
+    uninstalled_by        = graphene.String()   # user who triggered the delete
 
 
 class FetchIHRegisteredAssetsOutputSchema(graphene.ObjectType):

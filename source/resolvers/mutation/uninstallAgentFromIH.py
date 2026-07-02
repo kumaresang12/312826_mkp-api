@@ -41,13 +41,20 @@ class UninstallAgentFromIHMutation(graphene.Mutation):
     """
 
     class Arguments:
-        asset_id    = graphene.String(required=True)   # e.g. "agent_1", "mcp_1", "skill_1"
-        asset_type  = graphene.String(required=True)   # "Agent" | "MCP" | "Skill"
+        asset_id       = graphene.String(required=True)   # e.g. "agent_1", "mcp_1", "skill_1"
+        asset_type     = graphene.String(required=True)   # "Agent" | "MCP" | "Skill"
+        uninstalled_by = graphene.String()                # user who initiated the delete
 
     Output = UninstallAgentFromIHOutputSchema
 
-    async def mutate(self, info, asset_id: str, asset_type: str):
-        _IH_REGISTRY_DELETE = "DELETE FROM neump.ih_asset_registry WHERE asset_id = $1"
+    async def mutate(self, info, asset_id: str, asset_type: str, uninstalled_by: str = ""):
+        _IH_REGISTRY_SOFT_DELETE = """
+            UPDATE neump.ih_asset_registry
+            SET is_ih_active   = FALSE,
+                uninstalled_at = now(),
+                uninstalled_by = $2
+            WHERE asset_id = $1
+        """
         _ASSET_IH_UNREGISTER = {
             "Agent": "UPDATE neump.agent SET is_ih_registered = FALSE, updated_at = now() WHERE asset_id = $1",
             "MCP":   "UPDATE neump.mcp   SET is_ih_registered = FALSE, last_updated = now() WHERE asset_id = $1",
@@ -85,50 +92,57 @@ class UninstallAgentFromIHMutation(graphene.Mutation):
             request = info.context.get("request")
 
             # Exchange token for IH audience
-            async with httpx.AsyncClient(timeout=30.0) as exchange_client:
-                try:
-                    ih_exchange_token = await exchange_token(request, ih_client_id, exchange_client)
-                    print(f"[uninstallAgentFromIH] Token exchanged for audience '{ih_client_id}'")
-                except httpx.HTTPStatusError as e:
-                    print(f"[uninstallAgentFromIH] Token exchange failed: {e.response.status_code} – {e.response.text}")
-                    return UninstallAgentFromIHOutputSchema(
-                        status_code=403,
-                        status_message=(
-                            f"Failed to generate access token for IntegrationHub. "
-                            f"(Keycloak returned {e.response.status_code} for audience '{ih_client_id}')"
-                        ),
-                    )
-                except Exception as e:
-                    print(f"[uninstallAgentFromIH] Token exchange error: {e}")
-                    return UninstallAgentFromIHOutputSchema(
-                        status_code=500,
-                        status_message=f"Failed to generate access token for IntegrationHub: {str(e)}",
-                    )
+            # ── IH API CALL TEMPORARILY DISABLED FOR DB TESTING ────────────────────
+            # Uncomment the block below (and remove the hardcoded pass) once IH
+            # integration is ready to be re-enabled.
+            #
+            # async with httpx.AsyncClient(timeout=30.0) as exchange_client:
+            #     try:
+            #         ih_exchange_token = await exchange_token(request, ih_client_id, exchange_client)
+            #         print(f"[uninstallAgentFromIH] Token exchanged for audience '{ih_client_id}'")
+            #     except httpx.HTTPStatusError as e:
+            #         print(f"[uninstallAgentFromIH] Token exchange failed: {e.response.status_code} – {e.response.text}")
+            #         return UninstallAgentFromIHOutputSchema(
+            #             status_code=403,
+            #             status_message=(
+            #                 f"Failed to generate access token for IntegrationHub. "
+            #                 f"(Keycloak returned {e.response.status_code} for audience '{ih_client_id}')"
+            #             ),
+            #         )
+            #     except Exception as e:
+            #         print(f"[uninstallAgentFromIH] Token exchange error: {e}")
+            #         return UninstallAgentFromIHOutputSchema(
+            #             status_code=500,
+            #             status_message=f"Failed to generate access token for IntegrationHub: {str(e)}",
+            #         )
+            #
+            # headers = {
+            #     "accept": "application/json",
+            #     "authorization": f"Bearer {ih_exchange_token}",
+            #     "content-type": "application/json",
+            #     "tenant-id": IH_TENANT_ID,
+            # }
+            #
+            # url = IH_DELETE_ENDPOINT.format(ih_agent_id=ih_agent_id)
+            # print(f"[uninstallAgentFromIH] DELETE {url}")
+            #
+            # async with httpx.AsyncClient(timeout=60.0) as client:
+            #     response = await client.delete(url, headers=headers)
+            #     print(f"[uninstallAgentFromIH] IH response: {response.status_code}")
+            #     if response.status_code not in (200, 204):
+            #         return UninstallAgentFromIHOutputSchema(
+            #             status_code=response.status_code,
+            #             status_message=(
+            #                 f"IntegrationHub returned HTTP {response.status_code}: {response.text}"
+            #             ),
+            #         )
+            # ── END DISABLED IH API CALL ─────────────────────────────────────────
 
-            headers = {
-                "accept": "application/json",
-                "authorization": f"Bearer {ih_exchange_token}",
-                "content-type": "application/json",
-                "tenant-id": IH_TENANT_ID,
-            }
+            print(f"[uninstallAgentFromIH] IH API call skipped (test mode) for asset '{asset_id}'")
 
-            url = IH_DELETE_ENDPOINT.format(ih_agent_id=ih_agent_id)
-            print(f"[uninstallAgentFromIH] DELETE {url}")
-
-            async with httpx.AsyncClient(timeout=60.0) as client:
-                response = await client.delete(url, headers=headers)
-                print(f"[uninstallAgentFromIH] IH response: {response.status_code}")
-                if response.status_code not in (200, 204):
-                    return UninstallAgentFromIHOutputSchema(
-                        status_code=response.status_code,
-                        status_message=(
-                            f"IntegrationHub returned HTTP {response.status_code}: {response.text}"
-                        ),
-                    )
-
-            # Remove from IH registry and mark asset as unregistered
+            # Soft-delete from IH registry and mark asset as unregistered
             async with db_pool.acquire() as conn:
-                await conn.execute(_IH_REGISTRY_DELETE, asset_id)
+                await conn.execute(_IH_REGISTRY_SOFT_DELETE, asset_id, uninstalled_by or "")
                 await conn.execute(_ASSET_IH_UNREGISTER[asset_type], asset_id)
 
             return UninstallAgentFromIHOutputSchema(

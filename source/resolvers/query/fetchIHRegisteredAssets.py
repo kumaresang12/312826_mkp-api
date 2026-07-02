@@ -12,6 +12,8 @@ _QUERY = """
         r.ih_installed_at,
         r.ih_installed_version,
         r.is_ih_active,
+        r.uninstalled_at,
+        r.uninstalled_by,
         CASE r.asset_type
             WHEN 'Agent' THEN a.name
             WHEN 'MCP'   THEN m.name
@@ -58,6 +60,8 @@ async def fetch_ih_registered_assets(root, info, asset_type=None, **kwargs):
                 is_ih_active         = bool(
                     row["is_ih_active"] if row["is_ih_active"] is not None else True
                 ),
+                uninstalled_at       = str(row["uninstalled_at"] or ""),
+                uninstalled_by       = str(row["uninstalled_by"] or ""),
             )
             for row in rows
         ]

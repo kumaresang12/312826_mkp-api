@@ -67,33 +67,39 @@ class InstallAgentToIHMutation(graphene.Mutation):
 
             request = info.context.get("request")
 
-            async with httpx.AsyncClient(timeout=30.0) as exchange_client:
-                try:
-                    ih_exchange_token = await exchange_token(request, ih_client_id, exchange_client)
-                    print(f"Successfully exchanged token for IH audience '{ih_client_id}': {ih_exchange_token}")
-                except httpx.HTTPStatusError as e:
-                    print(f"[installAgentToIH] Token exchange failed: {e.response.status_code} – {e.response.text}")
-                    return InstallAgentToIHOutputSchema(
-                        status_code=403,
-                        status_message=f"Failed to generate access token for IntegrationHub. Please contact your administrator. (Keycloak returned {e.response.status_code} for audience '{ih_client_id}')",
-                        succeeded=[],
-                        failed=[f"token_exchange: {e.response.text}"],
-                    )
-                except Exception as e:
-                    print(f"[installAgentToIH] Token exchange error: {e}")
-                    return InstallAgentToIHOutputSchema(
-                        status_code=500,
-                        status_message=f"Failed to generate access token for IntegrationHub: {str(e)}",
-                        succeeded=[],
-                        failed=[f"token_exchange: {str(e)}"],
-                    )
+            # ── IH API CALL TEMPORARILY DISABLED FOR DB TESTING ────────────────────
+            # Uncomment the block below once IH integration is ready to be re-enabled.
+            #
+            # async with httpx.AsyncClient(timeout=30.0) as exchange_client:
+            #     try:
+            #         ih_exchange_token = await exchange_token(request, ih_client_id, exchange_client)
+            #         print(f"Successfully exchanged token for IH audience '{ih_client_id}': {ih_exchange_token}")
+            #     except httpx.HTTPStatusError as e:
+            #         print(f"[installAgentToIH] Token exchange failed: {e.response.status_code} – {e.response.text}")
+            #         return InstallAgentToIHOutputSchema(
+            #             status_code=403,
+            #             status_message=f"Failed to generate access token for IntegrationHub. Please contact your administrator. (Keycloak returned {e.response.status_code} for audience '{ih_client_id}')",
+            #             succeeded=[],
+            #             failed=[f"token_exchange: {e.response.text}"],
+            #         )
+            #     except Exception as e:
+            #         print(f"[installAgentToIH] Token exchange error: {e}")
+            #         return InstallAgentToIHOutputSchema(
+            #             status_code=500,
+            #             status_message=f"Failed to generate access token for IntegrationHub: {str(e)}",
+            #             succeeded=[],
+            #             failed=[f"token_exchange: {str(e)}"],
+            #         )
+            #
+            # headers = {
+            #     "accept": "application/json",
+            #     "authorization": f"Bearer {ih_exchange_token}",
+            #     "content-type": "application/json",
+            #     "tenant-id": IH_TENANT_ID,
+            # }
+            # ── END DISABLED IH API CALL ─────────────────────────────────────────
 
-            headers = {
-                "accept": "application/json",
-                "authorization": f"Bearer {ih_exchange_token}",
-                "content-type": "application/json",
-                "tenant-id": IH_TENANT_ID,
-            }
+            print(f"[installAgentToIH] IH API call skipped (test mode)")
 
             agents = kwargs["assets"]
             succeeded = []
@@ -128,79 +134,81 @@ class InstallAgentToIHMutation(graphene.Mutation):
                 "Skill": "SELECT version FROM neump.skill WHERE asset_id = $1",
             }
 
-            async with httpx.AsyncClient(timeout=60.0) as client:
-                async with db_pool.acquire() as conn:
-                    for entry in agents:
-                        asset_id = entry["asset_id"]
-                        asset_type      = entry["type"]
-                        payload  = entry["ih_payload"]
+            async with db_pool.acquire() as conn:
+                for entry in agents:
+                    asset_id   = entry["asset_id"]
+                    asset_type = entry["type"]
+                    payload    = entry["ih_payload"]
 
-                        # GenericScalar may deserialize the value as a JSON string;
-                        # ensure it is always a dict before posting to the IH API.
-                        if isinstance(payload, str):
-                            try:
-                                payload = _json.loads(payload)
-                            except _json.JSONDecodeError as je:
-                                failed.append(f"{asset_id}: ih_payload is not valid JSON – {je}")
-                                continue
-
-                        if asset_type not in _ASSET_IH_REGISTER:
-                            failed.append(f"{asset_id}: unknown type '{asset_type}' — must be Agent, MCP, or Skill")
+                    # GenericScalar may deserialize the value as a JSON string;
+                    # ensure it is always a dict before posting to the IH API.
+                    if isinstance(payload, str):
+                        try:
+                            payload = _json.loads(payload)
+                        except _json.JSONDecodeError as je:
+                            failed.append(f"{asset_id}: ih_payload is not valid JSON – {je}")
                             continue
 
-                        # Fetch auth details from neump.agent_authentication to enrich the payload
-                        try:
-                            auth_row = await conn.fetchrow(
-                                """
-                                SELECT aa.auth_type, aa.agentcard_endpoint
-                                FROM neump.agent_authentication aa
-                                JOIN neump.agent a ON a.agent_id = aa.agent_id
-                                WHERE a.asset_id = $1
-                                LIMIT 1
-                                """,
-                                asset_id,
-                            )
-                        except Exception:
-                            auth_row = None
+                    if asset_type not in _ASSET_IH_REGISTER:
+                        failed.append(f"{asset_id}: unknown type '{asset_type}' — must be Agent, MCP, or Skill")
+                        continue
 
-                        if auth_row:
-                            payload["authType"] = auth_row["auth_type"]
-                            agentcard_url = auth_row.get("agentcard_endpoint")
+                    # Fetch auth details from neump.agent_authentication to enrich the payload
+                    try:
+                        auth_row = await conn.fetchrow(
+                            """
+                            SELECT aa.auth_type, aa.agentcard_endpoint
+                            FROM neump.agent_authentication aa
+                            JOIN neump.agent a ON a.agent_id = aa.agent_id
+                            WHERE a.asset_id = $1
+                            LIMIT 1
+                            """,
+                            asset_id,
+                        )
+                    except Exception:
+                        auth_row = None
 
-                            if agentcard_url:
-                                payload["agentcarddetails"]["agentAsA2A"]["server"] = {
-                                            "agent_card_path_url": agentcard_url,
-                                            "authentication": {
-                                                "enabled": True,
-                                                "type": payload.get("authType"),
-                                                "headers": {
-                                                    "Content-Type": "application/json"
-                                                }
-                                            }
-                                        }
-                        else:
-                            print(f"[installAgentToIH] No auth record found in neump.agent_authentication for asset_id={asset_id}")
+                    if auth_row:
+                        payload["authType"] = auth_row["auth_type"]
+                        agentcard_url = auth_row.get("agentcard_endpoint")
+                        if agentcard_url:
+                            payload["agentcarddetails"]["agentAsA2A"]["server"] = {
+                                "agent_card_path_url": agentcard_url,
+                                "authentication": {
+                                    "enabled": True,
+                                    "type": payload.get("authType"),
+                                    "headers": {"Content-Type": "application/json"},
+                                },
+                            }
+                    else:
+                        print(f"[installAgentToIH] No auth record found for asset_id={asset_id}")
 
-                        print("payload to IH endpoint:", payload)           
-                        try:
-                            response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
-                            if response.status_code not in (200, 201):
-                                failed.append(f"{asset_id}: Installation failed — IntegrationHub returned HTTP {response.status_code}.")
-                                continue
-                            try:
-                                ih_resp_data = response.json()
-                                print("ih response", ih_resp_data)
-                            except Exception:
-                                ih_resp_data = {}
+                    # ── IH HTTP POST TEMPORARILY DISABLED FOR DB TESTING ─────────────
+                    # Uncomment the block below once IH integration is ready.
+                    #
+                    # print("payload to IH endpoint:", payload)
+                    # response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
+                    # if response.status_code not in (200, 201):
+                    #     failed.append(f"{asset_id}: Installation failed — IntegrationHub returned HTTP {response.status_code}.")
+                    #     continue
+                    # try:
+                    #     ih_resp_data = response.json()
+                    #     print("ih response", ih_resp_data)
+                    # except Exception:
+                    #     ih_resp_data = {}
+                    # ── END DISABLED IH HTTP POST ─────────────────────────────────────
 
-                            version_row = await conn.fetchrow(_VERSION_QUERY[asset_type], asset_id)
-                            asset_version = version_row["version"] if version_row else None
-                            await conn.execute(_IH_REGISTRY_UPSERT, asset_id, asset_type, installed_by, asset_version)
-                            await conn.execute(_ASSET_IH_REGISTER[asset_type], asset_id)
-                            succeeded.append(asset_id)
+                    print(f"[installAgentToIH] IH POST skipped (test mode) for asset '{asset_id}'")
 
-                        except Exception as entry_err:
-                            failed.append(f"{asset_id}: {str(entry_err)}")
+                    try:
+                        version_row = await conn.fetchrow(_VERSION_QUERY[asset_type], asset_id)
+                        asset_version = version_row["version"] if version_row else None
+                        await conn.execute(_IH_REGISTRY_UPSERT, asset_id, asset_type, installed_by, asset_version)
+                        await conn.execute(_ASSET_IH_REGISTER[asset_type], asset_id)
+                        succeeded.append(asset_id)
+
+                    except Exception as entry_err:
+                        failed.append(f"{asset_id}: {str(entry_err)}")
 
             if failed and not succeeded:
                 status_code = 500
