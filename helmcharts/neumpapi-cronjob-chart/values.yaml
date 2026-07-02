@@ -25,7 +25,7 @@ secrets:
 image:
   registry: aiindevops.azurecr.io
   repository: poc/neumpapi
-  tag: a2avalidation1.0
+  tag: a2avalidation1.1
   pullPolicy: Always
 
 # Image Pull Secrets

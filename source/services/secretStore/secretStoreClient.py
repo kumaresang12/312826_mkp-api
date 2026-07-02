@@ -102,17 +102,11 @@ async def fetch_secret_from_store(name: str) -> dict:
     payload = {
         "name": name.strip(),
     }
-    print("========================payload=========================")
-    print(payload)
 
     async with Client(SECRET_STORE_MCP_URL) as client:
         result = await client.call_tool("fetch_secrets", payload)
-        print("========================fetch_secrets++========================")
-        print(result)
 
     data = parse_mcp_result(result)
-    print("========================parse_mcp_result========================")
-    print(data)
 
     if int(data.get("status_code", 500)) >= 400:
         raise RuntimeError(data.get("message") or "Secret fetch failed")

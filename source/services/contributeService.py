@@ -951,7 +951,6 @@ async def fetch_object_storage_config():
 
     config_data = storage_config.get("config_data") or {}
     secret_data = storage_config.get("secret_data") or {}
-    
     return [
         ObjectStorageConfigModel(
             object_storage_id=storage_config.get("id"),

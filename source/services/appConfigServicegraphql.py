@@ -104,10 +104,8 @@ async def enrich_row_with_secret_data(row_dict: dict[str, Any]) -> dict[str, Any
 
     try:
         secret_response = await fetch_secret_from_store(secret_name)
-        
         row_dict["secret_data"] = secret_response.get("data")
     except Exception:
-        
         row_dict["secret_data"] = None
 
     return row_dict
@@ -137,7 +135,6 @@ async def _row_to_dict(row, include_secret_data: bool = True) -> dict:
 
     if include_secret_data:
         data = await enrich_row_with_secret_data(data)
-        
     else:
         data["secret_data"] = None
 
