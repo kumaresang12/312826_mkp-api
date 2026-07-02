@@ -1,7 +1,7 @@
 # CronJob Configuration
 cronjob:
   name: validator-cronjob
-  schedule: "*/5 * * * *"
+  schedule: "30 2 * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
@@ -25,12 +25,12 @@ secrets:
 image:
   registry: aiindevops.azurecr.io
   repository: poc/neumpapi
-  tag: agentandmcpvalidation1.0.1
+  tag: a2avalidation1.0
   pullPolicy: Always
 
 # Image Pull Secrets
 imagePullSecrets:
-  - name: regcred
+  - name: regcred-azure
 
 # Service Account
 serviceAccount:
