@@ -69,6 +69,92 @@ URL_KEYS = {
 }
 
 
+FIELD_LABELS = {
+    "$": "Manifest",
+    "assetType": "Asset Type",
+    "contributionType": "Contribution Type",
+    "name": "Name",
+    "description": "Description",
+    "dataProductType": "Data Product Type",
+    "valueProposition": "Value Proposition",
+    "refresh": "Refresh",
+    "refresh.frequency": "Refresh > Frequency",
+    "refresh.customFrequency": "Refresh > Custom Frequency",
+    "version": "Version",
+    "publisher": "Publisher",
+    "license": "License",
+    "lastUpdated": "Last Updated",
+    "domain": "Domain",
+    "department": "Department",
+    "classification": "Classification",
+    "classification.industry": "Classification > Industry",
+    "classification.function": "Classification > Function",
+    "classification.dataType": "Classification > Data Type",
+    "classification.reinventionPartner": "Classification > Reinvention Partner",
+    "audience": "Audience",
+    "audience.consumers": "Audience > Consumers",
+    "audience.usecases": "Audience > Use Cases",
+    "audience.usecases.description": "Audience > Use Cases > Description",
+    "audience.usecases.title": "Audience > Use Cases > Title",
+    "schema": "Schema",
+    "schema.dataElements": "Schema > Data Elements",
+    "schema.dataElements.businessTerm": "Schema > Data Elements > Business Term",
+    "schema.dataElements.description": "Schema > Data Elements > Description",
+    "schema.dataElements.systemOfRecord": "Schema > Data Elements > System Of Record",
+    "schema.dataQualityRules": "Schema > Data Quality Rules",
+    "schema.dataQualityRules.elementName": "Schema > Data Quality Rules > Element Name",
+    "schema.dataQualityRules.description": "Schema > Data Quality Rules > Description",
+    "schema.dataQualityRules.dimension": "Schema > Data Quality Rules > Dimension",
+    "schema.dataQualityRules.rule": "Schema > Data Quality Rules > Rule",
+    "schema.lineage": "Schema > Lineage",
+    "schema.lineage.sourceSystem": "Schema > Lineage > Source System",
+    "schema.lineage.sourceTable": "Schema > Lineage > Source Table",
+    "schema.lineage.sourceField": "Schema > Lineage > Source Field",
+    "schema.lineage.targetTable": "Schema > Lineage > Target Table",
+    "schema.lineage.targetBusinessFieldName": "Schema > Lineage > Target Business Field Name",
+    "schema.lineage.targetTechnicalFieldName": "Schema > Lineage > Target Technical Field Name",
+    "schema.lineage.piiHandling": "Schema > Lineage > PII Handling",
+    "schema.metrics": "Schema > Metrics",
+    "schema.metrics.name": "Schema > Metrics > Name",
+    "schema.metrics.description": "Schema > Metrics > Description",
+    "schema.metrics.computationLogic": "Schema > Metrics > Computation Logic",
+    "governance": "Governance",
+    "governance.dataProductOwnerEnterpriseId": "Governance > Data Product Owner Enterprise ID",
+    "governance.dataOwnerEnterpriseId": "Governance > Data Owner Enterprise ID",
+    "governance.dataStewardEnterpriseId": "Governance > Data Steward Enterprise ID",
+    "governance.credentialed": "Governance > Credentialed",
+    "governance.sensitiveDataTypes": "Governance > Sensitive Data Types",
+    "governance.status": "Governance > Status",
+}
+
+
+def get_manifest_field_label(field_path):
+    if not field_path:
+        return "Manifest"
+
+    normalized_path = re.sub(r"\[\d+\]", "", str(field_path))
+
+    if normalized_path in FIELD_LABELS:
+        return FIELD_LABELS[normalized_path]
+
+    parts = re.split(r"[.>]", normalized_path)
+    cleaned_parts = []
+
+    for part in parts:
+        part = part.strip()
+
+        if not part:
+            continue
+
+        readable = re.sub(r"([a-z])([A-Z])", r"\1 \2", part)
+        readable = readable.replace("_", " ").replace("-", " ")
+        readable = readable.title()
+
+        cleaned_parts.append(readable)
+
+    return " > ".join(cleaned_parts) if cleaned_parts else "Manifest"
+
+
 def load_dataskills_content():
     if not os.path.exists(DATASKILLS_FILE_PATH):
         raise Exception(
@@ -186,21 +272,39 @@ def is_empty_value(value):
 
 def make_finding(severity, check_id, field_path, message, suggested_fix=None):
     return {
-        "severity": severity,
-        "checkId": check_id,
-        "fieldPath": field_path,
-        "message": message,
-        "suggestedFix": suggested_fix,
+        "Severity Level": severity,
+        "Manifest Field": get_manifest_field_label(field_path),
+        "Message": message,
+        "Suggested Fix": suggested_fix,
     }
 
 
 def normalize_finding(finding):
+    manifest_field = (
+        finding.get("Manifest Field")
+        or finding.get("manifestField")
+        or finding.get("fieldPath")
+        or finding.get("field_path")
+        or finding.get("Field")
+        or finding.get("field")
+    )
+
     return {
-        "severity": finding.get("severity"),
-        "checkId": finding.get("checkId") or finding.get("check_id"),
-        "fieldPath": finding.get("fieldPath") or finding.get("field_path"),
-        "message": finding.get("message"),
-        "suggestedFix": finding.get("suggestedFix") or finding.get("suggested_fix"),
+        "Severity Level": (
+            finding.get("Severity Level")
+            or finding.get("severity")
+            or finding.get("severityLevel")
+        ),
+        "Manifest Field": get_manifest_field_label(manifest_field),
+        "Message": (
+            finding.get("Message")
+            or finding.get("message")
+        ),
+        "Suggested Fix": (
+            finding.get("Suggested Fix")
+            or finding.get("suggestedFix")
+            or finding.get("suggested_fix")
+        ),
     }
 
 
@@ -250,8 +354,8 @@ def strict_manifest_schema_precheck(manifest):
                 "BLOCKER",
                 "B2",
                 "assetType",
-                "assetType must equal data-product.",
-                "Set assetType to data-product."
+                "Asset type must equal data-product.",
+                "Set asset type to data-product."
             )
         )
 
@@ -261,8 +365,8 @@ def strict_manifest_schema_precheck(manifest):
                 "WARNING",
                 "B4",
                 "contributionType",
-                "contributionType should equal Data-Product.",
-                "Set contributionType to Data-Product."
+                "Contribution type should equal Data-Product.",
+                "Set contribution type to Data-Product."
             )
         )
 
@@ -288,7 +392,7 @@ def strict_manifest_schema_precheck(manifest):
                 "BLOCKER",
                 "B5",
                 "name",
-                "name must be non-empty.",
+                "Name must be non-empty.",
                 "Provide a valid data product name."
             )
         )
@@ -299,7 +403,7 @@ def strict_manifest_schema_precheck(manifest):
                 "BLOCKER",
                 "B6",
                 "description",
-                "description must be non-empty.",
+                "Description must be non-empty.",
                 "Provide a valid data product description."
             )
         )
@@ -312,8 +416,8 @@ def strict_manifest_schema_precheck(manifest):
                 "BLOCKER",
                 "B7",
                 "dataProductType",
-                "dataProductType must be non-empty.",
-                "Set dataProductType to Source, Consumption, or Aggregate."
+                "Data product type must be non-empty.",
+                "Set data product type to Source, Consumption, or Aggregate."
             )
         )
 
@@ -323,7 +427,7 @@ def strict_manifest_schema_precheck(manifest):
                 "BLOCKER",
                 "B7",
                 "dataProductType",
-                "dataProductType must be one of Source, Consumption, Aggregate.",
+                "Data product type must be one of Source, Consumption, or Aggregate.",
                 "Use Source, Consumption, or Aggregate."
             )
         )
@@ -336,8 +440,8 @@ def strict_manifest_schema_precheck(manifest):
                 "BLOCKER",
                 "B3",
                 "refresh",
-                "refresh must be present as an object.",
-                "Add refresh.frequency and refresh.customFrequency."
+                "Refresh must be present as an object.",
+                "Add refresh frequency and custom frequency."
             )
         )
     else:
@@ -349,8 +453,8 @@ def strict_manifest_schema_precheck(manifest):
                     "BLOCKER",
                     "B8",
                     "refresh.customFrequency",
-                    "customFrequency is required when refresh.frequency is Custom.",
-                    "Provide refresh.customFrequency or choose a non-Custom frequency."
+                    "Custom frequency is required when refresh frequency is Custom.",
+                    "Provide custom frequency or choose a non-Custom frequency."
                 )
             )
 
@@ -362,8 +466,8 @@ def strict_manifest_schema_precheck(manifest):
                 "WARNING",
                 "W33",
                 "schema",
-                "schema section must be an object.",
-                "Add schema.dataElements, schema.dataQualityRules, schema.lineage, and schema.metrics as arrays."
+                "Schema section must be an object.",
+                "Add data elements, data quality rules, lineage, and metrics as arrays."
             )
         )
     else:
@@ -374,8 +478,8 @@ def strict_manifest_schema_precheck(manifest):
                         "WARNING",
                         "W33",
                         f"schema.{key}",
-                        f"schema.{key} must be present as an array.",
-                        f"Add schema.{key} as an array."
+                        f"Schema {key} must be present as an array.",
+                        f"Add schema {key} as an array."
                     )
                 )
 
@@ -387,7 +491,7 @@ def strict_manifest_schema_precheck(manifest):
                 "BLOCKER",
                 "B3",
                 "governance",
-                "governance section is required.",
+                "Governance section is required.",
                 "Add governance object."
             )
         )
@@ -417,8 +521,8 @@ def strict_manifest_schema_precheck(manifest):
                     "BLOCKER",
                     "B26",
                     "governance.credentialed",
-                    "governance.credentialed must be Yes or No.",
-                    "Set governance.credentialed to Yes or No."
+                    "Governance credentialed must be Yes or No.",
+                    "Set governance credentialed to Yes or No."
                 )
             )
 
@@ -436,8 +540,8 @@ def strict_manifest_schema_precheck(manifest):
                         "BLOCKER",
                         "B27",
                         "governance.credentialed",
-                        "Sensitive data requires governance.credentialed to be Yes.",
-                        "Set governance.credentialed to Yes or remove incorrect sensitive data classification."
+                        "Sensitive data requires credentialed to be Yes.",
+                        "Set credentialed to Yes or remove incorrect sensitive data classification."
                     )
                 )
 
@@ -446,12 +550,12 @@ def strict_manifest_schema_precheck(manifest):
 
 def build_outcome(findings):
     has_blocker = any(
-        finding.get("severity") == "BLOCKER"
+        finding.get("Severity Level") == "BLOCKER"
         for finding in findings
     )
 
     has_warning = any(
-        finding.get("severity") == "WARNING"
+        finding.get("Severity Level") == "WARNING"
         for finding in findings
     )
 
@@ -528,8 +632,10 @@ Important validation instructions:
 - Validate cross-field consistency.
 - Boolean fields must be real JSON booleans true/false, not strings.
 - Use the exact severity from DataSkills: BLOCKER, WARNING, or INFO.
-- Use the check id from DataSkills whenever available.
 - Do not invent findings that are not supported by the DataSkills rules.
+- Return only meaningful and actionable findings.
+- Do not return positive confirmations such as "field is populated" or "boolean is correctly formatted".
+- Include INFO findings only when they represent a useful risk, recommendation, or review note.
 - Return STRICT JSON only.
 - Do not return markdown.
 - Do not include explanations outside JSON.
@@ -544,11 +650,10 @@ Return exactly this JSON shape:
   "risk_level": "LOW|MEDIUM|HIGH",
   "findings": [
     {{
-      "severity": "BLOCKER|WARNING|INFO",
-      "checkId": "Rule/check id such as B1, W33, I10",
-      "fieldPath": "JSON field path such as schema.dataElements[0].businessTerm",
-      "message": "Clear validation issue",
-      "suggestedFix": "Clear suggested fix"
+      "Severity Level": "BLOCKER|WARNING|INFO",
+      "Manifest Field": "Business-friendly location, for example Audience > Use Cases > Description",
+      "Message": "Clear validation issue",
+      "Suggested Fix": "Clear suggested fix"
     }}
   ],
   "inferences": "Mention assumptions and confidence, or None"

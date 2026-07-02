@@ -51,7 +51,11 @@ async def validate_dataskills_manifest(parent, info, manifestFile):
         findings = result.get("findings") or []
 
         has_blocker = any(
-            finding.get("severity") == "BLOCKER"
+            (
+                finding.get("Severity Level") == "BLOCKER"
+                or finding.get("severity") == "BLOCKER"
+                or finding.get("severityLevel") == "BLOCKER"
+            )
             for finding in findings
             if isinstance(finding, dict)
         )
@@ -78,11 +82,10 @@ async def validate_dataskills_manifest(parent, info, manifestFile):
 
     except Exception as e:
         fallback_finding = {
-            "severity": "BLOCKER",
-            "checkId": "SYSTEM",
-            "fieldPath": "$",
-            "message": str(e),
-            "suggestedFix": "Upload a valid JSON manifestFile."
+            "Severity Level": "BLOCKER",
+            "Manifest Field": "Manifest File",
+            "Message": str(e),
+            "Suggested Fix": "Upload a valid JSON manifestFile."
         }
 
         return ValidateDataSkillsManifestResponse(
