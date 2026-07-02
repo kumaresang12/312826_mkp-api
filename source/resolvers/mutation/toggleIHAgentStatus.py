@@ -39,7 +39,15 @@ class ToggleIHAgentStatusMutation(graphene.Mutation):
     Output = ToggleIHAgentStatusOutputSchema
 
     async def mutate(self, info, asset_id: str, asset_type: str, enabled: bool):
-        _DB_UPDATE = "UPDATE neump.ih_asset_registry SET is_ih_active = $2 WHERE asset_id = $1"
+        _DB_UPDATE = """
+            UPDATE neump.ih_asset_registry SET is_ih_active = $2
+            WHERE id = (
+                SELECT id FROM neump.ih_asset_registry
+                WHERE asset_id = $1
+                ORDER BY ih_installed_at DESC, id DESC
+                LIMIT 1
+            )
+        """
 
         try:
             if asset_type not in ("Agent", "MCP", "Skill"):

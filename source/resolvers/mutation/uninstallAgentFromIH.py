@@ -53,7 +53,7 @@ class UninstallAgentFromIHMutation(graphene.Mutation):
             SET is_ih_active   = FALSE,
                 uninstalled_at = now(),
                 uninstalled_by = $2
-            WHERE asset_id = $1
+            WHERE asset_id = $1 AND is_ih_active = TRUE
         """
         _ASSET_IH_UNREGISTER = {
             "Agent": "UPDATE neump.agent SET is_ih_registered = FALSE, updated_at = now() WHERE asset_id = $1",
@@ -76,16 +76,16 @@ class UninstallAgentFromIHMutation(graphene.Mutation):
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
 
-            # Verify registry entry exists
+            # Verify an active registry entry exists
             async with db_pool.acquire() as conn:
                 reg_row = await conn.fetchrow(
-                    "SELECT asset_id FROM neump.ih_asset_registry WHERE asset_id = $1",
+                    "SELECT id FROM neump.ih_asset_registry WHERE asset_id = $1 AND is_ih_active = TRUE ORDER BY ih_installed_at DESC, id DESC LIMIT 1",
                     asset_id,
                 )
             if not reg_row:
                 return UninstallAgentFromIHOutputSchema(
                     status_code=404,
-                    status_message=f"No IH registry entry found for asset '{asset_id}'.",
+                    status_message=f"No active IH registry entry found for asset '{asset_id}'.",
                 )
             ih_agent_id = asset_id  # asset_id is used as the IH identifier
 

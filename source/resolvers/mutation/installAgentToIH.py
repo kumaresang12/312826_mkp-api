@@ -111,15 +111,17 @@ class InstallAgentToIHMutation(graphene.Mutation):
                 or (user.get("email") or "").split("@")[0]
             ) if isinstance(user, dict) else None
 
-            _IH_REGISTRY_UPSERT = """
+            _IH_REGISTRY_DEACTIVATE = """
+                UPDATE neump.ih_asset_registry
+                SET is_ih_active = FALSE
+                WHERE asset_id = $1 AND is_ih_active = TRUE
+            """
+
+            _IH_REGISTRY_INSERT = """
                 INSERT INTO neump.ih_asset_registry
-                    (asset_id, asset_type, ih_installed_by, ih_installed_at, ih_installed_version, is_ih_active)
-                VALUES ($1, $2, $3, now(), $4, TRUE)
-                ON CONFLICT (asset_id) DO UPDATE SET
-                    ih_installed_by      = EXCLUDED.ih_installed_by,
-                    ih_installed_at      = EXCLUDED.ih_installed_at,
-                    ih_installed_version = EXCLUDED.ih_installed_version,
-                    is_ih_active         = TRUE
+                    (asset_id, asset_type, ih_installed_by, ih_installed_at, ih_installed_version,
+                     is_ih_active, uninstalled_at, uninstalled_by)
+                VALUES ($1, $2, $3, now(), $4, TRUE, NULL, NULL)
             """
 
             _ASSET_IH_REGISTER = {
@@ -203,7 +205,8 @@ class InstallAgentToIHMutation(graphene.Mutation):
                     try:
                         version_row = await conn.fetchrow(_VERSION_QUERY[asset_type], asset_id)
                         asset_version = version_row["version"] if version_row else None
-                        await conn.execute(_IH_REGISTRY_UPSERT, asset_id, asset_type, installed_by, asset_version)
+                        await conn.execute(_IH_REGISTRY_DEACTIVATE, asset_id)
+                        await conn.execute(_IH_REGISTRY_INSERT, asset_id, asset_type, installed_by, asset_version)
                         await conn.execute(_ASSET_IH_REGISTER[asset_type], asset_id)
                         succeeded.append(asset_id)
 
