@@ -7,7 +7,7 @@ from pathlib import Path
 from graphene import Mutation, String
 from schemas.graphql.repoDownloadSchema import RepoDownloadOutput
 
-BASE_DOWNLOAD_DIR = Path("/app/downloads")")
+BASE_DOWNLOAD_DIR = Path("/app/downloads")
 
 class CloneAndDownloadRepo(Mutation):
     class Arguments:
