@@ -135,5 +135,6 @@ jobs:
           "global.config.FOUNDRY_API_KEY": "${{ secrets.FOUNDRY_API_KEY }}",
           "global.config.LANGUAGE_TRANSLATE_AGENT_URL": "${{ secrets.LANGUAGE_TRANSLATE_AGENT_URL }}",
           "global.config.BACKEND_CORE_AUDIENCE": "${{ secrets.BACKEND_CORE_AUDIENCE }}",
-          "global.config.IH_TENANT_ID": "${{ secrets.IH_TENANT_ID }}"
+          "global.config.IH_TENANT_ID": "${{ secrets.IH_TENANT_ID }}",
+          "global.config.AZURE_AI_PROJECT_ENDPOINT": "${{ secrets.AZURE_AI_PROJECT_ENDPOINT }}"
         }
