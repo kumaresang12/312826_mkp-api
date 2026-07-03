@@ -14,7 +14,12 @@ _QUERY = """
         r.is_ih_active,
         r.uninstalled_at,
         r.uninstalled_by,
-        COALESCE(a.name, m.name, s.name) AS name
+        COALESCE(a.name, m.name, s.name) AS name,
+        CASE r.asset_type
+            WHEN 'Agent' THEN a.version
+            WHEN 'MCP'   THEN m.version
+            WHEN 'Skill' THEN s.version
+        END AS current_version
     FROM neump.ih_asset_registry r
     LEFT JOIN neump.agent a ON r.asset_id = a.asset_id AND r.asset_type = 'Agent'
     LEFT JOIN neump.mcp   m ON r.asset_id = m.asset_id AND r.asset_type = 'MCP'
@@ -47,7 +52,7 @@ async def fetch_ih_registered_assets(root, info, asset_type=None, **kwargs):
                 ih_installed_by      = str(row["ih_installed_by"]      or ""),
                 ih_installed_at      = str(row["ih_installed_at"]      or ""),
                 ih_installed_version = str(row["ih_installed_version"] or ""),
-                current_version      = "",
+                current_version      = str(row["current_version"]      or ""),
                 is_ih_active         = bool(
                     row["is_ih_active"] if row["is_ih_active"] is not None else True
                 ),
