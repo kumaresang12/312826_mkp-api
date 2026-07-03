@@ -215,10 +215,7 @@ configmap:
     ENVIRONMENT: "{{- .Values.global.config.ENVIRONMENT }}"
     AZURE_AI_PROJECT_ENDPOINT: "{{- .Values.global.config.AZURE_AI_PROJECT_ENDPOINT }}"
     
-<<<<<<< HEAD
-=======
 
->>>>>>> e1245cb3121587a3a74f8e5c6fe4128e2fe96805
 #############RBAC Values###################
 
 serviceAccount:
