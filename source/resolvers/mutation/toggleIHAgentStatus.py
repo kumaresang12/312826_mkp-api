@@ -43,7 +43,7 @@ class ToggleIHAgentStatusMutation(graphene.Mutation):
             UPDATE neump.ih_asset_registry SET is_ih_active = $2
             WHERE id = (
                 SELECT id FROM neump.ih_asset_registry
-                WHERE asset_id = $1
+                WHERE asset_id = $1 AND uninstalled_at IS NULL
                 ORDER BY ih_installed_at DESC, id DESC
                 LIMIT 1
             )

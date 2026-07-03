@@ -6,15 +6,19 @@ from schemas.graphql.fetchIHRegisteredAssetsSchema import (
 
 _QUERY = """
     SELECT
-        asset_id,
-        asset_type,
-        ih_installed_by,
-        ih_installed_at,
-        ih_installed_version,
-        is_ih_active,
-        uninstalled_at,
-        uninstalled_by
-    FROM neump.ih_asset_registry
+        r.asset_id,
+        r.asset_type,
+        r.ih_installed_by,
+        r.ih_installed_at,
+        r.ih_installed_version,
+        r.is_ih_active,
+        r.uninstalled_at,
+        r.uninstalled_by,
+        COALESCE(a.name, m.name, s.name) AS name
+    FROM neump.ih_asset_registry r
+    LEFT JOIN neump.agent a ON r.asset_id = a.asset_id AND r.asset_type = 'Agent'
+    LEFT JOIN neump.mcp   m ON r.asset_id = m.asset_id AND r.asset_type = 'MCP'
+    LEFT JOIN neump.skill s ON r.asset_id = s.asset_id AND r.asset_type = 'Skill'
 """
 
 
@@ -26,10 +30,10 @@ async def fetch_ih_registered_assets(root, info, asset_type=None, **kwargs):
 
         normalized_type = (asset_type or "").strip()
         if normalized_type:
-            query = _QUERY + " WHERE asset_type = $1 ORDER BY ih_installed_at DESC NULLS LAST"
+            query = _QUERY + " WHERE r.asset_type = $1 ORDER BY r.ih_installed_at DESC NULLS LAST"
             params = [normalized_type]
         else:
-            query = _QUERY + " ORDER BY ih_installed_at DESC NULLS LAST"
+            query = _QUERY + " ORDER BY r.ih_installed_at DESC NULLS LAST"
             params = []
 
         async with db_pool.acquire() as conn:
@@ -38,7 +42,7 @@ async def fetch_ih_registered_assets(root, info, asset_type=None, **kwargs):
         items = [
             IHRegisteredAssetItem(
                 asset_id             = str(row["asset_id"]             or ""),
-                name                 = "",
+                name                 = str(row["name"]                 or ""),
                 asset_type           = str(row["asset_type"]           or ""),
                 ih_installed_by      = str(row["ih_installed_by"]      or ""),
                 ih_installed_at      = str(row["ih_installed_at"]      or ""),
@@ -47,7 +51,11 @@ async def fetch_ih_registered_assets(root, info, asset_type=None, **kwargs):
                 is_ih_active         = bool(
                     row["is_ih_active"] if row["is_ih_active"] is not None else True
                 ),
-                is_ih_registered     = False,
+                # Presence in registry = installed; derive registered state from active status.
+                # Deleted (uninstalled_at set) → False; active → True; inactive → False.
+                is_ih_registered     = row["uninstalled_at"] is None and bool(
+                    row["is_ih_active"] if row["is_ih_active"] is not None else False
+                ),
                 uninstalled_at       = str(row["uninstalled_at"] or ""),
                 uninstalled_by       = str(row["uninstalled_by"] or ""),
             )
