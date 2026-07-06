@@ -38,7 +38,7 @@ class CloneAndDownloadRepo(Mutation):
             query = """
                 SELECT repo_url, token_name
                 FROM neump.scm_config
-                WHERE LOWER(scm_name) = 'gitlab'
+                WHERE scm_name = 'GitLab'
                 LIMIT 1
             """
 
