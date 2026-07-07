@@ -1,9 +1,8 @@
 import base64
 import shutil
-import subprocess
 import uuid
 from pathlib import Path
-from urllib.parse import urlparse, urlunparse
+import git
 
 from graphene import Mutation, String
 from schemas.graphql.repoDownloadSchema import RepoDownloadOutput
@@ -62,27 +61,20 @@ class CloneAndDownloadRepo(Mutation):
         try:
             job_dir.mkdir(parents=True, exist_ok=True)
 
-            # Embed token into URL for private repo authentication
+            # Build authenticated URL for GitHub with PAT token
+            # Format: https://<token>@github.com/owner/repo.git
             if token:
+                from urllib.parse import urlparse
                 parsed = urlparse(repo_url)
-                repo_url = urlunparse(parsed._replace(
-                    netloc=f"oauth2:{token}@{parsed.hostname}"
-                ))
+                auth_url = f"{parsed.scheme}://{token}@{parsed.netloc}{parsed.path}"
+            else:
+                auth_url = repo_url
 
-            clone_command = ["git", "clone"]
+            # Clone using GitPython
             if branch:
-                clone_command.extend(["--branch", branch])
-            clone_command.extend([repo_url, str(clone_dir)])
-
-            result = subprocess.run(
-                clone_command,
-                capture_output=True,
-                text=True,
-                timeout=300
-            )
-
-            if result.returncode != 0:
-                return RepoDownloadOutput(success=False, error=f"Git clone failed: {result.stderr}")
+                git.Git(str(job_dir)).clone(auth_url, str(clone_dir), branch=branch)
+            else:
+                git.Git(str(job_dir)).clone(auth_url, str(clone_dir))
 
             zip_path = shutil.make_archive(
                 base_name=str(job_dir / "repo"), format="zip", root_dir=str(clone_dir),

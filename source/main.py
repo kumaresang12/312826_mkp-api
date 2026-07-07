@@ -19,6 +19,7 @@ from config.config import (
     BASE_PATH
 )
 
+
 # Kafka Background Polling
 def poll_loop(stop_event: threading.Event, producer_getter):
     """Continuously polls Kafka for delivery callbacks in the background."""
@@ -161,4 +162,5 @@ graphql_app = GraphQLApp(schema, context_value=graphql_context)
 app.mount("/graphql", graphql_app)
 
 if __name__ == "__main__":
+
     uvicorn.run("main:app", host="0.0.0.0", port=8030, reload=True)
