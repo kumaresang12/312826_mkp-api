@@ -66,6 +66,7 @@ from schemas.graphql.validateDeployedMcpContributionSchema import ValidateDeploy
 from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 from schemas.graphql.validateMcpSchema import ValidateMcpOutput
 from schemas.graphql.fetchSecretDetailsSchema import SecretOutputSchema
+from schemas.graphql.projectTypeSchema import ProjectListResponseType
 from schemas.graphql.installAgentToIHSchema import InstallAgentToIHOutputSchema
 from schemas.graphql.uninstallAgentFromIHSchema import UninstallAgentFromIHOutputSchema
 from schemas.graphql.toggleIHAgentStatusSchema import ToggleIHAgentStatusOutputSchema
@@ -90,6 +91,7 @@ from resolvers.query.adminAgentQuery import AdminAgentQuery
 from resolvers.query.fetchCatalog import fetch_catalog
 from resolvers.query.llmConfigQuery import LlmConfigQuery
 from resolvers.query.projectQuery import ProjectQuery
+from resolvers.query.fetchUserProjectsQuery import fetch_user_projects_resolver
 from resolvers.query.validateGit import validateSCM
 from resolvers.query.fetchSCMConfigQuery import fetch_scmConfig
 from resolvers.query.fetchContentDataHub import fetch_stored_file
@@ -268,6 +270,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchRegistryConfig = graphene.Field(FetchRegistryConfigOutput, resolver=fetch_registry_config_resolver)
     validateMcpAgent = graphene.Field(ValidateMcpOutput,manifestFile=Upload(required=True),mcpManifestFile=Upload(required=True),resolver=validate_mcp)
     fetchSecretDetails = graphene.Field(SecretOutputSchema, contributionId=graphene.String(required=True), resolver=fetch_secret_details)
+    fetchUserProjects = graphene.Field(ProjectListResponseType, enterprise_id=graphene.String(required=True), resolver=fetch_user_projects_resolver)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,AppConfigSecretstoreMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()

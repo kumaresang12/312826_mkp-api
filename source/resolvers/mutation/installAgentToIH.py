@@ -67,33 +67,36 @@ class InstallAgentToIHMutation(graphene.Mutation):
 
             request = info.context.get("request")
 
-            async with httpx.AsyncClient(timeout=30.0) as exchange_client:
-                try:
-                    ih_exchange_token = await exchange_token(request, ih_client_id, exchange_client)
-                    print(f"Successfully exchanged token for IH audience '{ih_client_id}': {ih_exchange_token}")
-                except httpx.HTTPStatusError as e:
-                    print(f"[installAgentToIH] Token exchange failed: {e.response.status_code} – {e.response.text}")
-                    return InstallAgentToIHOutputSchema(
-                        status_code=403,
-                        status_message=f"Failed to generate access token for IntegrationHub. Please contact your administrator. (Keycloak returned {e.response.status_code} for audience '{ih_client_id}')",
-                        succeeded=[],
-                        failed=[f"token_exchange: {e.response.text}"],
-                    )
-                except Exception as e:
-                    print(f"[installAgentToIH] Token exchange error: {e}")
-                    return InstallAgentToIHOutputSchema(
-                        status_code=500,
-                        status_message=f"Failed to generate access token for IntegrationHub: {str(e)}",
-                        succeeded=[],
-                        failed=[f"token_exchange: {str(e)}"],
-                    )
+            # --- IH HTTP CALLS TEMPORARILY DISABLED FOR TESTING ---
+            # async with httpx.AsyncClient(timeout=30.0) as exchange_client:
+            #     try:
+            #         ih_exchange_token = await exchange_token(request, ih_client_id, exchange_client)
+            #         print(f"Successfully exchanged token for IH audience '{ih_client_id}': {ih_exchange_token}")
+            #     except httpx.HTTPStatusError as e:
+            #         print(f"[installAgentToIH] Token exchange failed: {e.response.status_code} – {e.response.text}")
+            #         return InstallAgentToIHOutputSchema(
+            #             status_code=403,
+            #             status_message=f"Failed to generate access token for IntegrationHub. Please contact your administrator. (Keycloak returned {e.response.status_code} for audience '{ih_client_id}')",
+            #             succeeded=[],
+            #             failed=[f"token_exchange: {e.response.text}"],
+            #         )
+            #     except Exception as e:
+            #         print(f"[installAgentToIH] Token exchange error: {e}")
+            #         return InstallAgentToIHOutputSchema(
+            #             status_code=500,
+            #             status_message=f"Failed to generate access token for IntegrationHub: {str(e)}",
+            #             succeeded=[],
+            #             failed=[f"token_exchange: {str(e)}"],
+            #         )
+            ih_exchange_token = "SKIPPED_FOR_TESTING"
+            # --- END DISABLED SECTION ---
 
-            headers = {
-                "accept": "application/json",
-                "authorization": f"Bearer {ih_exchange_token}",
-                "content-type": "application/json",
-                "tenant-id": IH_TENANT_ID,
-            }
+            # headers = {
+            #     "accept": "application/json",
+            #     "authorization": f"Bearer {ih_exchange_token}",
+            #     "content-type": "application/json",
+            #     "tenant-id": IH_TENANT_ID,
+            # }
 
             agents = kwargs["assets"]
             succeeded = []
@@ -180,16 +183,19 @@ class InstallAgentToIHMutation(graphene.Mutation):
                         print(f"[installAgentToIH] No auth record found for asset_id={asset_id}")
 
                     print("payload to IH endpoint:", payload)
-                    async with httpx.AsyncClient(timeout=30.0) as client:
-                        response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
-                    if response.status_code not in (200, 201):
-                        failed.append(f"{asset_id}: Installation failed — IntegrationHub returned HTTP {response.status_code}.")
-                        continue
-                    try:
-                        ih_resp_data = response.json()
-                        print("ih response", ih_resp_data)
-                    except Exception:
-                        ih_resp_data = {}
+                    # --- IH POST CALL TEMPORARILY DISABLED FOR TESTING ---
+                    # async with httpx.AsyncClient(timeout=30.0) as client:
+                    #     response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
+                    # if response.status_code not in (200, 201):
+                    #     failed.append(f"{asset_id}: Installation failed — IntegrationHub returned HTTP {response.status_code}.")
+                    #     continue
+                    # try:
+                    #     ih_resp_data = response.json()
+                    #     print("ih response", ih_resp_data)
+                    # except Exception:
+                    #     ih_resp_data = {}
+                    print(f"[installAgentToIH] Skipping IH POST for {asset_id} (testing mode)")
+                    # --- END DISABLED SECTION ---
 
                     try:
                         version_row = await conn.fetchrow(_VERSION_QUERY[asset_type], asset_id)
