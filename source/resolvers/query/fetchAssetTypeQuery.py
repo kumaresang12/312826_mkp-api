@@ -23,14 +23,15 @@ async def fetch_asset_types(root,info, **kwargs):
                     "is_enabled": r["is_enabled"],
                     "image": r["image"],
                     "reference_table_name": r["reference_table_name"],
-                    "label": r["label"]
+                    "label": r["label"],
+                    "display_name": r["display_name"]
                 }
                 for r in records
             ]
             
         lang = kwargs.get("lang", "en-English")
 
-        translating_fields = ["description"]
+        translating_fields = ["description", "display_name"]
 
         translated_data = await get_agents(asset_types, lang, translating_fields)
 
@@ -43,7 +44,8 @@ async def fetch_asset_types(root,info, **kwargs):
                 is_enabled=item["is_enabled"],
                 image=item["image"],
                 reference_table_name=item["reference_table_name"],
-                label=item["label"]
+                label=item["label"],
+                display_name=item["display_name"]
             )
             for item in translated_data
         ]

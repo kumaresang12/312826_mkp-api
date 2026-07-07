@@ -9,6 +9,7 @@ class AssetType(ObjectType):
     image = String()
     reference_table_name = String()
     label = String()
+    display_name = String()
 
 
 class AssetTypeOutputSchema(ObjectType):
