@@ -1,8 +1,7 @@
 from graphene import Mutation, Int, NonNull
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.reviewContributionSchema import ReviewContributionOutputSchema
-from services.contributeService import update_skill_review_status, fetch_skill_details, build_skill_repo_identifier
-from services.fetchSCMConfigService import fetch_scm_config
+from services.contributeService import update_skill_review_status, fetch_skill_details, build_skill_repo_identifier, get_scm_config_from_app_config
 from services.mcpService import create_repo_pr
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
@@ -62,12 +61,11 @@ class ReviewSkillContributionMutation(Mutation):
                     status_details="Skill moved to review successfully",
                 )
 
-            scm_details = await fetch_scm_config()
-            scm = scm_details[0]
+            scm = await get_scm_config_from_app_config(db_pool)
 
-            base_url = scm.repo_url
-            organization = scm.organization
-            token_name = scm.token_name
+            base_url = scm["repo_url"]
+            organization = scm["organization"]
+            token_name = scm["token_name"]
 
             MCP_SERVERS = {
                 "MCP_STORE": {
@@ -76,10 +74,7 @@ class ReviewSkillContributionMutation(Mutation):
                 }
             }
 
-            scm_type = {
-                "GitHub Enterprise": "github",
-                "GitLab": "gitlab",
-            }.get(scm.scm_name)
+            scm_type = scm.get("scm_type")
 
             skill_name = skill.get("name")
             skill_branch = skill.get("branch")
