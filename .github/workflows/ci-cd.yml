@@ -99,7 +99,7 @@ jobs:
       # Secrets as JSON — keys are Helm value paths
       values_secrets: |-
         {
-          "global.config.CLOUDFRONT_PRIV_KEY": "${{ secrets.CLOUDFRONT_PRIV_KEY }}",
+          #"global.config.CLOUDFRONT_PRIV_KEY": "${{ secrets.CLOUDFRONT_PRIV_KEY }}",
           "global.config.GCP_CREDENTIALS_JSON": "${{ secrets.GCP_CREDENTIALS_JSON }}",
           "global.config.AZURE_SUBSCRIPTION_ID": "${{ secrets.AZURE_SUBSCRIPTION_ID }}",
           "global.config.AZURE_TENANT_ID": "${{ secrets.AZURE_TENANT_ID }}",
