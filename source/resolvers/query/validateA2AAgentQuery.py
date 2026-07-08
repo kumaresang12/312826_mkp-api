@@ -25,7 +25,7 @@ async def load_json_file(uploaded_file):
         raise Exception(f"Unable to decode file: {uploaded_file.filename}")
 
 
-async def validate_a2a_agent(parent, info, manifestFile, a2aConfig):
+async def validate_a2a_agent(parent, info, manifestFile, a2aConfig, token=None):
     try:
         manifest = await load_json_file(manifestFile)
         if manifest is None:
@@ -39,7 +39,7 @@ async def validate_a2a_agent(parent, info, manifestFile, a2aConfig):
         if not agent_name:
             raise ValueError("stepName is required in manifest to derive agentName")
 
-        result = await validate_a2a_agent_service(a2a_config, agent_name, manifest)
+        result = await validate_a2a_agent_service(a2a_config, agent_name, manifest, user_token=token)
 
         return ValidateA2AAgentResponse(
             status_code=result.get("status_code", 500),

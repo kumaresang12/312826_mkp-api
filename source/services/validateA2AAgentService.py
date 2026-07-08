@@ -1071,6 +1071,7 @@ async def validate_a2a_agent_service(
     a2a_config: Dict[str, Any],
     agent_name: Optional[str] = None,
     manifest_file: Optional[Any] = None,
+    user_token: Optional[str] = None,
 ) -> Dict[str, Any]:
     try:
         input_data = a2a_config if isinstance(a2a_config, dict) else json.loads(a2a_config)
@@ -1190,8 +1191,6 @@ async def validate_a2a_agent_service(
         auth = None
         token = None
 
-        # Determine authentication strictly from DB auth record for the provided agent_name.
-
         if not agent_name:
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {},
@@ -1227,47 +1226,76 @@ async def validate_a2a_agent_service(
                 {"agent_name": agent_name, "llm_analysis": llm_analysis},
             )
 
-        auth_type = (auth_record.get("auth_type") or "").lower()
+        token_type = (auth_record.get("token_type") or "service-account-token").strip().lower()
 
-        if auth_type in ["jwt", "bearer"]:
-            token = auth_record.get("token") or auth_record.get("access_token")
-            auth = {"type": "bearer_token", "token": token}
-
-        elif auth_type == "api_key":
-            api_key = auth_record.get("token") or auth_record.get("api_key")
-            header_name = auth_record.get("header_name") or auth_record.get("header") or "x-api-key"
-            auth = {"type": "api_key", "api_key": api_key, "header_name": header_name}
-
-        elif auth_type in ["oauth", "oauth2"]:
-            try:
-                token = await fetch_oauth_token(auth_record)
-                auth = {
-                    "type": "oauth2",
-                    "client_id": auth_record.get("client_id"),
-                    "client_secret": auth_record.get("client_secret"),
-                    "token_endpoint": auth_record.get("token_endpoint"),
-                    "scope": auth_record.get("client_scope"),
-                }
-            except Exception as exc:
+        if token_type == "user-token":
+            if not user_token:
                 llm_analysis = await get_llm_analysis_for_failed_response(
-                    {"error": str(exc)},
-                    "oauth_token_fetch_failed",
+                    {"agent_name": agent_name, "token_type": token_type},
+                    "missing_user_token",
                 )
                 return response_obj(
-                    500,
-                    "Failed to fetch OAuth token for agent auth record",
-                    {"error": str(exc), "llm_analysis": llm_analysis},
+                    400,
+                    "token is required when agent auth token_type is 'user-token'",
+                    {**common_response_data, "field": "token", "llm_analysis": llm_analysis},
+                )
+
+            auth = {"type": "bearer_token", "token": user_token}
+            token = user_token
+
+        elif token_type == "service-account-token":
+            auth_type = (auth_record.get("auth_type") or "").lower()
+
+            if auth_type in ["jwt", "bearer"]:
+                token = auth_record.get("token") or auth_record.get("access_token")
+                auth = {"type": "bearer_token", "token": token}
+
+            elif auth_type == "api_key":
+                api_key = auth_record.get("token") or auth_record.get("api_key")
+                header_name = auth_record.get("header_name") or auth_record.get("header") or "x-api-key"
+                auth = {"type": "api_key", "api_key": api_key, "header_name": header_name}
+
+            elif auth_type in ["oauth", "oauth2"]:
+                try:
+                    token = await fetch_oauth_token(auth_record)
+                    auth = {
+                        "type": "oauth2",
+                        "client_id": auth_record.get("client_id"),
+                        "client_secret": auth_record.get("client_secret"),
+                        "token_endpoint": auth_record.get("token_endpoint"),
+                        "scope": auth_record.get("client_scope"),
+                    }
+                except Exception as exc:
+                    llm_analysis = await get_llm_analysis_for_failed_response(
+                        {"error": str(exc)},
+                        "oauth_token_fetch_failed",
+                    )
+                    return response_obj(
+                        500,
+                        "Failed to fetch OAuth token for agent auth record",
+                        {"error": str(exc), "llm_analysis": llm_analysis},
+                    )
+
+            else:
+                llm_analysis = await get_llm_analysis_for_failed_response(
+                    {"auth_type": auth_type},
+                    "unsupported_auth_type",
+                )
+                return response_obj(
+                    400,
+                    "Unsupported auth_type in agent auth record",
+                    {"auth_type": auth_type, "llm_analysis": llm_analysis},
                 )
 
         else:
             llm_analysis = await get_llm_analysis_for_failed_response(
-                {"auth_type": auth_type},
-                "unsupported_auth_type",
+                {"agent_name": agent_name, "token_type": token_type},
+                "unsupported_token_type",
             )
             return response_obj(
                 400,
-                "Unsupported auth_type in agent auth record",
-                {"auth_type": auth_type, "llm_analysis": llm_analysis},
+                "Unsupported token_type in agent auth record",
+                {"token_type": token_type, "llm_analysis": llm_analysis},
             )
 
         try:
