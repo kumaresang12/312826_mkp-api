@@ -18,7 +18,7 @@ async def fetch_departments(root,info, **kwargs):
                 department_name,
                 description,
                 is_active,
-                display_name
+                department_name AS display_name
             FROM neump.department
             WHERE is_active = TRUE
             ORDER BY department_id

@@ -10,7 +10,7 @@ async def fetch_asset_types(root,info, **kwargs):
         if isinstance(db_pool, DBConnectionError):
             raise Exception(str(db_pool.error))
         query = """
-            SELECT * FROM neump.asset_type WHERE is_active = TRUE ORDER BY asset_type_id
+            SELECT *, asset_type_name AS display_name FROM neump.asset_type WHERE is_active = TRUE ORDER BY asset_type_id
         """
         async with db_pool.acquire() as connection:
             records = await connection.fetch(query)
