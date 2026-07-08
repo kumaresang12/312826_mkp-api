@@ -14,6 +14,7 @@ _QUERY = """
         r.is_ih_active,
         r.uninstalled_at,
         r.uninstalled_by,
+        r.contribution_id,
         COALESCE(a.name, m.name, s.name) AS name,
         CASE r.asset_type
             WHEN 'Agent' THEN a.version
@@ -63,6 +64,7 @@ async def fetch_ih_registered_assets(root, info, asset_type=None, **kwargs):
                 ),
                 uninstalled_at       = str(row["uninstalled_at"] or ""),
                 uninstalled_by       = str(row["uninstalled_by"] or ""),
+                contribution_id      = str(row["contribution_id"] or ""),
             )
             for row in rows
         ]

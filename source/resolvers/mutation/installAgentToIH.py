@@ -114,8 +114,8 @@ class InstallAgentToIHMutation(graphene.Mutation):
             _IH_REGISTRY_INSERT = """
                 INSERT INTO neump.ih_asset_registry
                     (asset_id, asset_type, ih_installed_by, ih_installed_at, ih_installed_version,
-                     is_ih_active, uninstalled_at, uninstalled_by)
-                VALUES ($1, $2, $3, now(), $4, TRUE, NULL, NULL)
+                     is_ih_active, uninstalled_at, uninstalled_by, contribution_id)
+                VALUES ($1, $2, $3, now(), $4, TRUE, NULL, NULL, $5)
             """
 
             _ASSET_IH_REGISTER = {
@@ -183,7 +183,13 @@ class InstallAgentToIHMutation(graphene.Mutation):
                     async with httpx.AsyncClient(timeout=30.0) as client:
                         response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
                     if response.status_code not in (200, 201):
-                        failed.append(f"{asset_id}: Installation failed — IntegrationHub returned HTTP {response.status_code}.")
+                        try:
+                            ih_error = response.json()
+                            ih_error_msg = ih_error.get("error", {}).get("message") or ih_error.get("message") or response.text
+                        except Exception:
+                            ih_error_msg = response.text
+                        print(f"[installAgentToIH] IH error for {asset_id}: HTTP {response.status_code} — {ih_error_msg}")
+                        failed.append(f"{asset_id}: Installation failed — IH returned HTTP {response.status_code}: {ih_error_msg}")
                         continue
                     try:
                         ih_resp_data = response.json()
@@ -194,8 +200,9 @@ class InstallAgentToIHMutation(graphene.Mutation):
                     try:
                         version_row = await conn.fetchrow(_VERSION_QUERY[asset_type], asset_id)
                         asset_version = version_row["version"] if version_row else None
+                        contribution_id = payload.get("contributionId") or None
                         await conn.execute(_IH_REGISTRY_DEACTIVATE, asset_id)
-                        await conn.execute(_IH_REGISTRY_INSERT, asset_id, asset_type, installed_by, asset_version)
+                        await conn.execute(_IH_REGISTRY_INSERT, asset_id, asset_type, installed_by, asset_version, contribution_id)
                         await conn.execute(_ASSET_IH_REGISTER[asset_type], asset_id)
                         succeeded.append(asset_id)
 

@@ -13,6 +13,7 @@ class IHRegisteredAssetItem(graphene.ObjectType):
     is_ih_registered      = graphene.Boolean()  # current registration state in asset table
     uninstalled_at        = graphene.String()   # ISO timestamp of soft-delete
     uninstalled_by        = graphene.String()   # user who triggered the delete
+    contribution_id       = graphene.String()   # contribution UUID from ih_payload
 
 
 class FetchIHRegisteredAssetsOutputSchema(graphene.ObjectType):

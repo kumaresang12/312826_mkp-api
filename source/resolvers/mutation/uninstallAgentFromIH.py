@@ -41,13 +41,13 @@ class UninstallAgentFromIHMutation(graphene.Mutation):
     """
 
     class Arguments:
-        asset_id       = graphene.String(required=True)   # e.g. "agent_1", "mcp_1", "skill_1"
-        asset_type     = graphene.String(required=True)   # "Agent" | "MCP" | "Skill"
-        uninstalled_by = graphene.String()                # user who initiated the delete
+        contribution_id = graphene.String(required=True)   # contribution UUID
+        asset_type      = graphene.String(required=True)   # "Agent" | "MCP" | "Skill"
+        uninstalled_by  = graphene.String()                # user who initiated the delete
 
     Output = UninstallAgentFromIHOutputSchema
 
-    async def mutate(self, info, asset_id: str, asset_type: str, uninstalled_by: str = ""):
+    async def mutate(self, info, contribution_id: str, asset_type: str, uninstalled_by: str = ""):
         _IH_REGISTRY_SOFT_DELETE = """
             UPDATE neump.ih_asset_registry
             SET is_ih_active   = FALSE,
@@ -76,18 +76,19 @@ class UninstallAgentFromIHMutation(graphene.Mutation):
             if isinstance(db_pool, DBConnectionError):
                 raise Exception(str(db_pool.error))
 
-            # Verify an active registry entry exists
+            # Verify an active registry entry exists and resolve asset_id
             async with db_pool.acquire() as conn:
                 reg_row = await conn.fetchrow(
-                    "SELECT id FROM neump.ih_asset_registry WHERE asset_id = $1 AND is_ih_active = TRUE ORDER BY ih_installed_at DESC, id DESC LIMIT 1",
-                    asset_id,
+                    "SELECT id, asset_id FROM neump.ih_asset_registry WHERE contribution_id = $1 AND is_ih_active = TRUE ORDER BY ih_installed_at DESC, id DESC LIMIT 1",
+                    contribution_id,
                 )
             if not reg_row:
                 return UninstallAgentFromIHOutputSchema(
                     status_code=404,
-                    status_message=f"No active IH registry entry found for asset '{asset_id}'.",
+                    status_message=f"No active IH registry entry found for contribution '{contribution_id}'.",
                 )
-            ih_agent_id = asset_id  # asset_id is used as the IH identifier
+            ih_agent_id = contribution_id
+            asset_id = reg_row["asset_id"]
 
             request = info.context.get("request")
 
@@ -130,8 +131,6 @@ class UninstallAgentFromIHMutation(graphene.Mutation):
                             f"IntegrationHub returned HTTP {response.status_code}: {response.text}"
                         ),
                     )
-            # --- END DISABLED SECTION ---
-
             # Soft-delete from IH registry and mark asset as unregistered
             async with db_pool.acquire() as conn:
                 await conn.execute(_IH_REGISTRY_SOFT_DELETE, asset_id, uninstalled_by or "")
@@ -139,7 +138,7 @@ class UninstallAgentFromIHMutation(graphene.Mutation):
 
             return UninstallAgentFromIHOutputSchema(
                 status_code=200,
-                status_message=f"{asset_type} '{asset_id}' successfully uninstalled from IntegrationHub.",
+                status_message=f"{asset_type} '{contribution_id}' successfully uninstalled from IntegrationHub.",
             )
 
         except Exception as e:

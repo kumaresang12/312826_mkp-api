@@ -32,18 +32,18 @@ class ToggleIHAgentStatusMutation(graphene.Mutation):
     """
 
     class Arguments:
-        asset_id    = graphene.String(required=True)   # e.g. "agent_1"
-        asset_type  = graphene.String(required=True)   # "Agent" | "MCP" | "Skill"
-        enabled     = graphene.Boolean(required=True)  # True = enable, False = disable
+        contribution_id = graphene.String(required=True)   # contribution UUID
+        asset_type      = graphene.String(required=True)   # "Agent" | "MCP" | "Skill"
+        enabled         = graphene.Boolean(required=True)  # True = enable, False = disable
 
     Output = ToggleIHAgentStatusOutputSchema
 
-    async def mutate(self, info, asset_id: str, asset_type: str, enabled: bool):
+    async def mutate(self, info, contribution_id: str, asset_type: str, enabled: bool):
         _DB_UPDATE = """
             UPDATE neump.ih_asset_registry SET is_ih_active = $2
             WHERE id = (
                 SELECT id FROM neump.ih_asset_registry
-                WHERE asset_id = $1 AND uninstalled_at IS NULL
+                WHERE contribution_id = $1 AND uninstalled_at IS NULL
                 ORDER BY ih_installed_at DESC, id DESC
                 LIMIT 1
             )
@@ -92,7 +92,7 @@ class ToggleIHAgentStatusMutation(graphene.Mutation):
                 "tenant-id": IH_TENANT_ID,
             }
 
-            url = IH_AGENT_PATCH_ENDPOINT.format(ih_agent_id=asset_id)
+            url = IH_AGENT_PATCH_ENDPOINT.format(ih_agent_id=contribution_id)
             body = {"is_active": True, "enabled": enabled}
             print(f"[toggleIHAgentStatus] PATCH {url} body={body}")
 
@@ -108,12 +108,12 @@ class ToggleIHAgentStatusMutation(graphene.Mutation):
                     )
 
             async with db_pool.acquire() as conn:
-                await conn.execute(_DB_UPDATE, asset_id, enabled)
+                await conn.execute(_DB_UPDATE, contribution_id, enabled)
 
             action = "enabled" if enabled else "disabled"
             return ToggleIHAgentStatusOutputSchema(
                 status_code=200,
-                status_message=f"{asset_type} '{asset_id}' successfully {action} in IntegrationHub.",
+                status_message=f"{asset_type} '{contribution_id}' successfully {action} in IntegrationHub.",
             )
 
         except Exception as e:

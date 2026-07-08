@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS neump.ih_asset_registry (
     ih_installed_version  VARCHAR,
     is_ih_active          BOOLEAN       NOT NULL DEFAULT TRUE,
     uninstalled_at        TIMESTAMPTZ   DEFAULT NULL,
-    uninstalled_by        VARCHAR       DEFAULT NULL
+    uninstalled_by        VARCHAR       DEFAULT NULL,
+    contribution_id       VARCHAR       DEFAULT NULL
 );
 
 -- Step 1b: Drop the old single-row-per-asset unique constraint if it exists
@@ -21,8 +22,9 @@ CREATE TABLE IF NOT EXISTS neump.ih_asset_registry (
 ALTER TABLE neump.ih_asset_registry DROP CONSTRAINT IF EXISTS uq_ih_asset_registry_asset_id;
 
 -- Ensure uninstalled_at / uninstalled_by columns exist for existing installations
-ALTER TABLE neump.ih_asset_registry ADD COLUMN IF NOT EXISTS uninstalled_at TIMESTAMPTZ DEFAULT NULL;
-ALTER TABLE neump.ih_asset_registry ADD COLUMN IF NOT EXISTS uninstalled_by VARCHAR       DEFAULT NULL;
+ALTER TABLE neump.ih_asset_registry ADD COLUMN IF NOT EXISTS uninstalled_at    TIMESTAMPTZ DEFAULT NULL;
+ALTER TABLE neump.ih_asset_registry ADD COLUMN IF NOT EXISTS uninstalled_by    VARCHAR       DEFAULT NULL;
+ALTER TABLE neump.ih_asset_registry ADD COLUMN IF NOT EXISTS contribution_id   VARCHAR       DEFAULT NULL;
 
 
 -- Step 3: Ensure is_ih_registered exists on each asset table (idempotent)
