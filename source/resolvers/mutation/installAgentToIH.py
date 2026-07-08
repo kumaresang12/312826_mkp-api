@@ -56,10 +56,10 @@ class InstallAgentToIHMutation(graphene.Mutation):
 
     async def mutate(self, info, **kwargs):
         try:
-            if not IH_TENANT_ID:
-                raise ValueError("IH_TENANT_ID env var is not set or is empty.")
-
-            ih_client_id = _resolve_ih_client_id()
+            # --- IH curl commented out for local testing ---
+            # if not IH_TENANT_ID:
+            #     raise ValueError("IH_TENANT_ID env var is not set or is empty.")
+            # ih_client_id = _resolve_ih_client_id()
 
             db_pool = await get_db_pool()
             if isinstance(db_pool, DBConnectionError):
@@ -67,33 +67,34 @@ class InstallAgentToIHMutation(graphene.Mutation):
 
             request = info.context.get("request")
 
-            async with httpx.AsyncClient(timeout=30.0) as exchange_client:
-                try:
-                    ih_exchange_token = await exchange_token(request, ih_client_id, exchange_client)
-                    print(f"Successfully exchanged token for IH audience '{ih_client_id}': {ih_exchange_token}")
-                except httpx.HTTPStatusError as e:
-                    print(f"[installAgentToIH] Token exchange failed: {e.response.status_code} – {e.response.text}")
-                    return InstallAgentToIHOutputSchema(
-                        status_code=403,
-                        status_message=f"Failed to generate access token for IntegrationHub. Please contact your administrator. (Keycloak returned {e.response.status_code} for audience '{ih_client_id}')",
-                        succeeded=[],
-                        failed=[f"token_exchange: {e.response.text}"],
-                    )
-                except Exception as e:
-                    print(f"[installAgentToIH] Token exchange error: {e}")
-                    return InstallAgentToIHOutputSchema(
-                        status_code=500,
-                        status_message=f"Failed to generate access token for IntegrationHub: {str(e)}",
-                        succeeded=[],
-                        failed=[f"token_exchange: {str(e)}"],
-                    )
+            # --- IH curl commented out for local testing ---
+            # async with httpx.AsyncClient(timeout=30.0) as exchange_client:
+            #     try:
+            #         ih_exchange_token = await exchange_token(request, ih_client_id, exchange_client)
+            #         print(f"Successfully exchanged token for IH audience '{ih_client_id}': {ih_exchange_token}")
+            #     except httpx.HTTPStatusError as e:
+            #         print(f"[installAgentToIH] Token exchange failed: {e.response.status_code} – {e.response.text}")
+            #         return InstallAgentToIHOutputSchema(
+            #             status_code=403,
+            #             status_message=f"Failed to generate access token for IntegrationHub. Please contact your administrator. (Keycloak returned {e.response.status_code} for audience '{ih_client_id}')",
+            #             succeeded=[],
+            #             failed=[f"token_exchange: {e.response.text}"],
+            #         )
+            #     except Exception as e:
+            #         print(f"[installAgentToIH] Token exchange error: {e}")
+            #         return InstallAgentToIHOutputSchema(
+            #             status_code=500,
+            #             status_message=f"Failed to generate access token for IntegrationHub: {str(e)}",
+            #             succeeded=[],
+            #             failed=[f"token_exchange: {str(e)}"],
+            #         )
 
-            headers = {
-                "accept": "application/json",
-                "authorization": f"Bearer {ih_exchange_token}",
-                "content-type": "application/json",
-                "tenant-id": IH_TENANT_ID,
-            }
+            # headers = {
+            #     "accept": "application/json",
+            #     "authorization": f"Bearer {ih_exchange_token}",
+            #     "content-type": "application/json",
+            #     "tenant-id": IH_TENANT_ID,
+            # }
 
             agents = kwargs["assets"]
             succeeded = []
@@ -179,23 +180,24 @@ class InstallAgentToIHMutation(graphene.Mutation):
                     else:
                         print(f"[installAgentToIH] No auth record found for asset_id={asset_id}")
 
-                    print("payload to IH endpoint:", payload)
-                    async with httpx.AsyncClient(timeout=30.0) as client:
-                        response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
-                    if response.status_code not in (200, 201):
-                        try:
-                            ih_error = response.json()
-                            ih_error_msg = ih_error.get("error", {}).get("message") or ih_error.get("message") or response.text
-                        except Exception:
-                            ih_error_msg = response.text
-                        print(f"[installAgentToIH] IH error for {asset_id}: HTTP {response.status_code} — {ih_error_msg}")
-                        failed.append(f"{asset_id}: Installation failed — IH returned HTTP {response.status_code}: {ih_error_msg}")
-                        continue
-                    try:
-                        ih_resp_data = response.json()
-                        print("ih response", ih_resp_data)
-                    except Exception:
-                        ih_resp_data = {}
+                    # --- IH curl commented out for local testing ---
+                    # print("payload to IH endpoint:", payload)
+                    # async with httpx.AsyncClient(timeout=30.0) as client:
+                    #     response = await client.post(IH_ENDPOINT, json=payload, headers=headers)
+                    # if response.status_code not in (200, 201):
+                    #     try:
+                    #         ih_error = response.json()
+                    #         ih_error_msg = ih_error.get("error", {}).get("message") or ih_error.get("message") or response.text
+                    #     except Exception:
+                    #         ih_error_msg = response.text
+                    #     print(f"[installAgentToIH] IH error for {asset_id}: HTTP {response.status_code} — {ih_error_msg}")
+                    #     failed.append(f"{asset_id}: Installation failed — IH returned HTTP {response.status_code}: {ih_error_msg}")
+                    #     continue
+                    # try:
+                    #     ih_resp_data = response.json()
+                    #     print("ih response", ih_resp_data)
+                    # except Exception:
+                    #     ih_resp_data = {}
 
                     try:
                         version_row = await conn.fetchrow(_VERSION_QUERY[asset_type], asset_id)
