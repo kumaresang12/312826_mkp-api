@@ -20,7 +20,6 @@ async def fetch_mcps_query(root, info, **kwargs):
         limit = kwargs.get("limit")
         catalog_id = kwargs.get("catalog_id")
         catalog_data_id = kwargs.get("catalog_data_id")
-        project_id = kwargs.get("project_id")
 
         # Normalize inputs
         asset_id = str(asset_id).strip() if asset_id is not None else None
@@ -50,11 +49,6 @@ async def fetch_mcps_query(root, info, **kwargs):
         except (TypeError, ValueError):
             catalog_data_id = None
 
-        try:
-            project_id = int(project_id) if project_id is not None else None
-        except (TypeError, ValueError):
-            project_id = None
-
         if page < 1:
             page = 1
         if limit is not None and limit < 1:
@@ -80,10 +74,6 @@ async def fetch_mcps_query(root, info, **kwargs):
                     f"EXISTS (SELECT 1 FROM neump.catalog_data cd WHERE cd.catalog_id = ${len(params) + 1} AND cd.catalog_data_id = ANY(a.catalog_data))"
                 )
                 params.append(catalog_id)
-
-            if project_id is not None:
-                where_clauses.append(f"${len(params) + 1} = ANY(a.project_ids)")
-                params.append(project_id)
 
         where_sql = " AND ".join(where_clauses)
         total_count = None
