@@ -27,8 +27,8 @@ from services.contributeService import (
     update_skill_status,
     fetch_skill_details,
     update_data_object_store,
+    get_scm_config_from_app_config,
 )
-from services.fetchSCMConfigService import fetch_scm_config
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
@@ -1002,14 +1002,9 @@ class ValidateSkillContributionMutation(Mutation):
                     violations=violations,
                 )
 
-            scm_details = await fetch_scm_config()
-            scm = scm_details[0]
-            token_name = scm.token_name
-            scm_type = {
-                "GitHub Enterprise": "github",
-                "GitLab": "gitlab",
-                "Azure Devops": "ado",
-            }.get(scm.scm_name, "gitlab")
+            scm = await get_scm_config_from_app_config(db_pool)
+            token_name = scm["token_name"]
+            scm_type = scm.get("scm_type")
 
             mcp_servers = {
                 "MCP_STORE": {
