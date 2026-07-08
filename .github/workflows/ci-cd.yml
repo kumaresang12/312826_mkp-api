@@ -90,7 +90,7 @@ jobs:
         MILVUS_PORT=/riai/milvus/port
         REDIS_PASSWORD=/riai/redis/password
         ENVIRONMENT=/riai/environment/name
-        LITELLM_KEY=riai/litellm/keys/key-canvas-tenant1
+        LITELLM_KEY=/riai/litellm/keys/key-mkp-tenant1
         LITELLM_URL=/riai/litellm/url
       ssm-fail-on-missing: true
 
