@@ -80,7 +80,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"Kafka shutdown cleanup failed (ignored): {e}")
 
-app = FastAPI(root_path=f"/{BASE_PATH}/marketplace-api")
+app = FastAPI(root_path=f"/{BASE_PATH}/marketplace-api", lifespan=lifespan)
 
 # CORS
 app.add_middleware(
