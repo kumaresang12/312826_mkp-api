@@ -64,6 +64,7 @@ from schemas.graphql.fetchSkillContributionsSchema import FetchSkillContribution
 from schemas.graphql.validateDeployedMcpContributionSchema import ValidateDeployedMcpContributionOutput
 from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 from schemas.graphql.validateMcpSchema import ValidateMcpOutput
+from schemas.graphql.tokenCallback import TokenCallbackResponseType
 
 
 #Query
@@ -125,6 +126,10 @@ from resolvers.query.fetchMcpContributions import fetch_mcp_contributions
 from resolvers.query.fetchSkillContributions import fetch_skill_contributions
 from resolvers.query.appConfigSecretstoreQuery import AppConfigSecretstoreQuery
 from resolvers.query.validateMcpQuery import validate_mcp
+from resolvers.query.userTokenQuery import (
+    resolve_tokenCallback,
+    resolve_tokenGeneration
+)
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
@@ -255,6 +260,8 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchDepartmentCatalog = graphene.Field(FetchDepartmentCatalogResponseType,department_id=graphene.Int(required=True), resolver=fetch_department_catalog_resolver)
     fetchRegistryConfig = graphene.Field(FetchRegistryConfigOutput, resolver=fetch_registry_config_resolver)
     validateMcpAgent = graphene.Field(ValidateMcpOutput,manifestFile=Upload(required=True),mcpManifestFile=Upload(required=True),resolver=validate_mcp)
+    tokenGeneration = graphene.String(authorizeUrl=graphene.String(required=True),clientId=graphene.String(required=True),redirectUri=graphene.String(required=True),scope=graphene.String(required=False),resolver=resolve_tokenGeneration)
+    tokenCallback = graphene.Field(TokenCallbackResponseType,code=graphene.String(required=True),tokenUrl=graphene.String(required=True),clientId=graphene.String(required=True),clientSecret=graphene.String(required=True),redirectUri=graphene.String(required=True),resolver=resolve_tokenCallback)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,AppConfigSecretstoreMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
