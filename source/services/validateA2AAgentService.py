@@ -239,6 +239,8 @@ async def get_llm_analysis_for_failed_response(
             "auth_record_not_found": "No auth configuration was found for this agent. Please verify the agentName and auth configuration in the database.",
             "unsupported_auth_type": "The auth type configured for this agent is unsupported. Please use a supported auth_type such as jwt, bearer, api_key, oauth, or oauth2.",
             "oauth_token_fetch_failed": "Failed to fetch an OAuth token for the agent auth record. Please verify OAuth client credentials and token endpoint configuration.",
+            "missing_user_token": "A user token is required because this agent's auth is configured with token_type 'user-token', but no token was provided in the request. Please provide the user token.",
+            "unsupported_token_type": "The token_type configured for this agent auth record is not supported. Valid values are 'user-token' and 'service-account-token'. Please update the agent auth record with a supported token_type.",
             "missing_agent_execution_url": "The agent card does not contain an execution URL. Please ensure the agent card includes a valid execution URL for the agent.",
             "fallback_not_configured": "The manifest does not configure a fallback JSON-RPC request body. Please add input_output.input.input_prompt.json_rpc_send_message.request_body to the manifest.",
             "missing_input_parameters": "Required input parameters are missing or invalid in the manifest/request body. Please define input_output.input.input_parameters.required with valid parameter names and ensure each required parameter is present in the manifest file.",

@@ -6,6 +6,7 @@ class AgentAuthenticationType(graphene.ObjectType):
     agent_id = graphene.Int()
     agent_name = graphene.String()
     auth_type = graphene.String()
+    token_type = graphene.String()
     username = graphene.String()
     password = graphene.String()
     client_id = graphene.String()

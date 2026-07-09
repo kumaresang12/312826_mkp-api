@@ -25,7 +25,7 @@ async def _hydrate_secret_fields(pool: Pool, result: dict) -> dict:
 async def get_all_agent_authentications(pool: Pool):
     async with pool.acquire() as conn:
         rows = await conn.fetch("""
-            SELECT agent_authentication_id, agent_type, agent_id, agent_name, auth_type,
+            SELECT agent_authentication_id, agent_type, agent_id, agent_name, auth_type, token_type,
                    username, password, client_id, client_secret, token_endpoint, token,
                    client_scope, headers, agentcard_endpoint, created_at, updated_at
             FROM neump.agent_authentication
@@ -43,7 +43,7 @@ async def get_all_agent_authentications(pool: Pool):
 async def get_agent_authentication_by_id(pool: Pool, agent_authentication_id: int):
     async with pool.acquire() as conn:
         row = await conn.fetchrow("""
-            SELECT agent_authentication_id, agent_type, agent_id, agent_name, auth_type,
+            SELECT agent_authentication_id, agent_type, agent_id, agent_name, auth_type, token_type,
                    username, password, client_id, client_secret, token_endpoint, token,
                    client_scope, headers, agentcard_endpoint,created_at, updated_at
             FROM neump.agent_authentication
@@ -64,14 +64,15 @@ async def create_agent_authentication(pool: Pool, data: dict):
         async with conn.transaction():
             agent_authentication_id = await conn.fetchval("""
             INSERT INTO neump.agent_authentication
-            (agent_type, agent_id, agent_name, auth_type, username, password, client_id, client_secret, token_endpoint, token, client_scope, headers, agentcard_endpoint)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            (agent_type, agent_id, agent_name, auth_type, token_type, username, password, client_id, client_secret, token_endpoint, token, client_scope, headers, agentcard_endpoint)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             RETURNING agent_authentication_id
         """,
         db_data["agent_type"],
         db_data.get("agent_id"),
         db_data.get("agent_name"),
         db_data["auth_type"],
+        db_data.get("token_type"),
         db_data.get("username"),
         db_data.get("password"),
         db_data.get("client_id"),
@@ -158,6 +159,7 @@ async def update_agent_authentication(pool: Pool, agent_authentication_id: int, 
                 "agent_id",
                 "agent_name",
                 "auth_type",
+                "token_type",
                 "username",
                 "password",
                 "client_id",
