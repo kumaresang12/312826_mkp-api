@@ -63,6 +63,7 @@ from schemas.graphql.fetchMcpContributionsSchema import FetchMcpContributionsOut
 from schemas.graphql.mcpConnectContributionSchema import McpConnectContributionOutput
 from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 from schemas.graphql.validateMcpSchema import ValidateMcpOutput
+from schemas.graphql.tokenCallback import TokenCallbackResponseType
 
 
 #Query
@@ -75,7 +76,8 @@ from resolvers.query.fetchContributionCount import fetch_contribution_counts
 from resolvers.query.fetchContributionByDepartment import fetch_department_contribution_counts
 from resolvers.query.fetchContributions import fetch_contributions
 from resolvers.query.authQuery import (
-    resolve_loginUrl,
+    resolve_tokenGeneration,
+    resolve_tokenCallback,
     resolve_loginDetails,
 )
 from resolvers.query.adminAgentQuery import AdminAgentQuery
@@ -206,7 +208,8 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchContributions = graphene.Field(FetchContributionsOutputSchema, agentName=graphene.String(), departments=graphene.List(graphene.String), statuses=graphene.List(graphene.String), failureTypes=graphene.List(graphene.String), resolver=fetch_contributions)
     fetchMcpContributions = graphene.Field(FetchMcpContributionsOutputSchema, mcpName=graphene.String(), departments=graphene.List(graphene.String), statuses=graphene.List(graphene.String), resolver=fetch_mcp_contributions)
     fetch_cart = graphene.Field(FetchCartOutput, name=graphene.String(required=True),status=graphene.String(required=True), resolver=fetch_cart_query)
-    loginUrl = graphene.String(resolver=resolve_loginUrl)
+    tokenGeneration = graphene.String(authorizeUrl=graphene.String(required=True),clientId=graphene.String(required=True),redirectUri=graphene.String(required=True),scope=graphene.String(required=False),resolver=resolve_tokenGeneration)
+    tokenCallback = graphene.Field(TokenCallbackResponseType,code=graphene.String(required=True),tokenUrl=graphene.String(required=True),clientId=graphene.String(required=True),clientSecret=graphene.String(required=True),redirectUri=graphene.String(required=True),resolver=resolve_tokenCallback)
     loginDetails = graphene.Field(LoginDetailsType, resolver=resolve_loginDetails)
     fetchcatalog = graphene.Field(CatalogOutputSchema, resolver=fetch_catalog)
     validateSCMConf = graphene.Field(FetchToolsOutputSchema, url=graphene.String(required=True),token=graphene.String(required=True),organization=graphene.String(required=True), scmType=graphene.String(required=True), enterpriseId=graphene.String(required=True), resolver=validateSCM)

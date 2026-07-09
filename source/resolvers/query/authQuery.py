@@ -1,20 +1,58 @@
 # resolvers/query/authQuery.py
-from config.config import (
-    KEYCLOAK_BASE_URL,
-    KEYCLOAK_REALM,
-    KEYCLOAK_CLIENT_ID,
-    KEYCLOAK_REDIRECT_URI,
-)
+import httpx
 from services.auth.graphql_auth import graphql_require_auth
 
-def resolve_loginUrl(root, info):
+def resolve_tokenGeneration(
+    root,
+    info,
+    authorizeUrl,
+    clientId,
+    redirectUri,
+    scope="openid profile email"
+):
+    print(redirectUri)
     return (
-        f"{KEYCLOAK_BASE_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/auth"
-        f"?client_id={KEYCLOAK_CLIENT_ID}"
+        f"{authorizeUrl}"
+        f"?client_id={clientId}"
         f"&response_type=code"
-        f"&scope=openid profile email"
-        f"&redirect_uri={KEYCLOAK_REDIRECT_URI}"
-    )
+        f"&scope={scope or 'openid profile email'}"
+        f"&redirect_uri={redirectUri}"
+)
+
+async def resolve_tokenCallback(
+    root,
+    info,
+    code,
+    tokenUrl,
+    clientId,
+    clientSecret,
+    redirectUri,
+):
+    payload = {
+        "grant_type": "authorization_code",
+        "code": code,
+        "client_id": clientId,
+        "client_secret": clientSecret,
+        "redirect_uri": redirectUri,
+    }
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        response = await client.post(
+            tokenUrl,
+            data=payload,
+            headers={
+                "Content-Type": "application/x-www-form-urlencoded"
+            },
+        )
+    
+    tokens = response.json()
+
+    return {
+        "accessToken": tokens.get("access_token"),
+        "refreshToken": tokens.get("refresh_token"),
+        "expiresIn": tokens.get("expires_in"),
+        "tokenType": tokens.get("token_type"),
+    }
 
 async def resolve_loginDetails(root, info):
     user = graphql_require_auth(info)
