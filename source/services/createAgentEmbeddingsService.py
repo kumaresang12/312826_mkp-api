@@ -27,18 +27,16 @@ async def _generate_embedding(input_text: str) -> list[float]:
     if not isinstance(input_text, str) or not input_text.strip():
         raise ValueError("Embedding input must be a non-empty string")
 
-    client_llm_config = await load_llm_config("LLM","AZUREOPENAI")
-    response_llm_config = await load_llm_config("EMBEDDING", "AZUREOPENAI_EMBEDDING")
+    response_llm_config = await load_llm_config("EMBEDDING", "LITELLM_EMBEDDING")
 
-    client_config_data = client_llm_config["config_data"]
-    client_secret_data = client_llm_config["secret_data"]
+    response_secret_data = response_llm_config["secret_data"]
     response_config_data = response_llm_config["config_data"]
 
     response = embedding(
         model=response_config_data["model"],
         input=[input_text],
-        api_key=client_secret_data["token"],
-        api_base=client_config_data["endpoint"],
+        api_key=response_secret_data["token"],
+        api_base=response_config_data["endpoint"],
     )
 
     try:
