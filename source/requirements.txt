@@ -13,7 +13,7 @@ httpx==0.28.1
 cloudfront-signed-cookies==1.0
 pymilvus==2.6.6
 openai==1.106.1
-litellm==1.83.7
+litellm==1.80.0
 langchain_mcp_adapters==0.2.1
 fastmcp==2.14.2
 confluent-kafka==2.13.0
