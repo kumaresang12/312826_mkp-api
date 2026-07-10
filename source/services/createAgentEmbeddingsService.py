@@ -1,5 +1,5 @@
-from openai import AzureOpenAI
 import json
+from litellm import embedding
 from connector.database.milvusConnector import connect_to_milvus
 from schemas.createAgentEmbeddingsSchema import create_agent_collection
 from connector.database import postgresConnector
@@ -34,18 +34,23 @@ async def _generate_embedding(input_text: str) -> list[float]:
     client_secret_data = client_llm_config["secret_data"]
     response_config_data = response_llm_config["config_data"]
 
-    client = AzureOpenAI(
-        api_key=client_secret_data["token"],
-        api_version=client_config_data["version"],
-        azure_endpoint=client_config_data["endpoint"]
-    )
-
-    response = client.embeddings.create(
+    response = embedding(
         model=response_config_data["model"],
-        input=[input_text]
+        input=[input_text],
+        api_key=client_secret_data["token"],
+        api_base=client_config_data["endpoint"],
     )
 
-    embedding = response.data[0].embedding
+    try:
+        response_data = response["data"] if isinstance(response, dict) else response.data
+        first_item = response_data[0]
+    except Exception as e:
+        raise ValueError(f"LiteLLM embedding response is invalid: {str(e)}")
+
+    embedding = first_item.get("embedding") if isinstance(first_item, dict) else getattr(first_item, "embedding", None)
+    if embedding is None or not isinstance(embedding, list) or len(embedding) == 0:
+        raise ValueError("LiteLLM embedding vector missing in response")
+
     return list(map(float, embedding))
 
 async def generate_text_embedding(data: str) -> list[float]:
@@ -62,7 +67,20 @@ async def create_agent_embeddings(agent_input: dict):
             "status_message": "Milvus connection failed",
         }
 
-    embedding = await generate_text_embedding(json.dumps(agent_input["manifest"], ensure_ascii=False))
+    try:
+        embedding = await generate_text_embedding(json.dumps(agent_input["manifest"], ensure_ascii=False))
+    except Exception as e:
+        return {
+            "status_code": 1,
+            "status_message": f"Embedding creation failed: {str(e)}",
+        }
+
+    if not embedding:
+        return {
+            "status_code": 1,
+            "status_message": "Embedding creation failed: empty embedding vector",
+        }
+
     collection = await create_agent_collection()
 
     collection.insert([
