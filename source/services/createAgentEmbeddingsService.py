@@ -45,11 +45,11 @@ async def _generate_embedding(input_text: str) -> list[float]:
     except Exception as e:
         raise ValueError(f"LiteLLM embedding response is invalid: {str(e)}")
 
-    embedding = first_item.get("embedding") if isinstance(first_item, dict) else getattr(first_item, "embedding", None)
-    if embedding is None or not isinstance(embedding, list) or len(embedding) == 0:
+    embedding_vector = first_item.get("embedding") if isinstance(first_item, dict) else getattr(first_item, "embedding", None)
+    if embedding_vector is None or not isinstance(embedding_vector, list) or len(embedding_vector) == 0:
         raise ValueError("LiteLLM embedding vector missing in response")
 
-    return list(map(float, embedding))
+    return list(map(float, embedding_vector))
 
 async def generate_text_embedding(data: str) -> list[float]:
     text = json.dumps(data, ensure_ascii=False)
