@@ -1,0 +1,53 @@
+from datetime import datetime,timedelta
+import uuid6
+from graphene import Mutation, String
+from connector.database.postgresConnector import get_db_pool, DBConnectionError
+from schemas.graphql.checkSessionIdSchema import CheckSessionIdOutputSchema, SessionIdDetails
+
+from services.auth.check_kcrole_settings import check_roles_data_none
+from services.auth.contibution_roles import USER, CONTRIBUTOR, REVIEWER, ADMIN
+
+class CheckSessionIdMutation(Mutation):
+    class Arguments:
+        username = String(required=True)
+        asset_id = String(required=True)
+        agent_name = String(required=True)
+    
+    Output = CheckSessionIdOutputSchema
+    
+    @check_roles_data_none(CheckSessionIdOutputSchema, USER, CONTRIBUTOR, REVIEWER, ADMIN)
+    async def mutate(self, info, **kwargs):
+        try:
+            db_pool = await get_db_pool()
+            if isinstance(db_pool, DBConnectionError):
+                raise Exception(str(db_pool.error))
+            async with db_pool.acquire() as conn:
+                exists = await conn.fetchrow(
+                    """
+                    SELECT session_id,created_at
+                    FROM neump.session_management
+                    WHERE user_name = $1 AND asset_id = $2 
+                    """,
+                    kwargs['username'],
+                    kwargs['asset_id'],
+                )
+                
+                if exists:
+                    return CheckSessionIdOutputSchema(status_code = 200, status_message="success", data=SessionIdDetails(session_id=exists['session_id'], is_new=False))
+                else:
+                    new_session_id = str(uuid6.uuid7())
+                    await conn.execute(
+                        """
+                        INSERT INTO neump.session_management (user_name, session_id, asset_id, created_at)
+                        VALUES ($1, $2, $3, now())
+                        """,
+                        kwargs['username'],
+                        new_session_id,
+                        kwargs['asset_id']
+                    )
+                    return CheckSessionIdOutputSchema(status_code = 200, status_message="success", data=SessionIdDetails(session_id=new_session_id, is_new=True))
+        except Exception as e:
+            print(f"error: {str(e)}") 
+            return CheckSessionIdOutputSchema(status_code = 500, status_message = "failed", data=SessionIdDetails(session_id=None, is_new=False))
+                        
+

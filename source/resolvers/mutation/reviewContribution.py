@@ -1,0 +1,103 @@
+from graphene import Mutation, String, Int, NonNull
+from connector.database.postgresConnector import get_db_pool, DBConnectionError
+from schemas.graphql.reviewContributionSchema import ReviewContributionOutputSchema
+from services.contributeService import update_review_status, get_scm_config_from_app_config
+from services.mcpService import create_repo_pr
+from services.auth.contribution_authorization import require_roles_with_response
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
+
+import os
+from dotenv import load_dotenv
+
+if(os.path.exists(".env")):
+    load_dotenv()
+
+class ReviewContributionMutation(Mutation):
+    class Arguments:
+        agent_id = NonNull(Int)
+        name = String()
+        branch = String()
+
+    Output = ReviewContributionOutputSchema
+
+    @require_roles_with_response(ReviewContributionOutputSchema, ADMIN, CONTRIBUTOR)
+    async def mutate(self, info, **kwargs):
+        try:
+            db_pool = await get_db_pool()
+            if isinstance(db_pool, DBConnectionError):
+                raise Exception(str(db_pool.error))
+
+            scm = await get_scm_config_from_app_config(db_pool)
+
+            base_url = scm["repo_url"]
+            organization = scm["organization"]
+            token_name = scm["token_name"]
+
+            MCP_SERVERS = {
+                "MCP_STORE": {
+                    "url": f"{os.getenv('SCM_MCP_URL')}",
+                    "transport": "streamable_http"
+                }
+            }
+
+            scm_type = scm.get("scm_type")
+
+            pr_details = await create_repo_pr(
+                base_url=base_url,
+                repo=f"{organization}/{kwargs["name"].replace(" ", "")}",
+                token=token_name.strip(),
+                branch=kwargs["branch"],
+                title=f"{kwargs["name"]} source code contribution",
+                description="",
+                mcp_servers=MCP_SERVERS,
+                scm_type=scm_type
+            )
+
+            if not pr_details or pr_details.get("status") == "error" or not pr_details.get("data") or not pr_details["data"].get("merge_request_iid"):
+                return ReviewContributionOutputSchema(
+                    status_code=500,
+                    status_message="Failed",
+                    status_details=pr_details.get("message") if pr_details and pr_details.get("message") else "Merge Request creation failed",
+                )
+
+            updated = await update_review_status(
+                db_pool=db_pool,
+                agent_id=kwargs["agent_id"],
+                merge_ref=str(pr_details["data"].get("merge_request_iid"))
+            )
+
+            if not updated:
+                return ReviewContributionOutputSchema(
+                    status_code=500,
+                    status_message="Failed",
+                    status_details="Merge Request status update failed"
+                )
+
+            return ReviewContributionOutputSchema(
+                status_code=200,
+                status_message="Success",
+                status_details=f"Merge Request created successfully"
+            )
+
+        except Exception as e:
+            print(f"Error creating merge request: {str(e)}")
+            return ReviewContributionOutputSchema(
+                status_code=500,
+                status_message="Failed",
+                status_details=str(e)
+            )
+        
+
+'''
+mutation reviewContribution {
+    reviewContribution(
+        agentId: <agent_id>
+        name: "<agent_name>"
+        branch: "<branch>"
+    ) {
+        statusCode
+        statusMessage
+        statusDetails
+    }
+}
+'''
