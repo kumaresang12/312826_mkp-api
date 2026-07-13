@@ -10,12 +10,10 @@ from services.auth.check_kcrole_settings import check_roles_status
 from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN, USER
 
 # MILVUS_COLLECTION = os.getenv("MILVUS_COLLECTION")
-milvus_connection_config = await _fetch_milvus_connection_config()
-MILVUS_COLLECTION = milvus_connection_config.get("collection")
 TOP_K = 5
-SCORE_THRESHOLD = 0.60
+SCORE_THRESHOLD = 0.56
 
-EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
+#EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
 
 
 @check_roles_status(CatalogSearchResponse, USER, CONTRIBUTOR, REVIEWER, ADMIN)
@@ -28,6 +26,9 @@ async def catalog_semantic_search(root, info, query: str):
                 status_message="Failed to connect to Milvus",
                 search_result=[]
             )
+
+        milvus_connection_config = await _fetch_milvus_connection_config()
+        MILVUS_COLLECTION = milvus_connection_config.get("collection")
 
         collection = Collection(MILVUS_COLLECTION)
         collection.load()
