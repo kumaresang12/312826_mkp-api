@@ -2,15 +2,18 @@ from typing import List
 import os
 from pymilvus import Collection
 from connector.database.milvusConnector import connect_to_milvus
+from connector.database.milvusConnector import _fetch_milvus_connection_config
 from services.createAgentEmbeddingsService import generate_query_embedding
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.catalogSearchSchema import CatalogSearchResponse, CatalogSearchResult
 from services.auth.check_kcrole_settings import check_roles_status
 from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN, USER
 
-MILVUS_COLLECTION = os.getenv("MILVUS_COLLECTION")
+# MILVUS_COLLECTION = os.getenv("MILVUS_COLLECTION")
+milvus_connection_config = await _fetch_milvus_connection_config()
+MILVUS_COLLECTION = milvus_connection_config.get("collection")
 TOP_K = 5
-SCORE_THRESHOLD = 0.74
+SCORE_THRESHOLD = 0.60
 
 EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")
 
