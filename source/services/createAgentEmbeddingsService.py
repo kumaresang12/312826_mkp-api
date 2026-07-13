@@ -79,7 +79,14 @@ async def create_agent_embeddings(agent_input: dict):
             "status_message": "Embedding creation failed: empty embedding vector",
         }
 
-    collection = await create_agent_collection()
+    try:
+        embedding_dimension = (await load_llm_config("EMBEDDING", "LITELLM_EMBEDDING"))["config_data"].get("embedding_dimension")
+        collection = await create_agent_collection(embedding_dimension)
+    except Exception as e:
+        return {
+            "status_code": 1,
+            "status_message": f"Collection validation failed: {str(e)}",
+        }
 
     collection.insert([
          [agent_input["asset_id"]],
