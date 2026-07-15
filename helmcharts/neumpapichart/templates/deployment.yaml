@@ -54,50 +54,10 @@ spec:
           {{- with .Values.Ports }}
               {{- toYaml . | nindent 10 }}
           {{- end }}
-          env:
+          env: []
             {{- /*
              Mention the Mandatory Default ENV Values(Don't Remove the values added below)
             */}}
-            - name: PGSQL_PASS
-              valueFrom:
-                secretKeyRef:
-                  name: neumpapi-secrets
-                  key: DATABASE_PASSWORD
-            - name: FERNET_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: neumpapi-secrets
-                  key: FERNET_KEY
-            - name: AZURE_SUBSCRIPTION_ID
-              valueFrom:
-                secretKeyRef:
-                  name: neumpapi-secrets
-                  key: AZURE_SUBSCRIPTION_ID
-            - name: AZURE_TENANT_ID
-              valueFrom:
-                secretKeyRef:
-                  name: neumpapi-secrets
-                  key: AZURE_TENANT_ID
-            - name: AZURE_CLIENT_ID
-              valueFrom:
-                secretKeyRef:
-                  name: neumpapi-secrets
-                  key: AZURE_CLIENT_ID
-            - name: AZURE_CLIENT_SECRET 
-              valueFrom:
-                secretKeyRef:
-                  name: neumpapi-secrets
-                  key: AZURE_CLIENT_SECRET
-            - name: GCP_CREDENTIALS_JSON
-              valueFrom:
-                secretKeyRef:
-                  name: neumpapi-secrets
-                  key: GCP_CREDENTIALS_JSON
-            - name: FOUNDRY_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: neumpapi-secrets
-                  key: FOUNDRY_API_KEY
           envFrom:
             {{- if .Values.configmapEnvFrom.enabled }}
               {{- range $value := .Values.configmapEnvFromField }}
@@ -105,6 +65,8 @@ spec:
               name: {{ $value.configMapName }}
               {{- end }}
             {{- end }}
+          - secretRef:
+              name: neumpapi-secrets
           volumeMounts:
           {{- /* 
              Mention the required default volume mounts here,please refer to the below snippet 

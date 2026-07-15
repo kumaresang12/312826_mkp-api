@@ -15,7 +15,7 @@ router = APIRouter()
 @router.get("/llmconfig", response_model=Union[LlmconfigResponseModel, ResponseModel])
 async def get_all_llm_config(pool=Depends(get_db_pool)):
     try:
-        llm_config = await get_config_by_type_and_name(pool, "LLM", "AZUREOPENAI")
+        llm_config = await get_config_by_type_and_name(pool, "LLM", "LITELLM")
 
         if not llm_config:
             return ResponseModel(
@@ -31,10 +31,8 @@ async def get_all_llm_config(pool=Depends(get_db_pool)):
             LlmconfigGet(
                 llm_id=llm_config.get("id") or 0,
                 agent_orchestrator_name=llm_config.get("config_name"),
-                provider=config_data.get("provider"),
                 model=config_data.get("model") or "",
                 model_description=config_data.get("model_description"),
-                version=config_data.get("version"),
                 endpoint=config_data.get("endpoint"),
                 token=secret_data.get("token") or "",
             )

@@ -89,10 +89,16 @@ class ActivateMcpContribution(graphene.Mutation):
                         file_path=f"contribution/mcp/{manifest_path_id}/manifest/manifest.json"
                     )
 
-                    await create_agent_embeddings({
+                    embedding_response = await create_agent_embeddings({
                         "asset_id": row["asset_id"],
                         "manifest": manifest,
                     })
+                    if embedding_response.get("status_code") == 1:
+                        return UpdateMcpContributionOutput(
+                            status="failed",
+                            status_message=embedding_response.get("status_message") or "Embedding creation failed",
+                            data=UpdateMcpContributionData(mcp_details=[]),
+                        )
 
             if not row:
                 return UpdateMcpContributionOutput(
