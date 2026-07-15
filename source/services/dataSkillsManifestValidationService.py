@@ -3,8 +3,7 @@ import copy
 import re
 import os
 
-from langchain_openai import AzureChatOpenAI
-from langchain_core.messages import HumanMessage
+from litellm import acompletion
 
 from connector.database.postgresConnector import (
     get_db_pool,
@@ -90,40 +89,84 @@ FIELD_LABELS = {
     "classification.industry": "Classification > Industry",
     "classification.function": "Classification > Function",
     "classification.dataType": "Classification > Data Type",
-    "classification.reinventionPartner": "Classification > Reinvention Partner",
+    "classification.reinventionPartner": (
+        "Classification > Reinvention Partner"
+    ),
     "audience": "Audience",
     "audience.consumers": "Audience > Consumers",
     "audience.usecases": "Audience > Use Cases",
-    "audience.usecases.description": "Audience > Use Cases > Description",
+    "audience.usecases.description": (
+        "Audience > Use Cases > Description"
+    ),
     "audience.usecases.title": "Audience > Use Cases > Title",
     "schema": "Schema",
     "schema.dataElements": "Schema > Data Elements",
-    "schema.dataElements.businessTerm": "Schema > Data Elements > Business Term",
-    "schema.dataElements.description": "Schema > Data Elements > Description",
-    "schema.dataElements.systemOfRecord": "Schema > Data Elements > System Of Record",
+    "schema.dataElements.businessTerm": (
+        "Schema > Data Elements > Business Term"
+    ),
+    "schema.dataElements.description": (
+        "Schema > Data Elements > Description"
+    ),
+    "schema.dataElements.systemOfRecord": (
+        "Schema > Data Elements > System Of Record"
+    ),
     "schema.dataQualityRules": "Schema > Data Quality Rules",
-    "schema.dataQualityRules.elementName": "Schema > Data Quality Rules > Element Name",
-    "schema.dataQualityRules.description": "Schema > Data Quality Rules > Description",
-    "schema.dataQualityRules.dimension": "Schema > Data Quality Rules > Dimension",
-    "schema.dataQualityRules.rule": "Schema > Data Quality Rules > Rule",
+    "schema.dataQualityRules.elementName": (
+        "Schema > Data Quality Rules > Element Name"
+    ),
+    "schema.dataQualityRules.description": (
+        "Schema > Data Quality Rules > Description"
+    ),
+    "schema.dataQualityRules.dimension": (
+        "Schema > Data Quality Rules > Dimension"
+    ),
+    "schema.dataQualityRules.rule": (
+        "Schema > Data Quality Rules > Rule"
+    ),
     "schema.lineage": "Schema > Lineage",
-    "schema.lineage.sourceSystem": "Schema > Lineage > Source System",
-    "schema.lineage.sourceTable": "Schema > Lineage > Source Table",
-    "schema.lineage.sourceField": "Schema > Lineage > Source Field",
-    "schema.lineage.targetTable": "Schema > Lineage > Target Table",
-    "schema.lineage.targetBusinessFieldName": "Schema > Lineage > Target Business Field Name",
-    "schema.lineage.targetTechnicalFieldName": "Schema > Lineage > Target Technical Field Name",
-    "schema.lineage.piiHandling": "Schema > Lineage > PII Handling",
+    "schema.lineage.sourceSystem": (
+        "Schema > Lineage > Source System"
+    ),
+    "schema.lineage.sourceTable": (
+        "Schema > Lineage > Source Table"
+    ),
+    "schema.lineage.sourceField": (
+        "Schema > Lineage > Source Field"
+    ),
+    "schema.lineage.targetTable": (
+        "Schema > Lineage > Target Table"
+    ),
+    "schema.lineage.targetBusinessFieldName": (
+        "Schema > Lineage > Target Business Field Name"
+    ),
+    "schema.lineage.targetTechnicalFieldName": (
+        "Schema > Lineage > Target Technical Field Name"
+    ),
+    "schema.lineage.piiHandling": (
+        "Schema > Lineage > PII Handling"
+    ),
     "schema.metrics": "Schema > Metrics",
     "schema.metrics.name": "Schema > Metrics > Name",
-    "schema.metrics.description": "Schema > Metrics > Description",
-    "schema.metrics.computationLogic": "Schema > Metrics > Computation Logic",
+    "schema.metrics.description": (
+        "Schema > Metrics > Description"
+    ),
+    "schema.metrics.computationLogic": (
+        "Schema > Metrics > Computation Logic"
+    ),
     "governance": "Governance",
-    "governance.dataProductOwnerEnterpriseId": "Governance > Data Product Owner Enterprise ID",
-    "governance.dataOwnerEnterpriseId": "Governance > Data Owner Enterprise ID",
-    "governance.dataStewardEnterpriseId": "Governance > Data Steward Enterprise ID",
+    "governance.dataProductOwnerEnterpriseId": (
+        "Governance > Data Product Owner Enterprise ID"
+    ),
+    "governance.dataOwnerEnterpriseId": (
+        "Governance > Data Owner Enterprise ID"
+    ),
+    "governance.dataStewardEnterpriseId": (
+        "Governance > Data Steward Enterprise ID"
+    ),
     "governance.credentialed": "Governance > Credentialed",
-    "governance.sensitiveDataTypes": "Governance > Sensitive Data Types",
+    "governance.sensitiveDataTypes": (
+        "Governance > Sensitive Data Types"
+    ),
     "governance.status": "Governance > Status",
 }
 
@@ -132,7 +175,11 @@ def get_manifest_field_label(field_path):
     if not field_path:
         return "Manifest"
 
-    normalized_path = re.sub(r"\[\d+\]", "", str(field_path))
+    normalized_path = re.sub(
+        r"\[\d+\]",
+        "",
+        str(field_path)
+    )
 
     if normalized_path in FIELD_LABELS:
         return FIELD_LABELS[normalized_path]
@@ -146,22 +193,35 @@ def get_manifest_field_label(field_path):
         if not part:
             continue
 
-        readable = re.sub(r"([a-z])([A-Z])", r"\1 \2", part)
+        readable = re.sub(
+            r"([a-z])([A-Z])",
+            r"\1 \2",
+            part
+        )
         readable = readable.replace("_", " ").replace("-", " ")
         readable = readable.title()
 
         cleaned_parts.append(readable)
 
-    return " > ".join(cleaned_parts) if cleaned_parts else "Manifest"
+    return (
+        " > ".join(cleaned_parts)
+        if cleaned_parts
+        else "Manifest"
+    )
 
 
 def load_dataskills_content():
     if not os.path.exists(DATASKILLS_FILE_PATH):
         raise Exception(
-            f"DataSkills file not found at path: {DATASKILLS_FILE_PATH}"
+            f"DataSkills file not found at path: "
+            f"{DATASKILLS_FILE_PATH}"
         )
 
-    with open(DATASKILLS_FILE_PATH, "r", encoding="utf-8") as file:
+    with open(
+        DATASKILLS_FILE_PATH,
+        "r",
+        encoding="utf-8"
+    ) as file:
         content = file.read()
 
     if not content.strip():
@@ -171,44 +231,111 @@ def load_dataskills_content():
 
 
 async def fetch_dataskills_llm_config():
+    """
+    Fetch LiteLLM configuration from the application configuration store.
+    """
+
     db_pool = await get_db_pool()
 
-    if isinstance(db_pool, DBConnectionError) or hasattr(db_pool, "error"):
-        raise Exception(str(getattr(db_pool, "error", db_pool)))
+    if (
+        isinstance(db_pool, DBConnectionError)
+        or hasattr(db_pool, "error")
+    ):
+        raise Exception(
+            str(getattr(db_pool, "error", db_pool))
+        )
 
     llm_config = await get_config_by_type_and_name(
         db_pool,
         "LLM",
-        "AZUREOPENAI"
+        "LITELLM"
     )
 
     if not llm_config:
         raise Exception(
-            "Azure OpenAI configuration not found in the configuration store."
+            "LiteLLM configuration not found in the "
+            "configuration store."
         )
 
     return llm_config
 
 
-def initialize_dataskills_llm(llm_config):
+async def invoke_dataskills_llm(prompt, llm_config):
+    """
+    Invoke the configured model through the LiteLLM proxy.
+    """
+
     config_data = llm_config.get("config_data") or {}
     secret_data = llm_config.get("secret_data") or {}
 
     endpoint = config_data.get("endpoint")
-    deployment_name = config_data.get("model")
-    api_version = config_data.get("version") or "2024-02-15-preview"
+    model = config_data.get("model")
     api_key = secret_data.get("token")
 
-    if not endpoint or not api_key or not deployment_name:
-        raise Exception("Missing Azure OpenAI credentials")
+    if not endpoint:
+        raise Exception(
+            "LiteLLM endpoint is missing from configuration."
+        )
 
-    return AzureChatOpenAI(
-        azure_endpoint=endpoint,
+    if not model:
+        raise Exception(
+            "LiteLLM model is missing from configuration."
+        )
+
+    if not api_key:
+        raise Exception(
+            "LiteLLM API key is missing from configuration."
+        )
+
+    response = await acompletion(
+        model=model,
+        api_base=endpoint,
         api_key=api_key,
-        azure_deployment=deployment_name,
-        api_version=api_version,
-        temperature=0
+        temperature=0,
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "You are an expert Data Product Manifest "
+                    "validation agent. Validate manifests using "
+                    "the supplied DataSkills rules and return only "
+                    "strict JSON matching the requested structure."
+                ),
+            },
+            {
+                "role": "user",
+                "content": prompt,
+            },
+        ],
     )
+
+    if not response:
+        raise Exception(
+            "LiteLLM returned an empty response."
+        )
+
+    choices = getattr(response, "choices", None)
+
+    if not choices:
+        raise Exception(
+            "LiteLLM response does not contain choices."
+        )
+
+    message = getattr(choices[0], "message", None)
+
+    if message is None:
+        raise Exception(
+            "LiteLLM response does not contain a message."
+        )
+
+    content = getattr(message, "content", None)
+
+    if not content:
+        raise Exception(
+            "LiteLLM returned empty response content."
+        )
+
+    return content
 
 
 def scrub_manifest_for_dataskills_llm(value):
@@ -220,10 +347,14 @@ def scrub_manifest_for_dataskills_llm(value):
 
             if key_lower in SENSITIVE_KEYS:
                 scrubbed[key] = "[REDACTED]"
+
             elif key_lower in URL_KEYS:
                 scrubbed[key] = "[REDACTED_URL]"
+
             else:
-                scrubbed[key] = scrub_manifest_for_dataskills_llm(item)
+                scrubbed[key] = (
+                    scrub_manifest_for_dataskills_llm(item)
+                )
 
         return scrubbed
 
@@ -262,7 +393,10 @@ def is_empty_value(value):
         if len(value) == 0:
             return True
 
-        return all(is_empty_value(item) for item in value)
+        return all(
+            is_empty_value(item)
+            for item in value
+        )
 
     if isinstance(value, dict) and len(value) == 0:
         return True
@@ -270,10 +404,18 @@ def is_empty_value(value):
     return False
 
 
-def make_finding(severity, check_id, field_path, message, suggested_fix=None):
+def make_finding(
+    severity,
+    check_id,
+    field_path,
+    message,
+    suggested_fix=None
+):
     return {
         "Severity Level": severity,
-        "Manifest Field": get_manifest_field_label(field_path),
+        "Manifest Field": get_manifest_field_label(
+            field_path
+        ),
         "Message": message,
         "Suggested Fix": suggested_fix,
     }
@@ -295,7 +437,9 @@ def normalize_finding(finding):
             or finding.get("severity")
             or finding.get("severityLevel")
         ),
-        "Manifest Field": get_manifest_field_label(manifest_field),
+        "Manifest Field": get_manifest_field_label(
+            manifest_field
+        ),
         "Message": (
             finding.get("Message")
             or finding.get("message")
@@ -371,7 +515,8 @@ def strict_manifest_schema_precheck(manifest):
         )
 
     unexpected_keys = [
-        key for key in manifest.keys()
+        key
+        for key in manifest.keys()
         if key not in KNOWN_DATA_PRODUCT_TOP_LEVEL_KEYS
     ]
 
@@ -382,7 +527,10 @@ def strict_manifest_schema_precheck(manifest):
                 "I1",
                 key,
                 f"Unexpected top-level key found: {key}.",
-                "Remove this key if it is not part of the approved manifest schema."
+                (
+                    "Remove this key if it is not part of "
+                    "the approved manifest schema."
+                )
             )
         )
 
@@ -417,17 +565,27 @@ def strict_manifest_schema_precheck(manifest):
                 "B7",
                 "dataProductType",
                 "Data product type must be non-empty.",
-                "Set data product type to Source, Consumption, or Aggregate."
+                (
+                    "Set data product type to Source, "
+                    "Consumption, or Aggregate."
+                )
             )
         )
 
-    elif data_product_type not in ["Source", "Consumption", "Aggregate"]:
+    elif data_product_type not in [
+        "Source",
+        "Consumption",
+        "Aggregate"
+    ]:
         findings.append(
             make_finding(
                 "BLOCKER",
                 "B7",
                 "dataProductType",
-                "Data product type must be one of Source, Consumption, or Aggregate.",
+                (
+                    "Data product type must be one of "
+                    "Source, Consumption, or Aggregate."
+                ),
                 "Use Source, Consumption, or Aggregate."
             )
         )
@@ -441,20 +599,33 @@ def strict_manifest_schema_precheck(manifest):
                 "B3",
                 "refresh",
                 "Refresh must be present as an object.",
-                "Add refresh frequency and custom frequency."
+                (
+                    "Add refresh frequency and "
+                    "custom frequency."
+                )
             )
         )
+
     else:
-        if refresh.get("frequency") == "Custom" and is_empty_value(
-            refresh.get("customFrequency")
+        if (
+            refresh.get("frequency") == "Custom"
+            and is_empty_value(
+                refresh.get("customFrequency")
+            )
         ):
             findings.append(
                 make_finding(
                     "BLOCKER",
                     "B8",
                     "refresh.customFrequency",
-                    "Custom frequency is required when refresh frequency is Custom.",
-                    "Provide custom frequency or choose a non-Custom frequency."
+                    (
+                        "Custom frequency is required when "
+                        "refresh frequency is Custom."
+                    ),
+                    (
+                        "Provide custom frequency or choose "
+                        "a non-Custom frequency."
+                    )
                 )
             )
 
@@ -467,18 +638,33 @@ def strict_manifest_schema_precheck(manifest):
                 "W33",
                 "schema",
                 "Schema section must be an object.",
-                "Add data elements, data quality rules, lineage, and metrics as arrays."
+                (
+                    "Add data elements, data quality rules, "
+                    "lineage, and metrics as arrays."
+                )
             )
         )
+
     else:
-        for key in ["dataElements", "dataQualityRules", "lineage", "metrics"]:
-            if key not in schema or not isinstance(schema.get(key), list):
+        for key in [
+            "dataElements",
+            "dataQualityRules",
+            "lineage",
+            "metrics"
+        ]:
+            if (
+                key not in schema
+                or not isinstance(schema.get(key), list)
+            ):
                 findings.append(
                     make_finding(
                         "WARNING",
                         "W33",
                         f"schema.{key}",
-                        f"Schema {key} must be present as an array.",
+                        (
+                            f"Schema {key} must be present "
+                            "as an array."
+                        ),
                         f"Add schema {key} as an array."
                     )
                 )
@@ -495,21 +681,37 @@ def strict_manifest_schema_precheck(manifest):
                 "Add governance object."
             )
         )
+
     else:
         owner_fields = [
-            governance.get("dataProductOwnerEnterpriseId"),
-            governance.get("dataOwnerEnterpriseId"),
-            governance.get("dataStewardEnterpriseId"),
+            governance.get(
+                "dataProductOwnerEnterpriseId"
+            ),
+            governance.get(
+                "dataOwnerEnterpriseId"
+            ),
+            governance.get(
+                "dataStewardEnterpriseId"
+            ),
         ]
 
-        if all(is_empty_value(value) for value in owner_fields):
+        if all(
+            is_empty_value(value)
+            for value in owner_fields
+        ):
             findings.append(
                 make_finding(
                     "BLOCKER",
                     "B25",
                     "governance",
-                    "At least one ownership enterprise ID is required.",
-                    "Populate at least one owner, data owner, or data steward enterprise ID."
+                    (
+                        "At least one ownership enterprise "
+                        "ID is required."
+                    ),
+                    (
+                        "Populate at least one owner, data "
+                        "owner, or data steward enterprise ID."
+                    )
                 )
             )
 
@@ -521,16 +723,25 @@ def strict_manifest_schema_precheck(manifest):
                     "BLOCKER",
                     "B26",
                     "governance.credentialed",
-                    "Governance credentialed must be Yes or No.",
-                    "Set governance credentialed to Yes or No."
+                    (
+                        "Governance credentialed must be "
+                        "Yes or No."
+                    ),
+                    (
+                        "Set governance credentialed to "
+                        "Yes or No."
+                    )
                 )
             )
 
-        sensitive_values = governance.get("sensitiveDataTypes")
+        sensitive_values = governance.get(
+            "sensitiveDataTypes"
+        )
 
         if isinstance(sensitive_values, list):
             has_pii = any(
-                isinstance(value, str) and "pii" in value.lower()
+                isinstance(value, str)
+                and "pii" in value.lower()
                 for value in sensitive_values
             )
 
@@ -540,8 +751,15 @@ def strict_manifest_schema_precheck(manifest):
                         "BLOCKER",
                         "B27",
                         "governance.credentialed",
-                        "Sensitive data requires credentialed to be Yes.",
-                        "Set credentialed to Yes or remove incorrect sensitive data classification."
+                        (
+                            "Sensitive data requires "
+                            "credentialed to be Yes."
+                        ),
+                        (
+                            "Set credentialed to Yes or "
+                            "remove incorrect sensitive "
+                            "data classification."
+                        )
                     )
                 )
 
@@ -576,6 +794,7 @@ def strip_markdown_code_fence(content):
 
     if content.startswith("```json"):
         content = content[7:]
+
     elif content.startswith("```"):
         content = content[3:]
 
@@ -585,14 +804,17 @@ def strip_markdown_code_fence(content):
     return content.strip()
 
 
-async def validate_manifest_against_dataskills_service(manifest):
-    phase1_findings = strict_manifest_schema_precheck(manifest)
+async def validate_manifest_against_dataskills_service(
+    manifest
+):
+    phase1_findings = strict_manifest_schema_precheck(
+        manifest
+    )
 
     try:
         dataskills_content = load_dataskills_content()
 
         llm_config = await fetch_dataskills_llm_config()
-        llm = initialize_dataskills_llm(llm_config)
 
         safe_manifest = scrub_manifest_for_dataskills_llm(
             copy.deepcopy(manifest)
@@ -663,11 +885,10 @@ Manifest JSON:
 {json.dumps(safe_manifest, indent=2)}
 """
 
-        response = await llm.ainvoke([
-            HumanMessage(content=prompt)
-        ])
-
-        content = response.content
+        content = await invoke_dataskills_llm(
+            prompt=prompt,
+            llm_config=llm_config,
+        )
 
         if isinstance(content, list):
             content = "".join(
@@ -680,36 +901,65 @@ Manifest JSON:
             )
 
         content = strip_markdown_code_fence(content)
+
         result = json.loads(content)
+
+        if not isinstance(result, dict):
+            raise Exception(
+                "LiteLLM response must be a JSON object."
+            )
+
+        result_findings = result.get("findings", [])
+
+        if not isinstance(result_findings, list):
+            result_findings = []
 
         phase2_findings = [
             normalize_finding(finding)
-            for finding in result.get("findings", [])
+            for finding in result_findings
             if isinstance(finding, dict)
         ]
 
-        all_findings = phase1_findings + phase2_findings
+        all_findings = (
+            phase1_findings
+            + phase2_findings
+        )
+
         outcome = build_outcome(all_findings)
 
         return {
             "outcome": outcome,
-            "summary": result.get("summary") or "DataSkills validation completed.",
-            "risk_level": result.get("risk_level") or "MEDIUM",
+            "summary": (
+                result.get("summary")
+                or "DataSkills validation completed."
+            ),
+            "risk_level": (
+                result.get("risk_level")
+                or "MEDIUM"
+            ),
             "findings": all_findings,
-            "inferences": result.get("inferences") or "None",
+            "inferences": (
+                result.get("inferences")
+                or "None"
+            ),
         }
 
     except Exception as e:
-        outcome = build_outcome(phase1_findings)
+        outcome = build_outcome(
+            phase1_findings
+        )
 
         return {
             "outcome": outcome,
             "summary": (
-                "Phase 1 validation completed, but LLM-based DataSkills validation could not be completed."
+                "Phase 1 validation completed, but "
+                "LLM-based DataSkills validation could "
+                "not be completed."
             ),
             "risk_level": "UNKNOWN",
             "findings": phase1_findings,
             "inferences": (
-                f"LLM validation was skipped due to system/configuration error: {str(e)}"
+                "LLM validation was skipped due to "
+                f"system/configuration error: {str(e)}"
             ),
         }
