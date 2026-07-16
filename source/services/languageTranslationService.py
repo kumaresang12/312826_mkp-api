@@ -18,7 +18,6 @@ async def fetch_llm_config():
             return None
 
         llm_config = await get_config_by_type_and_name(db_pool, "LLM", "LITELLM")
-        print(f"Fetched LLM config: {llm_config}")
 
         if not llm_config:
             print("LiteLLM configuration not found in the configuration store.")
