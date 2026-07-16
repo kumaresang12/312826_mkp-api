@@ -12,12 +12,6 @@ from services.encryption.encryptionData import decrypt_key
 from services.contributeService import build_skill_repo_name
 
 BASE_DOWNLOAD_DIR = Path("/app/downloads")
-# for local testing
-# import os
-# cwd = os.getcwd()
-# o = cwd.replace("\\", "/")
-# BASE_DOWNLOAD_DIR = Path(f"{o}/downloads")
-
 
 class CloneAndDownloadRepo(Mutation):
     class Arguments:
