@@ -10,7 +10,6 @@ from routes.llmConfigRoute import router as llmconfigRouter
 from routes.agentRoute import router as agentRouter
 from routes.generateCDNCookiesRoute import cloudFrontRouter
 
-
 router = APIRouter()
 
 router.include_router(websocketRouter)
@@ -23,3 +22,4 @@ router.include_router(llmconfigRouter)
 router.include_router(catalogRouter)
 router.include_router(agentRouter)
 router.include_router(cloudFrontRouter)
+

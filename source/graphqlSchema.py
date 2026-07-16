@@ -67,7 +67,6 @@ from schemas.graphql.validateMcpSchema import ValidateMcpOutput
 from schemas.graphql.repoDownloadSchema import RepoDownloadOutput
 
 
-
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
 from resolvers.query.fetchAssetTypeQuery import fetch_asset_types
@@ -127,7 +126,6 @@ from resolvers.query.fetchMcpContributions import fetch_mcp_contributions
 from resolvers.query.fetchSkillContributions import fetch_skill_contributions
 from resolvers.query.appConfigSecretstoreQuery import AppConfigSecretstoreQuery
 from resolvers.query.validateMcpQuery import validate_mcp
-
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
