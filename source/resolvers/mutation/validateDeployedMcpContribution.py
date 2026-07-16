@@ -254,8 +254,8 @@ class ValidateDeployedMcpContributionMutation(graphene.Mutation):
                 McpConnectToolItem(
                     name=getattr(tool, "name", ""),
                     description=getattr(tool, "description", None),
-                    input_schema=getattr(tool, "inputSchema", None),
-                    output_schema=getattr(tool, "outputSchema", None),
+                    # input_schema=getattr(tool, "inputSchema", None),
+                    # output_schema=getattr(tool, "outputSchema", None),
                 )
                 for tool in tools
             ]
