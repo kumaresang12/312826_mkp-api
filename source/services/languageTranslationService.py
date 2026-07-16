@@ -4,15 +4,32 @@ import os
 import re
 import asyncio
 from typing import List, Dict, Any
+from litellm import acompletion
 import redis.asyncio as redis
-from openai import AsyncAzureOpenAI
+from connector.database.postgresConnector import get_db_pool
+from services.appConfigServicegraphql import get_config_by_type_and_name
 
-# 1. Setup Clients (Global for connection pooling)
-client = AsyncAzureOpenAI(
-    azure_endpoint=os.getenv("LANG_AZURE_OPENAI_ENDPOINT"),
-    api_key=os.getenv("LANG_AZURE_OPENAI_API_KEY"),
-    api_version=os.getenv("LANG_AZURE_OPENAI_API_VERSION")
-)
+async def fetch_llm_config():
+    """Fetch LLM configuration from application config store. Returns None if config not found or DB error occurs."""
+    try:
+        db_pool = await get_db_pool()
+        if isinstance(db_pool, Exception):
+            print(f"Database pool error: {str(db_pool)}")
+            return None
+
+        llm_config = await get_config_by_type_and_name(db_pool, "LLM", "LITELLM")
+        print(f"Fetched LLM config: {llm_config}")
+
+        if not llm_config:
+            print("LiteLLM configuration not found in the configuration store.")
+            return None
+
+        return llm_config
+
+    except Exception as exc:
+        # Log the error but don't fail - execution continues without LLM analysis
+        print(f"Failed to fetch LLM config: {str(exc)}")
+        return None
 
 _redis_url = os.getenv("REDIS_URL")
 redis_client = (
@@ -26,8 +43,6 @@ redis_client = (
 )
 
 class TranslationService:
-    def __init__(self, model: str):
-        self.model = model
 
     def get_cache_key(self, text: str, target_lang: str) -> str:
         content_hash = hashlib.sha256(text.encode()).hexdigest()[:16]
@@ -88,10 +103,6 @@ class TranslationService:
         if not texts:
             return {}
 
-        if not self.model:
-            print("Translation skipped: LANG_AZURE_OPENAI_DEPLOYMENT is not set.")
-            return {}
-
         system_message = (
             "You are a translation engine. "
             f"Translate every string to {target_lang}. "
@@ -106,19 +117,45 @@ class TranslationService:
         ]
 
         try:
-            response = await client.chat.completions.create(
-                model=self.model,
+            llm_config = await fetch_llm_config()
+            if not llm_config:
+                return {}
+
+            config_data = llm_config.get("config_data") or {}
+            secret_data = llm_config.get("secret_data") or {}
+
+            api_key = secret_data.get("token")
+            endpoint = config_data.get("endpoint")
+            model = config_data.get("model")
+
+            if not model:
+                print("Translation skipped: LiteLLM model is not configured.")
+                return {}
+
+            response = await acompletion(
+                model=model,
+                api_base=endpoint,
+                api_key=api_key,
+                temperature=0,
                 messages=messages,
                 response_format={"type": "json_object"},
-                temperature=0,
             )
             raw_content = response.choices[0].message.content or ""
             parsed = self._extract_json_object(raw_content)
             return self._to_translation_map(parsed, texts)
         except Exception as json_mode_error:
             try:
-                response = await client.chat.completions.create(
-                    model=self.model,
+                llm_config = await fetch_llm_config()
+                if not llm_config:
+                    return {}
+
+                config_data = llm_config.get("config_data") or {}
+                secret_data = llm_config.get("secret_data") or {}
+
+                response = await acompletion(
+                    model=config_data.get("model"),
+                    api_base=config_data.get("endpoint"),
+                    api_key=secret_data.get("token"),
                     messages=messages,
                     temperature=0,
                 )
@@ -177,9 +214,10 @@ class TranslationService:
                     continue
 
             needed_translations.append(text)
+        print("Translation required content lenghth: ", len(needed_translations))
 
 
-        # 3. Call Azure with Parallel Chunking
+    # 3. Call translation model with parallel chunking
         if needed_translations:
             # Chunking strategy: 20 strings per worker (prevents timeouts/bloat)
             chunk_size = 20 
@@ -225,7 +263,7 @@ class TranslationService:
         return data
 
 # 4. Initialize Service Globally
-service = TranslationService(model=os.getenv("LANG_AZURE_OPENAI_DEPLOYMENT"))
+service = TranslationService()
 
 async def get_agents(payload: List[Dict], lang: str, fields: List[str]):
     return await service.process_data(payload, fields, lang)
