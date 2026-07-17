@@ -8,6 +8,7 @@ from graphene import Mutation, NonNull, JSONString, String
 from schemas.graphql.validateSkillContributionSchema import ValidateSkillContributionOutputSchema
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
+from services.languageTranslationService import get_agents
 
 from resolvers.mutation.validateSkillContribution import _validate_deployed_manifest
 
@@ -17,6 +18,7 @@ class ValidateDeployedSkillContributionMutation(Mutation):
         manifest = NonNull(JSONString)
         auth_details = String()
         request_headers = String()
+        lang = String()
 
     Output = ValidateSkillContributionOutputSchema
 
@@ -128,12 +130,28 @@ class ValidateDeployedSkillContributionMutation(Mutation):
             manifest["last_updated"] = now_iso
             manifest.pop("lastUpdated", None)
 
+            # Translate status message
+            lang = kwargs.get("lang", "en-English")
+            status_base_message = "Skill validation completed"
+            result_text = result  # "PASS" or "FAIL"
+
+            # Build complete message for translation
+            complete_message = f"{status_base_message} and {result_text}"
+
+            # Prepare for translation
+            translation_payload = [{"message": complete_message}]
+            translated_data = await get_agents(translation_payload, lang, ["message"])
+
+            # Get translated message
+            translated_message = translated_data[0]["message"] if translated_data else complete_message
+
             return ValidateSkillContributionOutputSchema(
                 status_code=200,
                 status_message="Deployed skill validation completed",
                 result=result,
                 violations=violations,
                 manifest=json.dumps(manifest),
+                translated_message=translated_message,
             )
 
         except Exception as e:

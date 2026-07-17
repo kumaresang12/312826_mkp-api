@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 
 from dotenv import load_dotenv
 from graphene import Mutation, Int, NonNull
+import graphene
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
@@ -31,6 +32,7 @@ from services.contributeService import (
 from services.fetchSCMConfigService import fetch_scm_config
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
+from services.languageTranslationService import get_agents
 
 
 if os.path.exists(".env"):
@@ -950,6 +952,7 @@ async def clone_repo(
 class ValidateSkillContributionMutation(Mutation):
     class Arguments:
         skill_id = NonNull(Int)
+        lang = graphene.String()
 
     Output = ValidateSkillContributionOutputSchema
 
@@ -1098,12 +1101,28 @@ class ValidateSkillContributionMutation(Mutation):
                 },
             )
 
+            # Translate status message
+            lang = kwargs.get("lang", "en-English")
+            status_base_message = "Skill validation completed"
+            result_text = result  # "PASS" or "FAIL"
+
+            # Build complete message for translation
+            complete_message = f"{status_base_message} and {result_text}"
+
+            # Prepare for translation
+            translation_payload = [{"message": complete_message}]
+            translated_data = await get_agents(translation_payload, lang, ["message"])
+
+            # Get translated message
+            translated_message = translated_data[0]["message"] if translated_data else complete_message
+
             return ValidateSkillContributionOutputSchema(
                 status_code=200,
                 status_message="Skill validation completed",
                 result=result,
                 skill_id=kwargs["skill_id"],
                 violations=violations,
+                translated_message=translated_message,
             )
 
         except Exception as e:
