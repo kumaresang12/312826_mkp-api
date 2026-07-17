@@ -99,9 +99,19 @@ jobs:
       # Secrets as JSON — keys are Helm value paths
       values_secrets: |-
         {
+          "global.config.GCP_CREDENTIALS_JSON": "${{ secrets.GCP_CREDENTIALS_JSON }}",
+          "global.config.AZURE_SUBSCRIPTION_ID": "${{ secrets.AZURE_SUBSCRIPTION_ID }}",
+          "global.config.AZURE_TENANT_ID": "${{ secrets.AZURE_TENANT_ID }}",
+          "global.config.AZURE_CLIENT_ID": "${{ secrets.AZURE_CLIENT_ID }}",
+          "global.config.AZURE_CLIENT_SECRET": "${{ secrets.AZURE_CLIENT_SECRET }}",
           "global.config.SERVER_MODE": "${{ secrets.SERVER_MODE }}",
+          "global.config.AZURE_OPENAI_ENDPOINT": "${{ secrets.AZURE_OPENAI_ENDPOINT }}",
+          "global.config.AZURE_OPENAI_API_KEY": "${{ secrets.AZURE_OPENAI_API_KEY }}",
+          "global.config.AZURE_OPENAI_API_VERSION": "${{ secrets.AZURE_OPENAI_API_VERSION }}",
+          "global.config.AZURE_OPENAI_EMBEDDING_DEPLOYMENT": "${{ secrets.AZURE_OPENAI_EMBEDDING_DEPLOYMENT }}",
           "global.config.CLOUDFRONT_COOKIE_EXPIRE_TIME": "${{ secrets.CLOUDFRONT_COOKIE_EXPIRE_TIME }}",
           "global.config.CLOUDFRONT_DNS_ROOT_DOMAIN": "${{ secrets.CLOUDFRONT_DNS_ROOT_DOMAIN }}",
+          "global.config.AZURE_OPENAI_MODEL": "${{ secrets.AZURE_OPENAI_MODEL }}",
           "global.config.MILVUS_COLLECTION": "${{ secrets.MILVUS_COLLECTION }}",
           "global.config.SCM_MCP_URL": "${{ secrets.SCM_MCP_URL }}",
           "global.config.DB_MCP_URL": "${{ secrets.DB_MCP_URL }}",
@@ -110,6 +120,10 @@ jobs:
           "global.config.CLOUDFRONT_COOKIE_PATHS": "${{ secrets.CLOUDFRONT_COOKIE_PATHS }}",
           "global.config.BASE_PATH": "${{ secrets.BASE_PATH }}",
           "global.config.FERNET_KEY": "${{ secrets.FERNET_KEY }}",
+          "global.config.LANG_AZURE_OPENAI_API_KEY": "${{ secrets.LANG_AZURE_OPENAI_API_KEY }}",
+          "global.config.LANG_AZURE_OPENAI_API_VERSION": "${{ secrets.LANG_AZURE_OPENAI_API_VERSION }}",
+          "global.config.LANG_AZURE_OPENAI_DEPLOYMENT": "${{ secrets.LANG_AZURE_OPENAI_DEPLOYMENT }}",
+          "global.config.LANG_AZURE_OPENAI_ENDPOINT": "${{ secrets.LANG_AZURE_OPENAI_ENDPOINT }}",
           "global.config.SECRET_STORE_MCP_URL": "${{ secrets.SECRET_STORE_MCP_URL }}",
           "global.config.REDIS_URL": "${{ secrets.REDIS_URL }}",
           "global.config.IMAGE_GEN_URL": "${{ secrets.IMAGE_GEN_URL }}",
@@ -118,5 +132,6 @@ jobs:
           "global.config.IMAGE_REGISTRY_PASSWORD": "${{ secrets.IMAGE_REGISTRY_PASSWORD }}",
           "global.config.ENCRYPTION_KEY": "${{ secrets.ENCRYPTION_KEY }}",
           "global.config.HELMCHART_GEN_URL": "${{ secrets.HELMCHART_GEN_URL }}",
+          "global.config.FOUNDRY_API_KEY": "${{ secrets.FOUNDRY_API_KEY }}",
           "global.config.LANGUAGE_TRANSLATE_AGENT_URL": "${{ secrets.LANGUAGE_TRANSLATE_AGENT_URL }}"
         }
