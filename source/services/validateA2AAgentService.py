@@ -4,11 +4,10 @@ import re
 from typing import Any, Dict, Optional
 
 import httpx
-from a2a.client import A2ACardResolver
+from a2a.types import AgentCard
 from a2a.client.client import ClientConfig
 from a2a.client.client_factory import ClientFactory
 from a2a.types import DataPart, Message, TextPart
-from a2a.utils.constants import AGENT_CARD_WELL_KNOWN_PATH
 from connector.database.postgresConnector import get_db_pool
 from services.agentAuthenticationServicegraphql import get_auth_by_agent_name
 from services.appConfigServicegraphql import get_config_by_type_and_name
@@ -190,20 +189,17 @@ async def fetch_llm_config():
     try:
         db_pool = await get_db_pool()
         if isinstance(db_pool, Exception):
-            print(f"Database pool error: {str(db_pool)}")
             return None
 
         llm_config = await get_config_by_type_and_name(db_pool, "LLM", "AZUREOPENAI")
 
         if not llm_config:
-            print("Azure OpenAI configuration not found in the configuration store.")
             return None
 
         return llm_config
 
     except Exception as exc:
         # Log the error but don't fail - execution continues without LLM analysis
-        print(f"Failed to fetch LLM config: {str(exc)}")
         return None
 
 
@@ -245,6 +241,7 @@ async def get_llm_analysis_for_failed_response(
             "oauth_token_fetch_failed": "Failed to fetch an OAuth token for the agent auth record. Please verify OAuth client credentials and token endpoint configuration.",
             "missing_agent_execution_url": "The agent card does not contain an execution URL. Please ensure the agent card includes a valid execution URL for the agent.",
             "fallback_not_configured": "The manifest does not configure a fallback JSON-RPC request body. Please add input_output.input.input_prompt.json_rpc_send_message.request_body to the manifest.",
+            "missing_input_parameters": "Required input parameters are missing or invalid in the manifest/request body. Please define input_output.input.input_parameters.required with valid parameter names and ensure each required parameter is present in the manifest file.",
             "sdk_send_failed": "The A2A SDK failed while sending the validation message. Please verify the agent endpoint, network connectivity, and agent card configuration.",
             "unexpected_error": "An unexpected internal error occurred during validation. Please review the error details and check the validation flow.",
         }
@@ -294,9 +291,8 @@ Be direct and technical but focus on practical fixes the user can implement.
         response_msg = llm.invoke([system_msg, human_msg])
         return response_msg.content if hasattr(response_msg, "content") else str(response_msg)
 
-    except Exception as exc:
+    except Exception:
         # If LLM analysis fails, log but don't fail the entire validation
-        print(f"LLM analysis failed: {str(exc)}")
         return None
 
 
@@ -464,22 +460,115 @@ async def validate_manifest_health_checks(
     }
 
 
+def _parse_json_string(value: str) -> Optional[Any]:
+    try:
+        return json.loads(value)
+    except json.JSONDecodeError:
+        try:
+            return json.loads(value, strict=False)
+        except Exception:
+            return None
+
+
+def extract_manifest_request_body_from_message(request_body: Any) -> Optional[Any]:
+    if not isinstance(request_body, dict):
+        return None
+
+    # If the payload already looks like a JSON-RPC request or a complete A2A request,
+    # do not unwrap further. The wrapper should only be removed when the top-level
+    # object is a wrapper around the JSON-RPC payload.
+    if request_body.get("jsonrpc") or request_body.get("method"):
+        return None
+
+    message = request_body.get("message")
+    if isinstance(message, str):
+        return _parse_json_string(message)
+    if isinstance(message, dict):
+        return message
+
+    params = request_body.get("params")
+    if isinstance(params, dict):
+        message = params.get("message")
+        if isinstance(message, str):
+            return _parse_json_string(message)
+        if isinstance(message, dict):
+            return message
+
+    return None
+
+
 def get_manifest_fallback_request(manifest: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     input_output = manifest.get("input_output") or {}
     input_section = input_output.get("input") or {}
     input_prompt = input_section.get("input_prompt") or {}
     rpc = input_prompt.get("json_rpc_send_message") or {}
+    chat_test = input_prompt.get("chat_test") or {}
 
-    if not isinstance(rpc, dict):
+    request_body = None
+    if isinstance(rpc, dict):
+        request_body = rpc.get("request_body")
+
+    if request_body is None and isinstance(chat_test, dict):
+        request_body = chat_test.get("request_body")
+
+    if request_body is None:
         return None
 
-    request_body = rpc.get("request_body")
+    if isinstance(request_body, str):
+        parsed = _parse_json_string(request_body)
+        if parsed is not None:
+            request_body = parsed
+
+    if isinstance(request_body, dict) and "message" in request_body:
+        message_value = request_body["message"]
+        if isinstance(message_value, str):
+            parsed_message = _parse_json_string(message_value)
+            request_body = parsed_message if parsed_message is not None else message_value
+        elif isinstance(message_value, dict):
+            request_body = message_value
+
     if not request_body:
         return None
 
     return {
         "request_body": request_body,
     }
+
+
+def validate_manifest_input_parameters(manifest: Dict[str, Any]) -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    required_parameters: list[str] = []
+
+    input_output = manifest.get("input_output") or {}
+    input_section = input_output.get("input") or {}
+    input_parameters = input_section.get("input_parameters")
+
+    if not isinstance(input_parameters, dict):
+        errors.append("Manifest input_output.input.input_parameters is missing or invalid")
+        return errors, required_parameters
+
+    required_entries = input_parameters.get("required", [])
+    if required_entries is None:
+        required_entries = []
+
+    if not isinstance(required_entries, list):
+        errors.append("Manifest input_output.input.input_parameters.required must be a list")
+        return errors, required_parameters
+
+    for entry in required_entries:
+        param_name = None
+        if isinstance(entry, dict):
+            param_name = entry.get("name")
+        elif isinstance(entry, str):
+            param_name = entry
+
+        if isinstance(param_name, str) and param_name.strip():
+            required_parameters.append(param_name.strip())
+
+    if not required_parameters:
+        errors.append("At least one required input parameter must be present in manifest input_output.input.input_parameters.required")
+
+    return errors, required_parameters
 
 
 def is_valid_manifest_fallback_response(response: Any) -> bool:
@@ -556,7 +645,7 @@ async def call_agent_with_manifest_fallback(
         )
         return {"valid": False, "reason": "Agent URL is required for fallback request", "events": None, "llm_analysis": llm_analysis}
 
-    # Use the entire manifest request_body and POST it to the agent execution URL
+    # Use the extracted manifest request_body and POST it to the agent execution URL
     request_body = fallback.get("request_body")
 
     try:
@@ -565,7 +654,7 @@ async def call_agent_with_manifest_fallback(
         if not any(k.lower() == "content-type" for k in headers.keys()):
             headers["Content-Type"] = "application/json"
 
-        async with httpx.AsyncClient(timeout=60, follow_redirects=True, headers=headers) as httpx_client:
+        async with httpx.AsyncClient(timeout=300, follow_redirects=True, headers=headers) as httpx_client:
             resp = await httpx_client.post(agent_url, json=request_body)
             resp.raise_for_status()
             try:
@@ -670,8 +759,6 @@ async def fetch_json(
 
 def validate_agent_card_with_sdk(card: Dict[str, Any]) -> tuple[bool, Optional[str]]:
     try:
-        from a2a.types import AgentCard
-
         AgentCard.model_validate(card)
         return True, None
 
@@ -907,31 +994,22 @@ def get_response_kind(agent_response: Dict[str, Any], task_state: Optional[str])
 
 
 async def call_agent_with_a2a_sdk(
-    base_url: str,
     card: Dict[str, Any],
     auth: Optional[Dict[str, Any]],
     token: Optional[str],
-    agent_card_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     headers = build_auth_headers(auth, token)
     input_mode = choose_input_mode(card)
     message_text = get_validation_message_text(card)
     json_payload = build_json_validation_payload(card)
 
-    resolver_agent_card_path = agent_card_path or AGENT_CARD_WELL_KNOWN_PATH
+    public_card = AgentCard.model_validate(card)
 
     async with httpx.AsyncClient(
         headers=headers,
         timeout=60,
         follow_redirects=True,
     ) as httpx_client:
-        resolver = A2ACardResolver(
-            httpx_client=httpx_client,
-            base_url=base_url.rstrip("/"),
-            agent_card_path=resolver_agent_card_path,
-        )
-
-        public_card = await resolver.get_agent_card()
         client = ClientFactory(
             config=ClientConfig(
                 streaming=is_streaming_enabled(card),
@@ -960,6 +1038,8 @@ async def call_agent_with_a2a_sdk(
                     events.extend(dumped)
                 else:
                     events.append(dumped)
+        except Exception:
+            raise
         finally:
             try:
                 await client.close()
@@ -1039,12 +1119,33 @@ async def validate_a2a_agent_service(
                 {**common_response_data, "field": "manifestFile", "llm_analysis": llm_analysis},
             )
 
+        input_parameter_errors, required_parameters = validate_manifest_input_parameters(manifest_data)
+        if input_parameter_errors:
+            llm_analysis = await get_llm_analysis_for_failed_response(
+                {
+                    "errors": input_parameter_errors,
+                    "required_parameters": required_parameters,
+                },
+                "missing_input_parameters",
+            )
+            return response_obj(
+                400,
+                "Manifest input parameter validation failed",
+                {
+                    **common_response_data,
+                    "errors": input_parameter_errors,
+                    "required_parameters": required_parameters,
+                    "llm_analysis": llm_analysis,
+                },
+            )
+
         if not agent_name:
             agent_name = get_agent_name_from_manifest(manifest_data)
 
         common_response_data = {
             "agentName": agent_name,
             "agentMode": "A2A",
+            "required_parameters": required_parameters,
         }
 
         if not agent_as_a2a.get("enabled", False):
@@ -1085,17 +1186,6 @@ async def validate_a2a_agent_service(
             )
 
         submitted_agent_url = manifest_agent_url
-
-        agent_card_path = None
-        if agent_card_url.startswith(manifest_agent_url):
-            agent_card_path = agent_card_url[len(manifest_agent_url):]
-            if not agent_card_path:
-                agent_card_path = "/"
-            elif not agent_card_path.startswith("/"):
-                agent_card_path = "/" + agent_card_path
-        else:
-            # If the agent card URL is not under the manifest URL, fall back to the standard well-known path.
-            agent_card_path = AGENT_CARD_WELL_KNOWN_PATH
 
         auth = None
         token = None
@@ -1286,15 +1376,13 @@ async def validate_a2a_agent_service(
 
         try:
             agent_response = await call_agent_with_a2a_sdk(
-                base_url=agent_url,
                 card=agent_card,
                 auth=auth,
                 token=token,
-                agent_card_path=agent_card_path,
             )
         except Exception as exc:
             if fallback_available:
-                fallback_result = await call_agent_with_manifest_fallback(manifest_data, auth, token, agent_url, agent_card_path)
+                fallback_result = await call_agent_with_manifest_fallback(manifest_data, auth, token, agent_url)
                 if fallback_result.get("valid"):
                     return response_obj(
                         200,
@@ -1353,7 +1441,7 @@ async def validate_a2a_agent_service(
 
         if task_state not in VALID_TASK_STATES and not is_valid_message:
             if fallback_available:
-                fallback_result = await call_agent_with_manifest_fallback(manifest_data, auth, token, agent_url, agent_card_path)
+                fallback_result = await call_agent_with_manifest_fallback(manifest_data, auth, token, agent_url)
                 if fallback_result.get("valid"):
                     return response_obj(
                         200,
@@ -1443,5 +1531,4 @@ async def validate_a2a_agent_service(
             "unexpected_error",
         )
         return response_obj(500, "Unexpected validation error", {**common_response_data, "error": str(exc), "llm_analysis": llm_analysis})
-
 
