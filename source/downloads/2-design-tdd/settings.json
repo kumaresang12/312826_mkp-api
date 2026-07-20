@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python:*)",
+      "Bash(where:*)",
+      "Bash(ls:*)",
+      "Bash(pip install:*)",
+      "Bash(ralph-loop:*)",
+      "Bash(ralph:*)",
+      "Bash(pip show:*)",
+      "WebSearch",
+      "Bash(PYTHONIOENCODING=utf-8 ralph run:*)",
+      "Bash(PYTHONIOENCODING=utf-8 ralph reset:*)",
+      "Bash(unset:*)"
+    ]
+  }
+}

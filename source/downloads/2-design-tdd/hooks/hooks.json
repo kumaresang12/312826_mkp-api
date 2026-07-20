@@ -1,0 +1,10 @@
+{
+  "hooks": [
+    {
+      "event": "notification",
+      "matcher": "session_start",
+      "type": "hint",
+      "message": "2-design-tdd plugin is active. Run /2-design-tdd-setup to initialize a new workspace, or /2-design-tdd-generate to start the TDD pipeline."
+    }
+  ]
+}

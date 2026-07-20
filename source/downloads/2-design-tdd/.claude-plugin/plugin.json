@@ -1,0 +1,17 @@
+{
+  "name": "2-design-tdd",
+  "version": "2.0.0",
+  "description": "TDD generation orchestration pipeline for Oracle Cloud ERP projects. Coordinates domain research, planning, generation, and multi-reviewer quality gates to produce review-approved Technical Design Documents.",
+  "keywords": [
+    "oracle",
+    "erp",
+    "tdd",
+    "technical-design",
+    "document-generation",
+    "integration",
+    "cloud-erp",
+    "oic"
+  ],
+  "author": "TDD-Gen Team",
+  "license": "MIT"
+}

@@ -1,11 +1,11 @@
 import base64
 from pathlib import Path
+import shutil
 
 from graphene import Mutation, String
 from schemas.graphql.repoDownloadSchema import RepoDownloadOutput
 
-filename = "2-design-tdd.zip"
-ZIP_FILE_PATH = Path(f"/app/downloads/{filename}")
+ZIP_FILE_PATH = Path("/app/downloads/2-design-tdd")
 
 
 class CloneAndDownloadRepo(Mutation):
@@ -23,14 +23,21 @@ class CloneAndDownloadRepo(Mutation):
                     error=f"ZIP file not found at {ZIP_FILE_PATH}"
                 )
 
-            with open(ZIP_FILE_PATH, "rb") as file_obj:
-                encoded = base64.b64encode(file_obj.read()).decode("utf-8")
+            zip_path = shutil.make_archive(
+                base_name=str(ZIP_FILE_PATH), format="zip", root_dir=str(ZIP_FILE_PATH)
+            )
+ 
+
+            with open(zip_path, "rb") as f:
+                encoded = base64.b64encode(f.read()).decode("utf-8")
+
 
             return RepoDownloadOutput(
                 success=True,
                 file_content=encoded,
-                filename=filename
+                filename="2-design-tdd.zip"
             )
+        
         except Exception as exc:
             return RepoDownloadOutput(
                 success=False,
