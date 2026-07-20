@@ -37,6 +37,7 @@ COPY --from=builder /build/connector ./connector
 COPY --from=builder /build/resolvers ./resolvers
 # Now copy only compiled .pyc files:
 # For single .py files:
+COPY --from=builder /build/downloads ./downloads
 COPY --from=builder /build/main.pyc ./main.pyc
 COPY --from=builder /build/graphqlSchema.pyc ./graphqlSchema.pyc
 
