@@ -22,8 +22,7 @@ class CloneAndDownloadRepo(Mutation):
 
     async def mutate(self, info, skill_name, branch=None):
         job_id = str(uuid.uuid4())
-        job_dir = BASE_DOWNLOAD_DIR / job_id
-        clone_dir = job_dir / "repo"
+        clone_dir = BASE_DOWNLOAD_DIR / job_id
 
         # Fetch repo URL, organization and token from DB
         try:
@@ -56,7 +55,7 @@ class CloneAndDownloadRepo(Mutation):
             return RepoDownloadOutput(success=False, error=f"Error fetching SCM config: {str(e)}")
 
         try:
-            job_dir.mkdir(parents=True, exist_ok=True)
+            clone_dir.mkdir(parents=True, exist_ok=True)
 
             # Generate the GitLab project name using the same transform used at creation
             repo = build_skill_repo_name(skill_name)
@@ -79,12 +78,12 @@ class CloneAndDownloadRepo(Mutation):
                 auth_url = full_url
             
             if branch:
-                git.Git(str(job_dir)).clone(auth_url, str(clone_dir), branch=branch)
+                git.Git(str(clone_dir)).clone(auth_url,branch=branch)
             else:
-                git.Git(str(job_dir)).clone(auth_url, str(clone_dir))
+                git.Git(str(clone_dir)).clone(auth_url)
             
             zip_path = shutil.make_archive(
-                base_name=str(job_dir / "repo"), format="zip", root_dir=str(clone_dir),
+                base_name=str(clone_dir), format="zip", root_dir=str(clone_dir),
             )
  
 
@@ -97,5 +96,5 @@ class CloneAndDownloadRepo(Mutation):
             return RepoDownloadOutput(success=False, error=str(exc))
 
         finally:
-            if job_dir.exists():
-                shutil.rmtree(job_dir, ignore_errors=True)
+            if clone_dir.exists():
+                shutil.rmtree(clone_dir, ignore_errors=True)
