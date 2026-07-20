@@ -25,15 +25,13 @@ async def load_json_file(uploaded_file):
         raise Exception(f"Unable to decode file: {uploaded_file.filename}")
 
 
-async def validate_a2a_agent(parent, info, manifestFile, a2aConfig):
+async def validate_a2a_agent(parent, info, manifestFile, a2aConfig=None):
     try:
         manifest = await load_json_file(manifestFile)
         if manifest is None:
             raise ValueError("manifestFile is required")
 
         a2a_config = await load_json_file(a2aConfig)
-        if a2a_config is None:
-            raise ValueError("a2aConfig is required")
 
         agent_name = manifest.get("stepName") or manifest.get("step_name")
         if not agent_name:
@@ -56,7 +54,7 @@ async def validate_a2a_agent(parent, info, manifestFile, a2aConfig):
                 "errors": [str(exc)],
                 "warnings": [],
                 "suggestions": [
-                    "Ensure manifestFile and a2aConfig are valid JSON files.",
+                    "Ensure manifestFile and a2aConfig (if provided) are valid JSON files.",
                     "Ensure the manifest includes stepName or step_name to derive agentName.",
                 ],
                 "agentName": None,

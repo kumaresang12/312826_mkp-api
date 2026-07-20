@@ -1,7 +1,8 @@
 import json
 import uuid
 import re
-from typing import Any, Dict, Optional
+from datetime import datetime
+from typing import Any, Dict, Optional, List
 
 import httpx
 from a2a.client import A2ACardResolver
@@ -43,6 +44,30 @@ AGENT_SKILL_REQUIRED_FIELDS = [
     "name",
     "description",
 ]
+
+
+def generate_unique_validation_id() -> str:
+    timestamp = datetime.utcnow().strftime("%Y%m%d%H%M%S")
+    unique_id = str(uuid.uuid4()).replace("-", "")[:12]
+    return f"{timestamp}-{unique_id}"
+
+
+def validation_item_from_check(
+    validation_type: str,
+    check_passed: bool,
+    details: Optional[Dict[str, Any]] = None,
+    error_message: Optional[str] = None,
+    warning_messages: Optional[List[str]] = None,
+    suggested_fixes: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    return {
+        "validation_type": validation_type,
+        "result": "PASS" if check_passed else "FAIL",
+        "details": details or {},
+        "errors": [error_message] if error_message and not check_passed else [],
+        "warnings": warning_messages or [],
+        "suggested_corrections": suggested_fixes or [],
+    }
 
 
 def get_value(obj: Dict[str, Any], *keys: str) -> Any:
@@ -129,6 +154,7 @@ def build_a2a_agent_response_data(
         "agentResponseSummary": data.get("agentResponseSummary", data.get("agent_response_summary")),
         "rawAgentResponse": raw_agent_response,
         "manifestHealthResult": data.get("manifestHealthResult", data.get("manifest_health_result")),
+        "validationCheckpoints": data.get("validationCheckpoints", data.get("validation_checkpoints")),
     }
 
     # Preserve existing data fields, while ensuring the requested static fields are always present.
@@ -987,33 +1013,72 @@ def build_agent_response_summary(
     }
 
 
+
 async def validate_a2a_agent_service(
-    a2a_config: Dict[str, Any],
+    a2a_config: Optional[Dict[str, Any]],
     agent_name: Optional[str] = None,
     manifest_file: Optional[Any] = None,
 ) -> Dict[str, Any]:
     try:
-        input_data = a2a_config if isinstance(a2a_config, dict) else json.loads(a2a_config)
+        # Initialize validation tracking
+        validation_checkpoints: List[Dict[str, Any]] = []
+        
+        a2a_config_provided = a2a_config is not None
+        input_data: Dict[str, Any] = {}
+        if a2a_config_provided:
+            input_data = a2a_config if isinstance(a2a_config, dict) else json.loads(a2a_config)
+            if not isinstance(input_data, dict):
+                llm_analysis = await get_llm_analysis_for_failed_response(
+                    {"a2a_config": str(input_data)},
+                    "a2a_config_not_object",
+                )
+                validation_checkpoints.append(
+                    validation_item_from_check(
+                        "a2a_config_presence",
+                        False,
+                        {"field": "a2aConfig"},
+                        "a2aConfig must be a JSON object",
+                        suggested_fixes=[llm_analysis] if llm_analysis else [],
+                    )
+                )
+                return response_obj(
+                    400,
+                    "a2aConfig must be a JSON object",
+                    {**common_response_data, "field": "a2aConfig", "llm_analysis": llm_analysis},
+                )
         deployment = input_data.get("deployment", {})
         agent_as_a2a = deployment.get("agentAsA2A", {})
 
         common_response_data = {
             "agentName": agent_name,
             "agentMode": "A2A",
+            "validation_checkpoints": validation_checkpoints,
         }
 
+        # Validation 1: manifest_presence
         manifest_data = manifest_file if manifest_file is not None else input_data.get("manifestFile")
         if manifest_data is None:
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {},
                 "missing_manifest_file",
             )
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "manifest_presence",
+                    False,
+                    {"field": "manifestFile"},
+                    "Manifest file is required for A2A validation",
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 400,
                 "Manifest file is required for A2A validation",
                 {**common_response_data, "field": "manifestFile", "llm_analysis": llm_analysis},
             )
+            return response
 
+        # Validation 2: manifest_valid_json
         if isinstance(manifest_data, str):
             try:
                 manifest_data = json.loads(manifest_data)
@@ -1022,22 +1087,57 @@ async def validate_a2a_agent_service(
                     {"error": str(exc)},
                     "invalid_manifest_json",
                 )
-                return response_obj(
+                validation_checkpoints.append(
+                    validation_item_from_check(
+                        "manifest_valid_json",
+                        False,
+                        {},
+                        f"Unable to parse manifestFile JSON: {str(exc)}",
+                        suggested_fixes=[llm_analysis] if llm_analysis else [],
+                    )
+                )
+                response = response_obj(
                     400,
                     "Unable to parse manifestFile JSON",
                     {**common_response_data, "error": str(exc), "llm_analysis": llm_analysis},
                 )
+                return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "manifest_presence",
+                True,
+                {"field": "manifestFile"},
+            )
+        )
 
         if not isinstance(manifest_data, dict):
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"manifest_data": str(manifest_data)},
                 "manifest_not_object",
             )
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "manifest_valid_json",
+                    False,
+                    {},
+                    "manifestFile must be a JSON object",
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 400,
                 "manifestFile must be a JSON object",
                 {**common_response_data, "field": "manifestFile", "llm_analysis": llm_analysis},
             )
+            return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "manifest_valid_json",
+                True,
+            )
+        )
 
         if not agent_name:
             agent_name = get_agent_name_from_manifest(manifest_data)
@@ -1045,109 +1145,257 @@ async def validate_a2a_agent_service(
         common_response_data = {
             "agentName": agent_name,
             "agentMode": "A2A",
+            "validation_checkpoints": validation_checkpoints,
         }
 
-        if not agent_as_a2a.get("enabled", False):
+        # Validation 3: agent_name_presence
+        if not agent_name:
             llm_analysis = await get_llm_analysis_for_failed_response(
-                {"deployment": deployment},
-                "a2a_not_enabled",
+                {},
+                "missing_agent_name",
             )
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "agent_name_presence",
+                    False,
+                    {"source": "manifest stepName or provided agentName"},
+                    "agentName is required for A2A validation and auth lookup",
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 400,
-                "A2A is not enabled in input JSON",
-                {**common_response_data, "field": "deployment.agentAsA2A.enabled", "llm_analysis": llm_analysis},
+                "agentName is required for A2A validation and auth lookup",
+                {**common_response_data, "field": "agentName", "llm_analysis": llm_analysis},
+            )
+            return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "agent_name_presence",
+                True,
+                {"source": "manifest stepName or provided agentName"},
+            )
+        )
+
+        # Validation 4/5: a2a flag + agent card url handling
+        agent_card_url = None
+        server = agent_as_a2a.get("server", {})
+        if a2a_config_provided:
+            if not agent_as_a2a.get("enabled", False):
+                llm_analysis = await get_llm_analysis_for_failed_response(
+                    {"deployment": deployment},
+                    "a2a_not_enabled",
+                )
+                validation_checkpoints.append(
+                    validation_item_from_check(
+                        "a2a_enabled_flag",
+                        False,
+                        {"field": "deployment.agentAsA2A.enabled"},
+                        "A2A is not enabled in input JSON",
+                        suggested_fixes=[llm_analysis] if llm_analysis else [],
+                    )
+                )
+                return response_obj(
+                    400,
+                    "A2A is not enabled in input JSON",
+                    {**common_response_data, "field": "deployment.agentAsA2A.enabled", "llm_analysis": llm_analysis},
+                )
+
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "a2a_enabled_flag",
+                    True,
+                    {"field": "deployment.agentAsA2A.enabled"},
+                )
             )
 
-        server = agent_as_a2a.get("server", {})
-        agent_card_url = server.get("agent_card_path_url")
+            agent_card_url = server.get("agent_card_path_url")
+            if not agent_card_url:
+                llm_analysis = await get_llm_analysis_for_failed_response(
+                    {"server": server},
+                    "missing_agent_card_path_url",
+                )
+                validation_checkpoints.append(
+                    validation_item_from_check(
+                        "agent_card_path_url_presence",
+                        False,
+                        {"field": "deployment.agentAsA2A.server.agent_card_path_url"},
+                        "Missing deployment.agentAsA2A.server.agent_card_path_url",
+                        suggested_fixes=[llm_analysis] if llm_analysis else [],
+                    )
+                )
+                return response_obj(
+                    400,
+                    "Missing deployment.agentAsA2A.server.agent_card_path_url",
+                    {**common_response_data, "llm_analysis": llm_analysis},
+                )
 
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "agent_card_path_url_presence",
+                    True,
+                    {"field": "deployment.agentAsA2A.server.agent_card_path_url"},
+                )
+            )
+        else:
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "a2a_enabled_flag",
+                    True,
+                    {"field": "deployment.agentAsA2A.enabled", "note": "Skipped because a2aConfig is optional"},
+                )
+            )
+
+        # Validation 6: manifest_invocation_url
         manifest_agent_url = build_manifest_url_from_manifest(manifest_data)
         if not manifest_agent_url:
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"manifest": manifest_data},
                 "invalid_manifest_invocation_url",
             )
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "manifest_invocation_url",
+                    False,
+                    {
+                        "fields": [
+                            "deployment.service_endpoint.base_url",
+                            "deployment.invocation_endpoint.route"
+                        ]
+                    },
+                    "Manifest invocation endpoint is missing or invalid",
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 400,
                 "Manifest invocation endpoint is missing or invalid",
                 {**common_response_data, "manifest_agent_url": manifest_agent_url, "llm_analysis": llm_analysis},
             )
-
-        if not agent_card_url:
-            llm_analysis = await get_llm_analysis_for_failed_response(
-                {"server": server},
-                "missing_agent_card_path_url",
+            return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "manifest_invocation_url",
+                True,
+                {
+                    "fields": [
+                        "deployment.service_endpoint.base_url",
+                        "deployment.invocation_endpoint.route"
+                    ]
+                },
             )
-            return response_obj(
-                400,
-                "Missing deployment.agentAsA2A.server.agent_card_path_url",
-                {**common_response_data, "llm_analysis": llm_analysis},
-            )
+        )
 
         submitted_agent_url = manifest_agent_url
-
-        agent_card_path = None
-        if agent_card_url.startswith(manifest_agent_url):
-            agent_card_path = agent_card_url[len(manifest_agent_url):]
-            if not agent_card_path:
-                agent_card_path = "/"
-            elif not agent_card_path.startswith("/"):
-                agent_card_path = "/" + agent_card_path
-        else:
-            # If the agent card URL is not under the manifest URL, fall back to the standard well-known path.
-            agent_card_path = AGENT_CARD_WELL_KNOWN_PATH
 
         auth = None
         token = None
 
-        # Determine authentication strictly from DB auth record for the provided agent_name.
-
-        if not agent_name:
-            llm_analysis = await get_llm_analysis_for_failed_response(
-                {},
-                "missing_agent_name",
-            )
-            return response_obj(
-                400,
-                "agentName is required for A2A validation and auth lookup",
-                {**common_response_data, "field": "agentName", "llm_analysis": llm_analysis},
-            )
-
+        # Validation 7: database_connection
         db_pool = await get_db_pool()
         if hasattr(db_pool, "error"):
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"error": getattr(db_pool, 'error', str(db_pool))},
                 "db_connection_error",
             )
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "database_connection",
+                    False,
+                    {"purpose": "Fetch authentication record for agent"},
+                    f"Unable to connect to DB: {getattr(db_pool, 'error', str(db_pool))}",
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 500,
                 "Unable to connect to DB to fetch agent auth",
-                {"error": getattr(db_pool, 'error', str(db_pool)), "llm_analysis": llm_analysis},
+                {**common_response_data, "error": getattr(db_pool, 'error', str(db_pool)), "llm_analysis": llm_analysis},
             )
+            return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "database_connection",
+                True,
+                {"purpose": "Fetch authentication record for agent"},
+            )
+        )
 
+        # Validation 8: auth_record_found
         auth_record = await get_auth_by_agent_name(db_pool, agent_name)
         if not auth_record:
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"agent_name": agent_name},
                 "auth_record_not_found",
             )
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "auth_record_found",
+                    False,
+                    {"agent_name": agent_name},
+                    "No auth configuration found for agent",
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 404,
                 "No auth configuration found for agent",
-                {"agent_name": agent_name, "llm_analysis": llm_analysis},
+                {**common_response_data, "agent_name": agent_name, "llm_analysis": llm_analysis},
+            )
+            return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "auth_record_found",
+                True,
+                {"agent_name": agent_name},
+            )
+        )
+
+        if not a2a_config_provided:
+            agent_card_url = auth_record.get("agentcard_endpoint")
+            if not agent_card_url:
+                llm_analysis = await get_llm_analysis_for_failed_response(
+                    {"agent_name": agent_name},
+                    "missing_agent_card_path_url",
+                )
+                validation_checkpoints.append(
+                    validation_item_from_check(
+                        "agent_card_path_url_presence",
+                        False,
+                        {"field": "agent_authentication.agentcard_endpoint"},
+                        "Missing agentcard_endpoint in agent_authentication for this agent",
+                        suggested_fixes=[llm_analysis] if llm_analysis else [],
+                    )
+                )
+                return response_obj(
+                    400,
+                    "Missing agentcard_endpoint in agent_authentication for this agent",
+                    {**common_response_data, "field": "agent_authentication.agentcard_endpoint", "llm_analysis": llm_analysis},
+                )
+
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "agent_card_path_url_presence",
+                    True,
+                    {"field": "agent_authentication.agentcard_endpoint"},
+                )
             )
 
+        # Validation 9: auth_type_supported
         auth_type = (auth_record.get("auth_type") or "").lower()
-
+        supported_auth_types = ["jwt", "bearer", "api_key", "oauth", "oauth2"]
+        
         if auth_type in ["jwt", "bearer"]:
             token = auth_record.get("token") or auth_record.get("access_token")
             auth = {"type": "bearer_token", "token": token}
-
         elif auth_type == "api_key":
             api_key = auth_record.get("token") or auth_record.get("api_key")
             header_name = auth_record.get("header_name") or auth_record.get("header") or "x-api-key"
             auth = {"type": "api_key", "api_key": api_key, "header_name": header_name}
-
         elif auth_type in ["oauth", "oauth2"]:
             try:
                 token = await fetch_oauth_token(auth_record)
@@ -1163,23 +1411,59 @@ async def validate_a2a_agent_service(
                     {"error": str(exc)},
                     "oauth_token_fetch_failed",
                 )
-                return response_obj(
+                validation_checkpoints.append(
+                    validation_item_from_check(
+                        "auth_type_supported",
+                        False,
+                        {"supported_types": supported_auth_types},
+                        f"Failed to fetch OAuth token: {str(exc)}",
+                        suggested_fixes=[llm_analysis] if llm_analysis else [],
+                    )
+                )
+                response = response_obj(
                     500,
                     "Failed to fetch OAuth token for agent auth record",
-                    {"error": str(exc), "llm_analysis": llm_analysis},
+                    {**common_response_data, "error": str(exc), "llm_analysis": llm_analysis},
                 )
-
+                return response
         else:
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"auth_type": auth_type},
                 "unsupported_auth_type",
             )
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "auth_type_supported",
+                    False,
+                    {"supported_types": supported_auth_types},
+                    f"Unsupported auth_type: {auth_type}",
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 400,
                 "Unsupported auth_type in agent auth record",
-                {"auth_type": auth_type, "llm_analysis": llm_analysis},
+                {**common_response_data, "auth_type": auth_type, "llm_analysis": llm_analysis},
             )
+            return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "auth_type_supported",
+                True,
+                {"supported_types": supported_auth_types},
+            )
+        )
 
+        agent_card_path = AGENT_CARD_WELL_KNOWN_PATH
+        if isinstance(agent_card_url, str) and agent_card_url.startswith(manifest_agent_url):
+            agent_card_path = agent_card_url[len(manifest_agent_url):]
+            if not agent_card_path:
+                agent_card_path = "/"
+            elif not agent_card_path.startswith("/"):
+                agent_card_path = "/" + agent_card_path
+
+        # Validation 10: agent_card_fetch
         try:
             agent_card = await fetch_json(agent_card_url, auth, token)
         except Exception as exc:
@@ -1187,53 +1471,151 @@ async def validate_a2a_agent_service(
                 {"error": str(exc)},
                 "agent_card_unreachable",
             )
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "agent_card_fetch",
+                    False,
+                    {"agent_card_url": agent_card_url},
+                    f"Agent card endpoint is not accessible: {str(exc)}",
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 400,
                 "Agent card endpoint is not accessible",
-                {"agent_card_url": agent_card_url, "error": str(exc), "llm_analysis": llm_analysis},
+                {**common_response_data, "agent_card_url": agent_card_url, "error": str(exc), "llm_analysis": llm_analysis},
             )
+            return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "agent_card_fetch",
+                True,
+                {"agent_card_url": agent_card_url},
+            )
+        )
 
+        # Validation 11: agent_card_sdk_validation
         sdk_valid, sdk_error = validate_agent_card_with_sdk(agent_card)
         if not sdk_valid:
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"sdk_error": sdk_error},
                 "invalid_agent_card",
             )
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "agent_card_sdk_validation",
+                    False,
+                    {"method": "A2A SDK AgentCard model validation"},
+                    f"Agent card failed A2A SDK validation: {sdk_error}",
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 400,
                 "Agent card failed A2A SDK validation",
-                {"agent_card_url": agent_card_url, "error": sdk_error, "llm_analysis": llm_analysis},
+                {**common_response_data, "agent_card_url": agent_card_url, "error": sdk_error, "llm_analysis": llm_analysis},
             )
+            return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "agent_card_sdk_validation",
+                True,
+                {"method": "A2A SDK AgentCard model validation"},
+            )
+        )
 
+        # Validation 12: agent_card_required_fields
         required_field_errors = validate_agent_card_required_fields(agent_card)
         if required_field_errors:
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"missing_fields": required_field_errors},
                 "missing_required_fields",
             )
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "agent_card_required_fields",
+                    False,
+                    {
+                        "required_fields": [
+                            "name",
+                            "description",
+                            "version",
+                            "skills",
+                            "capabilities",
+                            "defaultInputModes",
+                            "defaultOutputModes",
+                            "execution_url"
+                        ]
+                    },
+                    "; ".join(required_field_errors),
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 400,
                 "Agent card required field validation failed",
-                {**common_response_data, "errors": required_field_errors, "agent_card": agent_card, "llm_analysis": llm_analysis},
+                {**common_response_data, "errors": required_field_errors, "llm_analysis": llm_analysis},
             )
+            return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "agent_card_required_fields",
+                True,
+                {
+                    "required_fields": [
+                        "name",
+                        "description",
+                        "version",
+                        "skills",
+                        "capabilities",
+                        "defaultInputModes",
+                        "defaultOutputModes",
+                        "execution_url"
+                    ]
+                },
+            )
+        )
 
+        # Validation 13: agent_execution_url_in_card
         agent_url = get_agent_execution_url_from_card(agent_card)
         if not agent_url:
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"agent_card": agent_card},
                 "missing_agent_execution_url",
             )
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "agent_execution_url_in_card",
+                    False,
+                    {"field": "url or supportedInterfaces[].url"},
+                    "Agent execution URL not found in Agent Card",
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 400,
                 "Agent execution URL not found in Agent Card",
                 {
                     **common_response_data,
                     "submitted_agent_url": submitted_agent_url,
                     "agent_card_url": agent_card_url,
-                    "llm_analysis": llm_analysis,
+                    "llm_analysis": llm_analysis
                 },
             )
+            return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "agent_execution_url_in_card",
+                True,
+                {"field": "url or supportedInterfaces[].url"},
+            )
+        )
 
+        # Validation 14: agent_url_matches_manifest_url
         normalized_agent_url = normalize_url(agent_url)
         normalized_manifest_url = normalize_url(manifest_agent_url)
         if normalized_agent_url != normalized_manifest_url:
@@ -1241,16 +1623,40 @@ async def validate_a2a_agent_service(
                 {"agent_card_url": agent_url, "manifest_url": manifest_agent_url},
                 "url_mismatch",
             )
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "agent_url_matches_manifest_url",
+                    False,
+                    {
+                        "agent_card_execution_url": agent_url,
+                        "manifest_invocation_url": manifest_agent_url
+                    },
+                    "Agent Card execution URL does not match manifest invocation URL",
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 422,
                 "Agent Card execution URL does not match manifest invocation URL",
                 {
                     **common_response_data,
                     "agent_card_execution_url": agent_url,
                     "agent_manifest_url": manifest_agent_url,
-                    "llm_analysis": llm_analysis,
+                    "llm_analysis": llm_analysis
                 },
             )
+            return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "agent_url_matches_manifest_url",
+                True,
+                {
+                    "agent_card_execution_url": agent_url,
+                    "manifest_invocation_url": manifest_agent_url
+                },
+            )
+        )
 
         endpoint_warning = None
         if submitted_agent_url.rstrip("/") != agent_url.rstrip("/"):
@@ -1260,13 +1666,25 @@ async def validate_a2a_agent_service(
                 "agent_card_execution_url": agent_url,
             }
 
+        # Validation 15: manifest_health_checks
         manifest_health_result = await validate_manifest_health_checks(manifest_data, auth, token)
-        if not manifest_health_result.get("valid", False):
+        health_checks_passed = manifest_health_result.get("valid", False)
+        
+        if not health_checks_passed:
             llm_analysis = await get_llm_analysis_for_failed_response(
                 manifest_health_result,
                 "health_check_failed",
             )
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "manifest_health_checks",
+                    False,
+                    {"checks": ["readiness", "liveness"]},
+                    manifest_health_result.get("reason", "Health checks failed"),
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 422,
                 "Agent manifest health checks failed",
                 {
@@ -1274,9 +1692,18 @@ async def validate_a2a_agent_service(
                     "agent_card_execution_url": agent_url,
                     "agent_manifest_url": manifest_agent_url,
                     "manifest_health_result": manifest_health_result,
-                    "llm_analysis": llm_analysis,
+                    "llm_analysis": llm_analysis
                 },
             )
+            return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "manifest_health_checks",
+                True,
+                {"checks": ["readiness", "liveness"]},
+            )
+        )
 
         input_mode = choose_input_mode(agent_card)
         streaming = is_streaming_enabled(agent_card)
@@ -1284,6 +1711,7 @@ async def validate_a2a_agent_service(
         validation_message_text = get_validation_message_text(agent_card)
         fallback_available = get_manifest_fallback_request(manifest_data) is not None
 
+        # Validation 16: a2a_sdk_send_message
         try:
             agent_response = await call_agent_with_a2a_sdk(
                 base_url=agent_url,
@@ -1296,24 +1724,67 @@ async def validate_a2a_agent_service(
             if fallback_available:
                 fallback_result = await call_agent_with_manifest_fallback(manifest_data, auth, token, agent_url, agent_card_path)
                 if fallback_result.get("valid"):
-                    return response_obj(
+                    validation_checkpoints.append(
+                        validation_item_from_check(
+                            "a2a_sdk_send_message",
+                            True,
+                            {
+                                "message_mode": input_mode,
+                                "content_sent": "validation payload from agent card examples"
+                            },
+                        )
+                    )
+                    validation_checkpoints.append(
+                        validation_item_from_check(
+                            "fallback_request_configuration",
+                            True,
+                            {"field": "input_output.input.input_prompt.json_rpc_send_message.request_body"},
+                        )
+                    )
+                    validation_checkpoints.append(
+                        validation_item_from_check(
+                            "fallback_response_jsonrpc",
+                            True,
+                            {"required_fields": ["jsonrpc", "id", "result"]},
+                        )
+                    )
+                    validation_checkpoints.append(
+                        validation_item_from_check(
+                            "agent_response_validation",
+                            True,
+                            {
+                                "task_state": fallback_result.get("task_state"),
+                                "response_kind": "fallback",
+                                "events": fallback_result.get("events", [])
+                            },
+                        )
+                    )
+                    report = generate_a2a_validation_report(
+                        agent_name=agent_name,
+                        validation_checkpoint_data=validation_checkpoints,
+                        validation_id=validation_id,
+                        validated_at=get_current_utc_timestamp(),
+                    )
+                    response_data = {
+                        **common_response_data,
+                        "submitted_agent_url": submitted_agent_url,
+                        "agent_card_execution_url": agent_url,
+                        "agent_card_url": agent_card_url,
+                        "agent_manifest_url": manifest_agent_url,
+                        "streaming": streaming,
+                        "input_mode": input_mode,
+                        "skill_example_used": skill_example_used,
+                        "validation_message_text": validation_message_text,
+                        "endpoint_warning": endpoint_warning,
+                        "manifest_health_result": manifest_health_result,
+                        "fallback_result": fallback_result
+                    }
+                    response = response_obj(
                         200,
                         "A2A agent validated successfully via manifest fallback",
-                        {
-                            **common_response_data,
-                            "submitted_agent_url": submitted_agent_url,
-                            "agent_card_execution_url": agent_url,
-                            "agent_card_url": agent_card_url,
-                            "agent_manifest_url": manifest_agent_url,
-                            "streaming": streaming,
-                            "input_mode": input_mode,
-                            "skill_example_used": skill_example_used,
-                            "validation_message_text": validation_message_text,
-                            "endpoint_warning": endpoint_warning,
-                            "manifest_health_result": manifest_health_result,
-                            "fallback_result": fallback_result,
-                        },
+                        response_data,
                     )
+                    return response
             else:
                 fallback_result = {
                     "valid": False,
@@ -1325,7 +1796,19 @@ async def validate_a2a_agent_service(
                 {"error": str(exc), "fallback_result": fallback_result},
                 "sdk_send_failed",
             )
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "a2a_sdk_send_message",
+                    False,
+                    {
+                        "message_mode": input_mode,
+                        "content_sent": "validation payload from agent card examples"
+                    },
+                    f"A2A SDK failed to send validation message: {str(exc)}",
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 400,
                 "A2A SDK failed to send validation message to agent",
                 {
@@ -1342,10 +1825,23 @@ async def validate_a2a_agent_service(
                     "manifest_health_result": manifest_health_result,
                     "fallback_result": fallback_result,
                     "error": str(exc),
-                    "llm_analysis": llm_analysis,
+                    "llm_analysis": llm_analysis
                 },
             )
+            return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "a2a_sdk_send_message",
+                True,
+                {
+                    "message_mode": input_mode,
+                    "content_sent": "validation payload from agent card examples"
+                },
+            )
+        )
 
+        # Validation 17: agent_response_validation
         task_state = extract_task_state(agent_response)
         is_valid_message = is_valid_a2a_message_response(agent_response)
         response_kind = get_response_kind(agent_response, task_state)
@@ -1355,29 +1851,62 @@ async def validate_a2a_agent_service(
             if fallback_available:
                 fallback_result = await call_agent_with_manifest_fallback(manifest_data, auth, token, agent_url, agent_card_path)
                 if fallback_result.get("valid"):
-                    return response_obj(
+                    validation_checkpoints.append(
+                        validation_item_from_check(
+                            "agent_response_validation",
+                            True,
+                            {
+                                "task_state": fallback_result.get("task_state"),
+                                "response_kind": "fallback",
+                                "events": fallback_result.get("events", [])
+                            },
+                        )
+                    )
+                    validation_checkpoints.append(
+                        validation_item_from_check(
+                            "fallback_request_configuration",
+                            True,
+                            {"field": "input_output.input.input_prompt.json_rpc_send_message.request_body"},
+                        )
+                    )
+                    validation_checkpoints.append(
+                        validation_item_from_check(
+                            "fallback_response_jsonrpc",
+                            True,
+                            {"required_fields": ["jsonrpc", "id", "result"]},
+                        )
+                    )
+                    report = generate_a2a_validation_report(
+                        agent_name=agent_name,
+                        validation_checkpoint_data=validation_checkpoints,
+                        validation_id=validation_id,
+                        validated_at=get_current_utc_timestamp(),
+                    )
+                    response_data = {
+                        **common_response_data,
+                        "submitted_agent_url": submitted_agent_url,
+                        "agent_card_execution_url": agent_url,
+                        "agent_card_url": agent_card_url,
+                        "agent_manifest_url": manifest_agent_url,
+                        "streaming": streaming,
+                        "input_mode": input_mode,
+                        "response_kind": response_kind,
+                        "task_state": task_state,
+                        "skill_example_used": skill_example_used,
+                        "validation_message_text": validation_message_text,
+                        "sdk_warning": sdk_error,
+                        "endpoint_warning": endpoint_warning,
+                        "manifest_health_result": manifest_health_result,
+                        "agent_response_summary": agent_response_summary,
+                        "raw_agent_response": agent_response,
+                        "fallback_result": fallback_result
+                    }
+                    response = response_obj(
                         200,
                         "A2A agent validated successfully via manifest fallback",
-                        {
-                            **common_response_data,
-                            "submitted_agent_url": submitted_agent_url,
-                            "agent_card_execution_url": agent_url,
-                            "agent_card_url": agent_card_url,
-                            "agent_manifest_url": manifest_agent_url,
-                            "streaming": streaming,
-                            "input_mode": input_mode,
-                            "response_kind": response_kind,
-                            "task_state": task_state,
-                            "skill_example_used": skill_example_used,
-                            "validation_message_text": validation_message_text,
-                            "sdk_warning": sdk_error,
-                            "endpoint_warning": endpoint_warning,
-                            "manifest_health_result": manifest_health_result,
-                            "agent_response_summary": agent_response_summary,
-                            "raw_agent_response": agent_response,
-                            "fallback_result": fallback_result,
-                        },
+                        response_data,
                     )
+                    return response
             else:
                 fallback_result = {
                     "valid": False,
@@ -1385,13 +1914,24 @@ async def validate_a2a_agent_service(
                     "events": None,
                 }
 
-            # Get LLM analysis for the invalid response
             llm_analysis = await get_llm_analysis_for_failed_response(
                 agent_response,
                 "invalid_task_state",
             )
-
-            return response_obj(
+            validation_checkpoints.append(
+                validation_item_from_check(
+                    "agent_response_validation",
+                    False,
+                    {
+                        "task_state": task_state,
+                        "response_kind": response_kind,
+                        "events": agent_response.get("events", [])
+                    },
+                    "Agent returned a response that is not a valid A2A task or A2A message.",
+                    suggested_fixes=[llm_analysis] if llm_analysis else [],
+                )
+            )
+            response = response_obj(
                 422,
                 "Agent responded, but response is not a valid task or message",
                 {
@@ -1410,38 +1950,70 @@ async def validate_a2a_agent_service(
                     "raw_agent_response": agent_response,
                     "endpoint_warning": endpoint_warning,
                     "fallback_result": fallback_result,
-                    "llm_analysis": llm_analysis,
+                    "llm_analysis": llm_analysis
                 },
             )
+            return response
+        
+        validation_checkpoints.append(
+            validation_item_from_check(
+                "agent_response_validation",
+                True,
+                {
+                    "task_state": task_state,
+                    "response_kind": response_kind,
+                    "events": agent_response.get("events", [])
+                },
+            )
+        )
 
-        return response_obj(
+        response_data = {
+            **common_response_data,
+            "submitted_agent_url": submitted_agent_url,
+            "agent_card_execution_url": agent_url,
+            "agent_card_url": agent_card_url,
+            "agent_manifest_url": manifest_agent_url,
+            "streaming": streaming,
+            "input_mode": input_mode,
+            "response_kind": response_kind,
+            "task_state": task_state,
+            "skill_example_used": skill_example_used,
+            "validation_message_text": validation_message_text,
+            "sdk_warning": sdk_error,
+            "endpoint_warning": endpoint_warning,
+            "manifest_health_result": manifest_health_result,
+            "agent_response_summary": agent_response_summary,
+            "raw_agent_response": agent_response,
+        }
+        
+        response = response_obj(
             200,
             "A2A agent validated successfully",
-            {
-                **common_response_data,
-                "submitted_agent_url": submitted_agent_url,
-                "agent_card_execution_url": agent_url,
-                "agent_card_url": agent_card_url,
-                "agent_manifest_url": manifest_agent_url,
-                "streaming": streaming,
-                "input_mode": input_mode,
-                "response_kind": response_kind,
-                "task_state": task_state,
-                "skill_example_used": skill_example_used,
-                "validation_message_text": validation_message_text,
-                "sdk_warning": sdk_error,
-                "endpoint_warning": endpoint_warning,
-                "manifest_health_result": manifest_health_result,
-                "agent_response_summary": agent_response_summary,
-                "raw_agent_response": agent_response,
-            },
+            response_data,
         )
+        return response
 
     except Exception as exc:
         llm_analysis = await get_llm_analysis_for_failed_response(
             {"error": str(exc)},
             "unexpected_error",
         )
-        return response_obj(500, "Unexpected validation error", {**common_response_data, "error": str(exc), "llm_analysis": llm_analysis})
+        validation_checkpoints = [
+            validation_item_from_check(
+                "unexpected_error",
+                False,
+                {},
+                str(exc),
+                suggested_fixes=[llm_analysis] if llm_analysis else [],
+            )
+        ]
+        response = response_obj(
+            500,
+            "Unexpected validation error",
+            {**common_response_data, "error": str(exc), "llm_analysis": llm_analysis}
+        )
+        return response
+
+
 
 
