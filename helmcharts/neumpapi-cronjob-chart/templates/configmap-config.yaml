@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.cronjob.name }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Values.cronjob.name }}
+    chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+data:
+  API_URL: {{ .Values.config.apiUrl | quote }}
+  TOKEN_URL: {{ .Values.config.tokenUrl | quote }}
+  AGENT_AUTHENTICATION_ID: {{ .Values.config.agentAuthenticationId | quote }}

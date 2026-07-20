@@ -125,6 +125,8 @@ from resolvers.query.fetchMcpContributions import fetch_mcp_contributions
 from resolvers.query.fetchSkillContributions import fetch_skill_contributions
 from resolvers.query.appConfigSecretstoreQuery import AppConfigSecretstoreQuery
 from resolvers.query.validateMcpQuery import validate_mcp
+from resolvers.query.a2aValidationRunnerQuery import AgentQuery
+from resolvers.query.a2aValidationReportQuery import A2AValidationReportQuery
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
@@ -194,6 +196,7 @@ from resolvers.mutation.activateMcpContribution import ActivateMcpContribution
 from resolvers.mutation.validateDeployedMcpContribution import ValidateDeployedMcpContributionMutation
 from resolvers.mutation.packageUpdateDeployStatusMutation import PackageUpdateDeployStatusMutation
 from resolvers.mutation.addManifestToObjectStoreMutation import AddManifestToObjectStore
+from resolvers.mutation.addManifestAndConfigToObjectStoreMutation import AddManifestAndConfigToObjectStore
 from resolvers.mutation.approveDeployedAgentMutation import ApproveDeployedAgentMutation
 from resolvers.mutation.containerRegistryMutation import (
     TestRegistryConnectivityMutation,
@@ -207,7 +210,7 @@ from resolvers.mutation.saveRegistryConfigMutation import (
 from resolvers.mutation.manifestLanguageTranslationMutation import ManifestLanguageTranslationMutation
 from resolvers.mutation.appConfigSecretstoreMutation import AppConfigSecretstoreMutation
 
-class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,AppConfigSecretstoreQuery,graphene.ObjectType):
+class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,AppConfigSecretstoreQuery,AgentQuery,A2AValidationReportQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
     fetchSolutions = graphene.Field(SolutionOutputSchema, resolver=fetch_solutions)
     fetchEcosystemPartner = graphene.Field(EcosystemOutputSchema, resolver=fetch_ecosystem_partner)
@@ -311,6 +314,7 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     activateMcpContribution = ActivateMcpContribution.Field()
     packageUpdateDeployStatus = PackageUpdateDeployStatusMutation.Field()
     addManifestToObjectStore = AddManifestToObjectStore.Field()
+    addManifestAndConfigToObjectStore = AddManifestAndConfigToObjectStore.Field()
     approveDeployedAgent = ApproveDeployedAgentMutation.Field()
     testRegistryConnectivity = TestRegistryConnectivityMutation.Field()
     testImagePull = TestImagePullMutation.Field()
