@@ -129,7 +129,6 @@ from resolvers.query.fetchDepartmentCatalogQuery import fetch_department_catalog
 from resolvers.query.authAgentQuery import AuthAgentQuery
 from resolvers.query.fetchMcpContributions import fetch_mcp_contributions
 from resolvers.query.fetchSkillContributions import fetch_skill_contributions
-from resolvers.query.appConfigSecretstoreQuery import AppConfigSecretstoreQuery
 from resolvers.query.validateMcpQuery import validate_mcp
 from resolvers.query.fetchDataProductsQuery import fetch_data_products_query
 from resolvers.query.validateDataSkillsManifestQuery import validate_dataskills_manifest
@@ -215,13 +214,12 @@ from resolvers.mutation.saveRegistryConfigMutation import (
     fetch_registry_config_resolver,
 )
 from resolvers.mutation.manifestLanguageTranslationMutation import ManifestLanguageTranslationMutation
-from resolvers.mutation.appConfigSecretstoreMutation import AppConfigSecretstoreMutation
 from resolvers.mutation.saveDataProductContribution import SaveDataProductContributionMutation
 from resolvers.mutation.addDataProductManifestToObjectStore import AddDataProductManifestToObjectStore
 from resolvers.mutation.updateDataProductContributionStatus import UpdateDataProductContributionStatusMutation
 from resolvers.mutation.activateDataProductContribution import ActivateDataProductContributionMutation
 
-class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,AppConfigSecretstoreQuery,graphene.ObjectType):
+class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
     fetchSolutions = graphene.Field(SolutionOutputSchema, resolver=fetch_solutions)
     fetchEcosystemPartner = graphene.Field(EcosystemOutputSchema, resolver=fetch_ecosystem_partner)
@@ -273,7 +271,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     validateDataSkillsManifest = graphene.Field(ValidateDataSkillsManifestOutput,manifestFile=Upload(required=True),resolver=validate_dataskills_manifest)
     fetchDataProductContribution = graphene.Field(FetchDataProductContributionsOutputSchema,name=graphene.String(),departments=graphene.List(graphene.String),statuses=graphene.List(graphene.String),resolver=fetch_data_product_contributions)
 
-class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,AppConfigSecretstoreMutation,graphene.ObjectType):
+class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
     removeCart = RemoveCartMutation.Field()
     saveContribution = SaveContributionMutation.Field()
