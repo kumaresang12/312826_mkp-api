@@ -445,7 +445,9 @@ async def generate_a2a_report_from_manifest_and_contribution(
     )
 
     report_file_name = build_report_file_name(agent_name or "Unknown")
-    report_store_path = f"contribution/agent/{str(contribution_id)}/report"
+    report_store_path = (
+        f"contribution/agent/{str(contribution_id)}/report/{report_file_name}"
+    )
 
     # Local import avoids circular import at module load time.
     from services.contributeService import upload_to_object_store
