@@ -73,10 +73,15 @@ class ActivateAgentContributionMutation(Mutation):
                 )
 
             if os.getenv('SERVER_MODE') == "production" and updated:
-                await create_agent_embeddings({
+                embedding_response = await create_agent_embeddings({
                     "asset_id": f"agent_{agent_id}",
                     "manifest": manifest_raw,
                 })
+                if embedding_response.get("status_code") == 1:
+                    return ActivateAgentContributionResponseSchema(
+                        status_code=500,
+                        status_message=embedding_response.get("status_message") or "Embedding creation failed",
+                    )
 
             return ActivateAgentContributionResponseSchema(
                 status_code=200,
