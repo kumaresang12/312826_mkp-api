@@ -9,9 +9,8 @@ from dotenv import load_dotenv
 
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.saveSkillContributionSchema import SaveSkillContributionOutputSchema
-from services.contributeService import create_skill, upload_to_object_store, build_skill_repo_name
+from services.contributeService import create_skill, upload_to_object_store, build_skill_repo_name, get_scm_config_from_app_config
 from services.secretStore.secretStoreClient import create_secret_in_store
-from services.fetchSCMConfigService import fetch_scm_config
 from services.mcpService import create_repo
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
@@ -309,12 +308,11 @@ class SaveSkillContributionMutation(Mutation):
             feature_branch = None
 
             if skill_type != "deployed":
-                scm_details = await fetch_scm_config()
-                scm = scm_details[0]
+                scm = await get_scm_config_from_app_config(db_pool)
 
-                base_url = scm.repo_url
-                organization = scm.organization
-                token_name = scm.token_name
+                base_url = scm["repo_url"]
+                organization = scm["organization"]
+                token_name = scm["token_name"]
 
                 mcp_servers = {
                     "MCP_STORE": {
@@ -323,10 +321,7 @@ class SaveSkillContributionMutation(Mutation):
                     }
                 }
 
-                scm_type = {
-                    "GitHub Enterprise": "github",
-                    "GitLab": "gitlab",
-                }.get(scm.scm_name)
+                scm_type = scm.get("scm_type")
 
                 repo_details = await create_repo(
                     base_url=base_url,
