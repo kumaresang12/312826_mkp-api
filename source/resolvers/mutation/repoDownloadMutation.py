@@ -4,7 +4,7 @@ from pathlib import Path
 from graphene import Mutation, String
 from schemas.graphql.repoDownloadSchema import RepoDownloadOutput
 
-filename = "2-design-tdd 3"
+filename = "2-design-tdd.zip"
 ZIP_FILE_PATH = Path(f"/app/downloads/{filename}")
 
 
