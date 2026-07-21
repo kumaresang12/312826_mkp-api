@@ -89,13 +89,16 @@ jobs:
         MILVUS_HOST=/riai/milvus/host
         MILVUS_PORT=/riai/milvus/port
         REDIS_PASSWORD=/riai/redis/password
+        ENVIRONMENT=/riai/environment/name
+        CLOUDFRONT_KEY_ID=/riai/marketplace/cdn/public_key_id
+        CLOUDFRONT_DNS=/riai/marketplace/cdn/distribution_domain
+        CLOUDFRONT_PRIV_KEY=/riai/marketplace/cdn/private_key
       ssm-fail-on-missing: true
 
     secrets:
       # Secrets as JSON — keys are Helm value paths
       values_secrets: |-
         {
-          "global.config.CLOUDFRONT_PRIV_KEY": "${{ secrets.CLOUDFRONT_PRIV_KEY }}",
           "global.config.GCP_CREDENTIALS_JSON": "${{ secrets.GCP_CREDENTIALS_JSON }}",
           "global.config.AZURE_SUBSCRIPTION_ID": "${{ secrets.AZURE_SUBSCRIPTION_ID }}",
           "global.config.AZURE_TENANT_ID": "${{ secrets.AZURE_TENANT_ID }}",
@@ -106,8 +109,6 @@ jobs:
           "global.config.AZURE_OPENAI_API_KEY": "${{ secrets.AZURE_OPENAI_API_KEY }}",
           "global.config.AZURE_OPENAI_API_VERSION": "${{ secrets.AZURE_OPENAI_API_VERSION }}",
           "global.config.AZURE_OPENAI_EMBEDDING_DEPLOYMENT": "${{ secrets.AZURE_OPENAI_EMBEDDING_DEPLOYMENT }}",
-          "global.config.CLOUDFRONT_KEY_ID": "${{ secrets.CLOUDFRONT_KEY_ID }}",
-          "global.config.CLOUDFRONT_DNS": "${{ secrets.CLOUDFRONT_DNS }}",
           "global.config.CLOUDFRONT_COOKIE_EXPIRE_TIME": "${{ secrets.CLOUDFRONT_COOKIE_EXPIRE_TIME }}",
           "global.config.CLOUDFRONT_DNS_ROOT_DOMAIN": "${{ secrets.CLOUDFRONT_DNS_ROOT_DOMAIN }}",
           "global.config.AZURE_OPENAI_MODEL": "${{ secrets.AZURE_OPENAI_MODEL }}",
@@ -132,6 +133,5 @@ jobs:
           "global.config.ENCRYPTION_KEY": "${{ secrets.ENCRYPTION_KEY }}",
           "global.config.HELMCHART_GEN_URL": "${{ secrets.HELMCHART_GEN_URL }}",
           "global.config.FOUNDRY_API_KEY": "${{ secrets.FOUNDRY_API_KEY }}",
-          "global.config.LANGUAGE_TRANSLATE_AGENT_URL": "${{ secrets.LANGUAGE_TRANSLATE_AGENT_URL }}",
-          "global.config.ENVIRONMENT": "${{ secrets.ENVIRONMENT }}"
+          "global.config.LANGUAGE_TRANSLATE_AGENT_URL": "${{ secrets.LANGUAGE_TRANSLATE_AGENT_URL }}"
         }
