@@ -64,7 +64,6 @@ from schemas.graphql.fetchSkillContributionsSchema import FetchSkillContribution
 from schemas.graphql.validateDeployedMcpContributionSchema import ValidateDeployedMcpContributionOutput
 from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 from schemas.graphql.validateMcpSchema import ValidateMcpOutput
-from schemas.graphql.repoDownloadSchema import RepoDownloadOutput
 
 
 #Query
