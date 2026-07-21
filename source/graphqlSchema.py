@@ -218,6 +218,7 @@ from resolvers.mutation.saveDataProductContribution import SaveDataProductContri
 from resolvers.mutation.addDataProductManifestToObjectStore import AddDataProductManifestToObjectStore
 from resolvers.mutation.updateDataProductContributionStatus import UpdateDataProductContributionStatusMutation
 from resolvers.mutation.activateDataProductContribution import ActivateDataProductContributionMutation
+from resolvers.mutation.repoDownloadMutation import CloneAndDownloadRepo
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -336,5 +337,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     addDataProductManifestToObjectStore = AddDataProductManifestToObjectStore.Field()
     updateDataProductContributionStatus = UpdateDataProductContributionStatusMutation.Field()
     activateDataProductContribution = ActivateDataProductContributionMutation.Field()
+    cloneAndDownloadRepo = CloneAndDownloadRepo.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
