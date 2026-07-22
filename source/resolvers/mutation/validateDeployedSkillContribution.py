@@ -130,28 +130,28 @@ class ValidateDeployedSkillContributionMutation(Mutation):
             manifest["last_updated"] = now_iso
             manifest.pop("lastUpdated", None)
 
-            # Translate status message
+            # Translate status message and result separately
             lang = kwargs.get("lang", "en-English")
             status_base_message = "Skill validation completed"
             result_text = result  # "PASS" or "FAIL"
 
-            # Build complete message for translation
-            complete_message = f"{status_base_message} and {result_text}"
+            # Prepare for translation - translate message and result separately
+            translation_payload = [
+                {"message": status_base_message},
+                {"result": result_text}
+            ]
+            translated_data = await get_agents(translation_payload, lang, ["message", "result"])
 
-            # Prepare for translation
-            translation_payload = [{"message": complete_message}]
-            translated_data = await get_agents(translation_payload, lang, ["message"])
-
-            # Get translated message
-            translated_message = translated_data[0]["message"] if translated_data else complete_message
+            # Get translated message and result
+            translated_message = translated_data[0]["message"] if translated_data and len(translated_data) > 0 else status_base_message
+            translated_result = translated_data[1]["result"] if translated_data and len(translated_data) > 1 else result_text
 
             return ValidateSkillContributionOutputSchema(
                 status_code=200,
-                status_message="Deployed skill validation completed",
-                result=result,
+                status_message=translated_message,
+                result=translated_result,
                 violations=violations,
                 manifest=json.dumps(manifest),
-                translated_message=translated_message,
             )
 
         except Exception as e:
