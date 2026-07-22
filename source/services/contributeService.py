@@ -325,6 +325,26 @@ async def update_review_status( db_pool, agent_id: int, merge_ref: str ) -> bool
         return result == "UPDATE 1"
 
 
+async def update_plugin_approve_status(db_pool, plugin_id: int, branch: str | None = None, updated_by: str | None = None) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.plugin
+            SET status = 'approved',
+                branch = COALESCE($1, branch),
+                merge_ref = '',
+                updated_by = $2,
+                last_updated = now()
+            WHERE id = $3
+            """,
+            branch,
+            updated_by,
+            plugin_id,
+        )
+
+        return result == "UPDATE 1"
+
+
 async def update_skill_review_status(db_pool, skill_id: int, merge_ref: str, updated_by: str | None = None) -> bool:
     async with db_pool.acquire() as conn:
         result = await conn.execute(
@@ -339,6 +359,25 @@ async def update_skill_review_status(db_pool, skill_id: int, merge_ref: str, upd
             merge_ref,
             updated_by,
             skill_id,
+        )
+
+        return result == "UPDATE 1"
+
+
+async def update_plugin_reject_status(db_pool, plugin_id: int, updated_by: str | None = None) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.plugin
+            SET status = 'rejected',
+                published = FALSE,
+                merge_ref = '',
+                updated_by = $1,
+                last_updated = now()
+            WHERE id = $2
+            """,
+            updated_by,
+            plugin_id,
         )
 
         return result == "UPDATE 1"
@@ -359,6 +398,24 @@ async def update_skill_approve_status(db_pool, skill_id: int, branch: str | None
             branch,
             updated_by,
             skill_id,
+        )
+
+        return result == "UPDATE 1"
+
+
+async def update_plugin_status(db_pool, plugin_id: int, status: str, updated_by: str | None = None) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.plugin
+            SET status = $1,
+                updated_by = $2,
+                last_updated = now()
+            WHERE id = $3
+            """,
+            status,
+            updated_by,
+            plugin_id,
         )
 
         return result == "UPDATE 1"
@@ -1300,6 +1357,21 @@ async def activate_skill_contribution(db_pool, skill_id: int, updated_by: str | 
 
     async with db_pool.acquire() as connection:
         result = await connection.execute(query, updated_by, skill_id)
+
+    return result == "UPDATE 1"
+
+
+async def activate_plugin_contribution(db_pool, plugin_id: int, updated_by: str | None = None) -> bool:
+    query = """
+        UPDATE neump.plugin
+        SET published = TRUE,
+            updated_by = $1,
+            last_updated = now()
+        WHERE id = $2
+    """
+
+    async with db_pool.acquire() as connection:
+        result = await connection.execute(query, updated_by, plugin_id)
 
     return result == "UPDATE 1"
 
