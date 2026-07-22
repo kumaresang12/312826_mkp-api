@@ -152,6 +152,7 @@ from resolvers.mutation.deploySourceCodeContribution import DeploySourceCodeCont
 from resolvers.mutation.saveCustomRuntimeContribution import SaveCustomRuntimeContributionMutation
 from resolvers.mutation.activateAgentContribution import ActivateAgentContributionMutation
 from resolvers.mutation.activateSkillContribution import ActivateSkillContributionMutation
+from resolvers.mutation.validatePluginContribution import ValidatePluginContributionMutation
 from resolvers.mutation.llmconfigMutation import LlmConfigMutation
 from resolvers.mutation.projectMutation import ProjectMutation
 from resolvers.mutation.scmConfigMutation import SCMConfigMutation
@@ -272,6 +273,7 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     needsChangesSkillContribution = NeedsChangesSkillContributionMutation.Field()
     validateContribution = ValidateContributionMutation.Field()
     validateSkillContribution = ValidateSkillContributionMutation.Field()
+    validatePluginContribution = ValidatePluginContributionMutation.Field()
     validateDeployedSkillContribution = ValidateDeployedSkillContributionMutation.Field()
     reviewContribution = ReviewContributionMutation.Field()
     approveContribution = ApproveContributionMutation.Field()

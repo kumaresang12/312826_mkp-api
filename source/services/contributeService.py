@@ -1237,6 +1237,24 @@ async def fetch_plugin_details(db_pool, plugin_id: int):
     return dict(row) if row else None
 
 
+async def update_plugin_status(db_pool, plugin_id: int, status: str, updated_by: str | None = None) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.plugin
+            SET status = $1,
+                updated_by = $2,
+                last_updated = now()
+            WHERE id = $3
+            """,
+            status,
+            updated_by,
+            plugin_id,
+        )
+
+        return result == "UPDATE 1"
+
+
 async def update_plugin_review_status(db_pool, plugin_id: int, merge_ref: str, updated_by: str | None = None) -> bool:
     async with db_pool.acquire() as conn:
         result = await conn.execute(
