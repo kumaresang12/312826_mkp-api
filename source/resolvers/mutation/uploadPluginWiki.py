@@ -5,7 +5,8 @@ from graphene import Mutation, NonNull, String
 from schemas.graphql.uploadPluginWikiSchema import UploadPluginWikiOutputSchema
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 from services.auth.contribution_authorization import require_roles_with_response
-from services.contributeService import upload_to_object_store
+from services.contributeService import upload_to_object_store, update_data_object_store
+from services.manifestDetailsService import wiki_manifest_update
 
 
 class UploadPluginWiki(Mutation):
@@ -39,6 +40,26 @@ class UploadPluginWiki(Mutation):
                     status_code=500,
                     status_message="Failed",
                     status_details="Wiki upload failed",
+                    upload_status="failed",
+                )
+
+            manifest_update_response = await update_data_object_store(
+                file_path=f"contribution/plugin/{contribution_id}/manifest/manifest.json",
+                file_name="manifest.json",
+                updates={
+                    "file_path": file_path,
+                },
+                update_handler=wiki_manifest_update,
+            )
+
+            manifest_update_payload = json.loads(manifest_update_response["upload_response"][0]["text"])
+            manifest_update_status_code = manifest_update_payload.get("status_code")
+
+            if int(manifest_update_status_code) >= 400:
+                return UploadPluginWikiOutputSchema(
+                    status_code=500,
+                    status_message="Failed",
+                    status_details="Manifest update failed",
                     upload_status="failed",
                 )
 
