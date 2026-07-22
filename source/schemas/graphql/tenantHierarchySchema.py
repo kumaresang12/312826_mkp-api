@@ -7,6 +7,20 @@ class RecordStatus(graphene.Enum):
     ARCHIVED = "archived"
 
 
+class HierarchyNodeFilters(graphene.InputObjectType):
+    """Generic filter input for hierarchy nodes"""
+    name_contains = graphene.String(description="Filter nodes where name contains this text (case-insensitive)")
+    slug_contains = graphene.String(description="Filter nodes where slug contains this text")
+    depth_min = graphene.Int(description="Minimum depth level (inclusive)")
+    depth_max = graphene.Int(description="Maximum depth level (inclusive)")
+    parent_ids = graphene.List(graphene.Int, description="Filter nodes by parent IDs")
+    statuses = graphene.List(graphene.String, description="Filter by status values (e.g., ['active', 'archived'])")
+    created_after = graphene.String(description="Filter nodes created after this date (ISO format)")
+    created_before = graphene.String(description="Filter nodes created before this date (ISO format)")
+    metadata_key = graphene.String(description="Filter nodes that have this metadata key")
+    metadata_value = graphene.String(description="Filter nodes where metadata contains this value (JSON string match)")
+
+
 class AttachedEntityType(graphene.ObjectType):
     id = graphene.Int()
     owner_service = graphene.String()
@@ -50,7 +64,7 @@ class TenantTreeResponse(graphene.ObjectType):
     status_code = graphene.Int()
     status_message = graphene.String()
     tenant = graphene.Field(TenantType)
-    roots = graphene.List(HierarchyNodeType)
+    tree_json = GenericScalar()  # Complete tree as JSON - all levels automatically
 
 
 class NodeChildrenResponse(graphene.ObjectType):
@@ -58,7 +72,7 @@ class NodeChildrenResponse(graphene.ObjectType):
     status_code = graphene.Int()
     status_message = graphene.String()
     node = graphene.Field(HierarchyNodeType)
-    children = graphene.List(HierarchyNodeType)
+    children_json = GenericScalar()  # Children as JSON with all nested levels
 
 
 class NodeAttachedEntitiesResponse(graphene.ObjectType):

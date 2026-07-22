@@ -10,6 +10,7 @@ from schemas.graphql.tenantHierarchySchema import (
     HierarchyNodeType,
     NodeChildrenResponse,
     NodeAttachedEntitiesResponse,
+    HierarchyNodeFilters,
 )
 
 from services.auth.contribution_authorization import require_roles_with_response
@@ -116,14 +117,14 @@ class TenantHierarchyQuery(graphene.ObjectType):
                     status_code=404,
                     status_message=f"Tenant with code '{tenant_code}' not found",
                     tenant=None,
-                    roots=[],
+                    tree_json=None,
                 )
 
             return TenantTreeResponse(
                 status_code=200,
                 status_message="Success",
                 tenant=result["tenant"],
-                roots=result["roots"],
+                tree_json=result["roots"],  # Complete tree as JSON - no depth limit
             )
 
         except ValueError as exc:
@@ -131,7 +132,7 @@ class TenantHierarchyQuery(graphene.ObjectType):
                 status_code=400,
                 status_message=str(exc),
                 tenant=None,
-                roots=[],
+                tree_json=None,
             )
 
         except Exception as exc:
@@ -139,7 +140,7 @@ class TenantHierarchyQuery(graphene.ObjectType):
                 status_code=500,
                 status_message=f"Failed to fetch tenant tree: {str(exc)}",
                 tenant=None,
-                roots=[],
+                tree_json=None,
             )
 
     @require_roles_with_response(HierarchyNodeType, ADMIN, CONTRIBUTOR, REVIEWER)
@@ -200,28 +201,28 @@ class TenantHierarchyQuery(graphene.ObjectType):
                         status_code=404,
                         status_message=result["message"],
                         node=None,
-                        children=[],
+                        children_json=None,
                     )
                 elif error_code == "NODE_NOT_FOUND":
                     return NodeChildrenResponse(
                         status_code=404,
                         status_message=result["message"],
                         node=None,
-                        children=[],
+                        children_json=None,
                     )
                 else:
                     return NodeChildrenResponse(
                         status_code=400,
                         status_message=result["message"],
                         node=None,
-                        children=[],
+                        children_json=None,
                     )
 
             return NodeChildrenResponse(
                 status_code=200,
                 status_message="Success",
                 node=result["node"],
-                children=result["children"],
+                children_json=result["children"],  # Children as JSON with all nested levels
             )
 
         except Exception as exc:
@@ -229,7 +230,7 @@ class TenantHierarchyQuery(graphene.ObjectType):
                 status_code=500,
                 status_message=f"Failed to fetch node children: {str(exc)}",
                 node=None,
-                children=[],
+                children_json=None,
             )
 
     @require_roles_with_response(NodeAttachedEntitiesResponse, ADMIN, CONTRIBUTOR, REVIEWER)
