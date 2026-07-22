@@ -57,7 +57,9 @@ async def fetch_contributions(root, info, **kwargs):
                     "deployed": row["deployed"],
                     "runtime": row["runtime"],
                     "enabled_for_user": row["enabled_for_user"],
-                    "repo_url":row["repo_url"]
+                    "repo_url":row["repo_url"],
+                    "a2a_compliant":row["a2a_compliant"],
+                    "mcp_compliant":row["mcp_compliant"]
                 }
 
             if row["validator_id"] is not None:
@@ -87,6 +89,8 @@ async def fetch_contributions(root, info, **kwargs):
                 runtime=meta[cid]["runtime"],
                 enabled_for_user= meta[cid]["enabled_for_user"],
                 repo_url=meta[cid]["repo_url"],
+                a2a_compliant=meta[cid]["a2a_compliant"],
+                mcp_compliant=meta[cid]["mcp_compliant"],
                 data=grouped.get(cid, [])
             )
             for cid in meta
@@ -132,6 +136,8 @@ query FetchContributions {
             runtime
             enabledForUser
             repo_url
+            a2a_compliant
+            mcp_compliant
             data {
                 id
                 validatorAgentId
