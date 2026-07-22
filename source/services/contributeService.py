@@ -566,7 +566,7 @@ async def fetch_combined_status_counts(db_pool, user: dict, statuses: list[str] 
 
     if not (is_admin or is_reviewer):
         filters.append(
-            f"((src.source_type = 'agent' AND src.owner = ${idx}) OR (src.source_type = 'mcp' AND src.owner = ${idx}) OR (src.source_type = 'skill' AND src.owner = ${idx}))"
+            f"((src.source_type = 'agent' AND src.owner = ${idx}) OR (src.source_type = 'mcp' AND src.owner = ${idx}) OR (src.source_type = 'skill' AND src.owner = ${idx}) OR (src.source_type = 'plugin' AND src.owner = ${idx}))"
         )
         values.append(enterprise_mail_name)
         idx += 1
@@ -606,6 +606,15 @@ async def fetch_combined_status_counts(db_pool, user: dict, statuses: list[str] 
                 'skill' AS source_type
             FROM neump.skill s
             WHERE s.active = TRUE
+
+            UNION ALL
+
+            SELECT
+                p.status AS contribution_status,
+                p.created_by AS owner,
+                'plugin' AS source_type
+            FROM neump.plugin p
+            WHERE p.active = TRUE
         )
         SELECT
             src.contribution_status,
@@ -645,6 +654,7 @@ async def fetch_combined_department_status_counts(db_pool, user: dict):
                 (src.source_type = 'agent' AND src.owner = $1)
                 OR (src.source_type = 'mcp' AND src.owner = $1)
                 OR (src.source_type = 'skill' AND src.owner = $1)
+                OR (src.source_type = 'plugin' AND src.owner = $1)
             )
         """
         values.append(enterprise_mail_name)
@@ -678,6 +688,16 @@ async def fetch_combined_department_status_counts(db_pool, user: dict):
                 'skill' AS source_type
             FROM neump.skill s
             WHERE s.active = TRUE
+
+            UNION ALL
+
+            SELECT
+                p.department AS department_id,
+                p.status AS contribution_status,
+                p.created_by AS owner,
+                'plugin' AS source_type
+            FROM neump.plugin p
+            WHERE p.active = TRUE
         )
         SELECT
             src.department_id,
