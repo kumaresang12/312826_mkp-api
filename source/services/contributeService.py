@@ -927,6 +927,95 @@ async def fetch_skills_for_contributions(db_pool, user: dict, skill_name: str | 
     return result
 
 
+async def fetch_plugins_for_contributions(db_pool, user: dict, plugin_name: str | None = None, departments: list[str] | None = None, statuses: list[str] | None = None):
+    roles = user.get("roles", []) if isinstance(user, dict) else []
+    email = user.get("email") if isinstance(user, dict) else None
+
+    is_admin = ADMIN in roles
+    is_reviewer = REVIEWER in roles
+
+    enterprise_mail_name = None
+    if email and isinstance(email, str):
+        enterprise_mail_name = email.split("@")[0]
+
+    query = """
+        SELECT
+            p.id,
+            p.contribution_id,
+            p.asset_id,
+            p.name,
+            p.type AS plugin_type,
+            p.version,
+            p.status AS contribution_status,
+            p.repo_url,
+            p.branch,
+            p.merge_ref,
+            p.publisher,
+            p.provider,
+            p.department,
+            p.published,
+            p.usage,
+            p.created_by,
+            p.created_at,
+            p.last_updated,
+            d.department_name,
+            CONCAT(
+                FLOOR(EXTRACT(EPOCH FROM (p.last_updated - p.created_at)) / 86400),
+                ' days ',
+                FLOOR((EXTRACT(EPOCH FROM (p.last_updated - p.created_at)) % 86400) / 3600),
+                ' hours'
+            ) AS duration
+        FROM neump.plugin p
+        LEFT JOIN neump.department d
+            ON p.department = d.department_id
+        WHERE p.active = TRUE
+    """
+
+    conditions = []
+    values = []
+    idx = 1
+
+    if plugin_name:
+        conditions.append(f"p.name ILIKE ${idx}")
+        values.append(f"%{plugin_name}%")
+        idx += 1
+
+    if departments:
+        conditions.append(f"d.department_name = ANY(${idx})")
+        values.append(departments)
+        idx += 1
+
+    if statuses:
+        conditions.append(f"p.status = ANY(${idx})")
+        values.append(statuses)
+        idx += 1
+
+    if conditions:
+        query += " AND " + " AND ".join(conditions)
+
+    query += " ORDER BY p.last_updated DESC"
+
+    async with db_pool.acquire() as conn:
+        rows = await conn.fetch(query, *values)
+
+    result = []
+    for row in rows:
+        row_dict = dict(row)
+
+        if is_admin or is_reviewer:
+            row_dict["enabled_for_user"] = True
+        else:
+            row_dict["enabled_for_user"] = (
+                row_dict["created_by"] == enterprise_mail_name
+            )
+
+        row_dict["asset_id"] = row_dict["asset_id"] or f"plugin_{row_dict['id']}"
+
+        result.append(row_dict)
+
+    return result
+
+
 async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None = None, departments: list[str] | None = None, statuses: list[str] | None = None):
     roles = user.get("roles", []) if isinstance(user, dict) else []
     email = user.get("email") if isinstance(user, dict) else None
