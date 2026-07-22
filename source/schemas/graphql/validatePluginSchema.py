@@ -22,3 +22,4 @@ class ValidatePluginOutputSchema(graphene.ObjectType):
     failures = graphene.List(PluginValidationItem)
     warnings = graphene.List(PluginValidationItem)
     validation_report = graphene.JSONString()
+    manifest = graphene.JSONString()
