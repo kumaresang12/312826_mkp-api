@@ -134,7 +134,9 @@ from resolvers.mutation.addCartMutation import AddCartMutation
 from resolvers.mutation.removeCartMutation import RemoveCartMutation
 from resolvers.mutation.saveContribution import SaveContributionMutation
 from resolvers.mutation.saveSkillContribution import SaveSkillContributionMutation
+from resolvers.mutation.savePluginContribution import SavePluginContributionMutation
 from resolvers.mutation.reviewSkillContribution import ReviewSkillContributionMutation
+from resolvers.mutation.reviewPluginContribution import ReviewPluginContributionMutation
 from resolvers.mutation.approveSkillContribution import ApproveSkillContributionMutation
 from resolvers.mutation.rejectSkillContribution import RejectSkillContributionMutation
 from resolvers.mutation.needsChangesSkillContribution import NeedsChangesSkillContributionMutation
@@ -262,7 +264,9 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     removeCart = RemoveCartMutation.Field()
     saveContribution = SaveContributionMutation.Field()
     saveSkillContribution = SaveSkillContributionMutation.Field()
+    savePluginContribution = SavePluginContributionMutation.Field()
     reviewSkillContribution = ReviewSkillContributionMutation.Field()
+    reviewPluginContribution = ReviewPluginContributionMutation.Field()
     approveSkillContribution = ApproveSkillContributionMutation.Field()
     rejectSkillContribution = RejectSkillContributionMutation.Field()
     needsChangesSkillContribution = NeedsChangesSkillContributionMutation.Field()

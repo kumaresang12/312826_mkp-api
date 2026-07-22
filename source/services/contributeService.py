@@ -35,6 +35,42 @@ def build_skill_repo_identifier(organization: str | None, name: str | None) -> s
 
     return repo_name
 
+
+async def fetch_department_name(db_pool, department_id: int | None) -> str:
+    if not department_id:
+        return ""
+
+    async with db_pool.acquire() as connection:
+        row = await connection.fetchrow(
+            """
+            SELECT department_name
+            FROM neump.department
+            WHERE department_id = $1
+            LIMIT 1
+            """,
+            department_id,
+        )
+
+    return (row["department_name"] if row and row.get("department_name") else "")
+
+
+async def fetch_domain_names(db_pool, domain_ids: list[int] | None) -> list[str]:
+    if not domain_ids:
+        return []
+
+    async with db_pool.acquire() as connection:
+        rows = await connection.fetch(
+            """
+            SELECT domain_name
+            FROM neump.domain
+            WHERE domain_id = ANY($1::int[])
+            ORDER BY domain_id
+            """,
+            domain_ids,
+        )
+
+    return [row["domain_name"] for row in rows if row and row.get("domain_name")]
+
 async def create_agent(db_pool, **data):
     try:
         async with db_pool.acquire() as conn:
@@ -1176,6 +1212,48 @@ async def fetch_skill_details(db_pool, skill_id: int):
         row = await connection.fetchrow(query, skill_id)
 
     return dict(row) if row else None
+
+
+async def fetch_plugin_details(db_pool, plugin_id: int):
+    query = """
+        SELECT
+            id,
+            contribution_id,
+            name,
+            type,
+            repo_url,
+            branch,
+            merge_ref,
+            status,
+            active
+        FROM neump.plugin
+        WHERE id = $1
+        LIMIT 1
+    """
+
+    async with db_pool.acquire() as connection:
+        row = await connection.fetchrow(query, plugin_id)
+
+    return dict(row) if row else None
+
+
+async def update_plugin_review_status(db_pool, plugin_id: int, merge_ref: str, updated_by: str | None = None) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.plugin
+            SET status = 'in_review',
+                merge_ref = $1,
+                updated_by = $2,
+                last_updated = now()
+            WHERE id = $3
+            """,
+            merge_ref,
+            updated_by,
+            plugin_id,
+        )
+
+        return result == "UPDATE 1"
 
 
 async def update_agent_runtime_and_status_by_contribution_id(db_pool, contribution_id: str, runtime_name: str, agent_endpoint: str | None = None, has_ui: bool | None = None) -> bool:
