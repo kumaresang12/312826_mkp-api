@@ -13,6 +13,7 @@ async def fetch_manifest_from_object_store(root, info, contribution_id:str):
             file_path= f"contribution/agent/{contribution_id}/manifest/manifest.json",
             file_name="manifest.json", 
         )
+        print("The manifest file is", manifest_file)
         if not manifest_file:
             return FetchManifestFromObjectStoreResponseType(
                 status_code=400,
@@ -29,7 +30,7 @@ async def fetch_manifest_from_object_store(root, info, contribution_id:str):
     except Exception as e:
         return FetchManifestFromObjectStoreResponseType(
                 status_code=500,
-                status_message = f"The manifest file not found - {str(e)}",
+                status_message = f"Failed to fetch the manifest file - {str(e)}",
                 data =None
             )
         
