@@ -137,6 +137,9 @@ from resolvers.mutation.saveSkillContribution import SaveSkillContributionMutati
 from resolvers.mutation.savePluginContribution import SavePluginContributionMutation
 from resolvers.mutation.reviewSkillContribution import ReviewSkillContributionMutation
 from resolvers.mutation.reviewPluginContribution import ReviewPluginContributionMutation
+from resolvers.mutation.approvePluginContribution import ApprovePluginContributionMutation
+from resolvers.mutation.rejectPluginContribution import RejectPluginContributionMutation
+from resolvers.mutation.needsChangesPluginContribution import NeedsChangesPluginContributionMutation
 from resolvers.mutation.approveSkillContribution import ApproveSkillContributionMutation
 from resolvers.mutation.rejectSkillContribution import RejectSkillContributionMutation
 from resolvers.mutation.needsChangesSkillContribution import NeedsChangesSkillContributionMutation
@@ -152,6 +155,7 @@ from resolvers.mutation.deploySourceCodeContribution import DeploySourceCodeCont
 from resolvers.mutation.saveCustomRuntimeContribution import SaveCustomRuntimeContributionMutation
 from resolvers.mutation.activateAgentContribution import ActivateAgentContributionMutation
 from resolvers.mutation.activateSkillContribution import ActivateSkillContributionMutation
+from resolvers.mutation.activatePluginContribution import ActivatePluginContributionMutation
 from resolvers.mutation.validatePluginContribution import ValidatePluginContributionMutation
 from resolvers.mutation.llmconfigMutation import LlmConfigMutation
 from resolvers.mutation.projectMutation import ProjectMutation
@@ -191,6 +195,7 @@ from resolvers.mutation.packageUpdateApproveStatusMutation import PackageUpdateA
 from resolvers.mutation.packageDeploymentMutation import PackageDeployment
 from resolvers.mutation.authAgentMutation import AuthAgentMutation
 from resolvers.mutation.uploadCatalogPolicies import UploadCatalogPoliciesMutation
+from resolvers.mutation.uploadPluginWiki import UploadPluginWiki
 from resolvers.mutation.saveMcpContribution import SaveMcpContribution
 from resolvers.mutation.updateMcpStatusContribution import UpdateMcpStatusContribution
 from resolvers.mutation.activateMcpContribution import ActivateMcpContribution
@@ -268,6 +273,9 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     savePluginContribution = SavePluginContributionMutation.Field()
     reviewSkillContribution = ReviewSkillContributionMutation.Field()
     reviewPluginContribution = ReviewPluginContributionMutation.Field()
+    approvePluginContribution = ApprovePluginContributionMutation.Field()
+    rejectPluginContribution = RejectPluginContributionMutation.Field()
+    needsChangesPluginContribution = NeedsChangesPluginContributionMutation.Field()
     approveSkillContribution = ApproveSkillContributionMutation.Field()
     rejectSkillContribution = RejectSkillContributionMutation.Field()
     needsChangesSkillContribution = NeedsChangesSkillContributionMutation.Field()
@@ -307,11 +315,13 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     packageUpdateApproveStatus = PackageUpdateApproveStatusMutation.Field()
     packageDeployment = PackageDeployment.Field()
     uploadCatalogPolicies = UploadCatalogPoliciesMutation.Field()
+    uploadPluginWiki = UploadPluginWiki.Field()
     imageGenContribution = ImageGenContributionMutation.Field()
     deploySourceCodeContribution = DeploySourceCodeContributionMutation.Field()
     saveCustomRuntimeContribution = SaveCustomRuntimeContributionMutation.Field()
     activateAgentContribution = ActivateAgentContributionMutation.Field()
     activateSkillContribution = ActivateSkillContributionMutation.Field()
+    activatePluginContribution = ActivatePluginContributionMutation.Field()
     saveMcpContribution = SaveMcpContribution.Field()
     validateDeployedMcpContribution = ValidateDeployedMcpContributionMutation.Field()
     updateMcpStatusContribution = UpdateMcpStatusContribution.Field()
