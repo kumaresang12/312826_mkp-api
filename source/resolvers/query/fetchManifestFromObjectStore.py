@@ -17,19 +17,19 @@ async def fetch_manifest_from_object_store(root, info, contribution_id:str):
             return FetchManifestFromObjectStoreResponseType(
                 status_code=400,
                 status_message = "The manifest file not found.",
-                data =""
+                data =None
             )
-        json_string = json.dumps(manifest_file)
-        encoded_manifest = base64.b64encode(json_string.encode("utf-8")).decode("utf-8")
+        # json_string = json.dumps(manifest_file)
+        # encoded_manifest = base64.b64encode(json_string.encode("utf-8")).decode("utf-8")
         return FetchManifestFromObjectStoreResponseType(
                 status_code=200,
                 status_message = "Manifest file fetched successfully.",
-                data =encoded_manifest
+                data =manifest_file
             )
     except Exception as e:
         return FetchManifestFromObjectStoreResponseType(
                 status_code=500,
                 status_message = f"The manifest file not found - {str(e)}",
-                data =""
+                data =None
             )
         
