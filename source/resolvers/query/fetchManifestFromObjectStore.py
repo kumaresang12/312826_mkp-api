@@ -20,12 +20,10 @@ async def fetch_manifest_from_object_store(root, info, contribution_id:str):
                 status_message = "The manifest file not found.",
                 data =None
             )
-        # json_string = json.dumps(manifest_file)
-        # encoded_manifest = base64.b64encode(json_string.encode("utf-8")).decode("utf-8")
         return FetchManifestFromObjectStoreResponseType(
                 status_code=200,
                 status_message = "Manifest file fetched successfully.",
-                data =manifest_file
+                data =manifest_file.get("content")
             )
     except Exception as e:
         return FetchManifestFromObjectStoreResponseType(
