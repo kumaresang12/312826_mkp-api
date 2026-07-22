@@ -208,6 +208,7 @@ from resolvers.mutation.saveRegistryConfigMutation import (
 )
 from resolvers.mutation.manifestLanguageTranslationMutation import ManifestLanguageTranslationMutation
 from resolvers.mutation.appConfigSecretstoreMutation import AppConfigSecretstoreMutation
+from resolvers.mutation.repoDownloadMutation import CloneAndDownloadRepo
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,AppConfigSecretstoreQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -320,5 +321,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     testImagePush = TestImagePushMutation.Field()
     saveRegistryConfig = SaveRegistryConfigMutation.Field()
     manifestLanguageTranslation = ManifestLanguageTranslationMutation.Field()
+    cloneAndDownloadRepo = CloneAndDownloadRepo.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
