@@ -35,6 +35,22 @@ class CreateAgentAuthentication(graphene.Mutation):
                 status_message="Success",
                 data=f"Agent authentication created with ID {auth_id}"
             )
+
+
+        except service.DuplicateAgentAuthenticationError as exc:
+            return AgentAuthenticationMutationResponseType(
+                status_code=409,
+                status_message="Duplicate agent authentication",
+                data=str(exc),
+            )
+
+        except ValueError as exc:
+            return AgentAuthenticationMutationResponseType(
+                status_code=400,
+                status_message="Invalid request",
+                data=str(exc),
+            )
+
         except Exception as e:
             return AgentAuthenticationMutationResponseType(
                 status_code=500,
@@ -69,6 +85,21 @@ class UpdateAgentAuthentication(graphene.Mutation):
                 status_message="Success",
                 data="Agent authentication updated successfully"
             )
+
+        except service.DuplicateAgentAuthenticationError as exc:
+            return AgentAuthenticationMutationResponseType(
+                status_code=409,
+                status_message="Duplicate agent authentication",
+                data=str(exc),
+            )
+
+        except ValueError as exc:
+            return AgentAuthenticationMutationResponseType(
+                status_code=400,
+                status_message="Invalid request",
+                data=str(exc),
+            )
+
         except Exception as e:
             return AgentAuthenticationMutationResponseType(
                 status_code=500,

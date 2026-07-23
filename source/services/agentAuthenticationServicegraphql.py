@@ -1,4 +1,5 @@
 from asyncpg import Pool
+from asyncpg.exceptions import UniqueViolationError
 from services.awsAgentAuthentication import (
     build_agent_auth_secret_name,
     extract_secret_fields_by_auth_type,
@@ -8,6 +9,14 @@ from services.awsAgentAuthentication import (
     get_secret_name_from_row,
     apply_secret_reference_to_db_data,
 )
+
+class DuplicateAgentAuthenticationError(Exception):
+
+    def __init__(self, agent_name: str):
+        self.agent_name = agent_name
+        super().__init__(
+            f"Agent authentication already exists for agent name '{agent_name}'"
+        )
 
 async def _hydrate_secret_fields(pool: Pool, result: dict) -> dict:
     secret_name = get_secret_name_from_row(result)
@@ -60,28 +69,42 @@ async def create_agent_authentication(pool: Pool, data: dict):
     secret_fields = extract_secret_fields_by_auth_type(data)
     db_data = remove_all_secret_fields(data)
     
+    agent_name = db_data.get("agent_name")
+
+    if not agent_name or not agent_name.strip():
+        raise ValueError("Agent name is required")
+
+    db_data["agent_name"] = agent_name.strip()
+
     async with pool.acquire() as conn:
         async with conn.transaction():
-            agent_authentication_id = await conn.fetchval("""
-            INSERT INTO neump.agent_authentication
-            (agent_type, agent_id, agent_name, auth_type, username, password, client_id, client_secret, token_endpoint, token, client_scope, headers, agentcard_endpoint)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-            RETURNING agent_authentication_id
-        """,
-        db_data["agent_type"],
-        db_data.get("agent_id"),
-        db_data.get("agent_name"),
-        db_data["auth_type"],
-        db_data.get("username"),
-        db_data.get("password"),
-        db_data.get("client_id"),
-        db_data.get("client_secret"),
-        db_data.get("token_endpoint"),
-        db_data.get("token"),
-        db_data.get("client_scope"),
-        db_data.get("headers"),
-        db_data.get("agentcard_endpoint"),
-        )
+            try:
+                
+                agent_authentication_id = await conn.fetchval("""
+                INSERT INTO neump.agent_authentication
+                (agent_type, agent_id, agent_name, auth_type, username, password, client_id, client_secret, token_endpoint, token, client_scope, headers, agentcard_endpoint)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                RETURNING agent_authentication_id
+            """,
+            db_data["agent_type"],
+            db_data.get("agent_id"),
+            db_data.get("agent_name"),
+            db_data["auth_type"],
+            db_data.get("username"),
+            db_data.get("password"),
+            db_data.get("client_id"),
+            db_data.get("client_secret"),
+            db_data.get("token_endpoint"),
+            db_data.get("token"),
+            db_data.get("client_scope"),
+            db_data.get("headers"),
+            db_data.get("agentcard_endpoint"),
+            )
+
+            except UniqueViolationError as exc:
+                raise DuplicateAgentAuthenticationError(
+                    db_data["agent_name"]
+                ) from exc
 
             secret_name = build_agent_auth_secret_name(agent_authentication_id)
 
@@ -175,10 +198,6 @@ async def update_agent_authentication(pool: Pool, agent_authentication_id: int, 
                     values.append(db_data[field])
                     param_index += 1
 
-            existing_secret_name = get_secret_name_from_row({
-                **current_dict,
-                "auth_type": effective_auth_type,
-            })
 
             if secret_fields:
                 secret_name = build_agent_auth_secret_name(agent_authentication_id)
@@ -208,7 +227,18 @@ async def update_agent_authentication(pool: Pool, agent_authentication_id: int, 
                     RETURNING agent_authentication_id
                 """
                 values.append(agent_authentication_id)
-                return await conn.fetchval(query, *values)
+                try:
+                    return await conn.fetchval(query, *values)
+
+                except UniqueViolationError as exc:
+                    duplicate_agent_name = data.get("agent_name")
+
+                    if not duplicate_agent_name:
+                        duplicate_agent_name = "provided agent name"
+
+                    raise DuplicateAgentAuthenticationError(
+                        duplicate_agent_name
+                    ) from exc
 
             return agent_authentication_id
 
