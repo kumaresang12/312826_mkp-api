@@ -26,4 +26,4 @@ google-cloud-aiplatform>=1.74.0
 langchain-openai<1.0.0
 redis==7.3.0
 azure-ai-translation-text==1.0.1
-mcp==1.27.2
+mcp==1.28.1
