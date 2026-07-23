@@ -4,6 +4,8 @@ import graphene
 class SkillValidationViolation(graphene.ObjectType):
     section = graphene.String()
     message = graphene.String()
+    translated_section = graphene.String()
+    translated_message = graphene.String()
 
 
 class ValidateSkillContributionOutputSchema(graphene.ObjectType):

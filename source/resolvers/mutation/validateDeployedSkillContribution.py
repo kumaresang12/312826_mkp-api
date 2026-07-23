@@ -146,17 +146,53 @@ class ValidateDeployedSkillContributionMutation(Mutation):
                 {"message": status_base_message},
                 {"result": result_text}
             ]
-            translated_data = await get_agents(translation_payload, lang, ["message", "result"])
+
+            # Add violations to translation payload
+            for i, violation in enumerate(violations):
+                translation_payload.append({f"violation_section_{i}": violation.section})
+                translation_payload.append({f"violation_message_{i}": violation.message})
+
+            # Define fields to translate
+            translation_fields = ["message", "result"]
+            for i in range(len(violations)):
+                translation_fields.append(f"violation_section_{i}")
+                translation_fields.append(f"violation_message_{i}")
+
+            translated_data = await get_agents(translation_payload, lang, translation_fields)
 
             # Get translated message and result
             translated_message = translated_data[0]["message"] if translated_data and len(translated_data) > 0 else status_base_message
             translated_result = translated_data[1]["result"] if translated_data and len(translated_data) > 1 else result_text
 
+            # Create violations with translations
+            translated_violations = []
+            for i, violation in enumerate(violations):
+                translated_section = violation.section
+                translated_message_text = violation.message
+
+                # Get translations from the response
+                section_idx = 2 + (i * 2)  # Starting after message and result
+                message_idx = section_idx + 1
+
+                if translated_data and len(translated_data) > section_idx:
+                    translated_section = translated_data[section_idx].get(f"violation_section_{i}", violation.section)
+                if translated_data and len(translated_data) > message_idx:
+                    translated_message_text = translated_data[message_idx].get(f"violation_message_{i}", violation.message)
+
+                translated_violations.append(
+                    SkillValidationViolation(
+                        section=violation.section,
+                        message=violation.message,
+                        translated_section=translated_section,
+                        translated_message=translated_message_text,
+                    )
+                )
+
             return ValidateSkillContributionOutputSchema(
                 status_code=200,
                 status_message=status_base_message,
                 result=result,
-                violations=violations,
+                violations=translated_violations,
                 manifest=json.dumps(manifest),
                 translated_status_message=translated_message,
                 translated_result=translated_result,
