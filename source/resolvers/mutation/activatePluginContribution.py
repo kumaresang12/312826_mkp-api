@@ -16,7 +16,7 @@ from services.auth.contibution_roles import ADMIN, REVIEWER
 
 class ActivatePluginContributionMutation(Mutation):
     class Arguments:
-        plugin_id = Int(required=True, name="plugin_id")
+        plugin_id = Int(required=True)
 
     Output = ActivatePluginContributionResponseSchema
 

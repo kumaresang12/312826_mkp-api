@@ -1313,8 +1313,9 @@ async def update_data_object_store(file_path, file_name, updates: dict, update_h
             updated_manifest = _merge_json(existing_manifest, updates)
 
         if isinstance(updated_manifest, dict):
-            updated_manifest["last_updated"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-            updated_manifest.pop("lastUpdated", None)
+            now_iso = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            timestamp_key = "lastUpdated" if "lastUpdated" in updated_manifest else "last_updated"
+            updated_manifest[timestamp_key] = now_iso
 
         upload_response = await upload_to_object_store(
             content=updated_manifest,

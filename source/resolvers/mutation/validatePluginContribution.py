@@ -22,7 +22,7 @@ from schemas.graphql.validatePluginSchema import (
 )
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 from services.auth.contribution_authorization import require_roles_with_response
-from services.contributeService import get_scm_config_from_app_config, update_plugin_status, update_data_object_store
+from services.contributeService import get_scm_config_from_app_config, update_plugin_status, update_data_object_store, fetch_plugin_details, fetch_from_object_store
 
 from resolvers.mutation.validateSkillContribution import clone_repo, _print_validation_error
 
@@ -366,7 +366,6 @@ class ValidatePluginContributionMutation(Mutation):
         repository_url = NonNull(String)
         branch = NonNull(String)
         provider = NonNull(String)
-        manifest = NonNull(graphene.JSONString)
 
     Output = ValidatePluginOutputSchema
 
@@ -379,7 +378,6 @@ class ValidatePluginContributionMutation(Mutation):
             branch = (kwargs.get("branch") or "").strip()
             provider = (kwargs.get("provider") or "").strip()
             plugin_id = kwargs.get("plugin_id")
-            manifest = kwargs.get("manifest")
             normalized_provider = provider.lower()
             provider_compatible = normalized_provider == "claude"
             user = info.context.get("user") if info and info.context else {}
@@ -435,40 +433,39 @@ class ValidatePluginContributionMutation(Mutation):
                     manifest=None,
                 )
 
-            if isinstance(manifest, str):
-                try:
-                    manifest = json.loads(manifest)
-                except json.JSONDecodeError:
-                    return ValidatePluginOutputSchema(
-                        status_code=400,
-                        status_message="manifest must be a valid JSON object",
-                        result="NOT READY",
-                        provider=provider,
-                        provider_compatible=provider_compatible,
-                        components=[],
-                        failures=[PluginValidationItem(section="Request", status="failed", message="manifest must be a valid JSON object")],
-                        warnings=[],
-                        validation_report=json.dumps({}),
-                        manifest=None,
-                    )
+            db_pool = await get_db_pool()
+            if isinstance(db_pool, DBConnectionError):
+                raise Exception(str(db_pool.error))
 
-            if not isinstance(manifest, dict):
+            plugin = await fetch_plugin_details(db_pool, plugin_id)
+            if not plugin:
                 return ValidatePluginOutputSchema(
-                    status_code=400,
-                    status_message="manifest must be a valid JSON object",
+                    status_code=404,
+                    status_message="Plugin contribution not found",
                     result="NOT READY",
                     provider=provider,
                     provider_compatible=provider_compatible,
                     components=[],
-                    failures=[PluginValidationItem(section="Request", status="failed", message="manifest must be a valid JSON object")],
+                    failures=[PluginValidationItem(section="Request", status="failed", message="Plugin contribution not found")],
                     warnings=[],
                     validation_report=json.dumps({}),
                     manifest=None,
                 )
 
-            db_pool = await get_db_pool()
-            if isinstance(db_pool, DBConnectionError):
-                raise Exception(str(db_pool.error))
+            plugin_contribution_id = str(plugin.get("contribution_id") or "").strip()
+            if not plugin_contribution_id:
+                return ValidatePluginOutputSchema(
+                    status_code=400,
+                    status_message="Plugin contribution_id not found",
+                    result="NOT READY",
+                    provider=provider,
+                    provider_compatible=provider_compatible,
+                    components=[],
+                    failures=[PluginValidationItem(section="Request", status="failed", message="Plugin contribution_id not found")],
+                    warnings=[],
+                    validation_report=json.dumps({}),
+                    manifest=None,
+                )
 
             scm = await get_scm_config_from_app_config(db_pool)
             token_name = (scm.get("token_name") or "").strip()
@@ -496,7 +493,7 @@ class ValidatePluginContributionMutation(Mutation):
             }
 
             temp_dir = Path(tempfile.mkdtemp(prefix="plugin_validation_"))
-            contribution_id = str(int(time.time() * 1000))
+            clone_contribution_id = str(int(time.time() * 1000))
             plugin_name = "plugin"
 
             workspace = await clone_repo(
@@ -504,7 +501,7 @@ class ValidatePluginContributionMutation(Mutation):
                 token=token_name,
                 agent_name=plugin_name,
                 base_dir=temp_dir,
-                contribution_id=contribution_id,
+                contribution_id=clone_contribution_id,
                 branch=branch,
                 scm_type=scm_type,
                 mcp_servers=mcp_servers,
@@ -514,39 +511,44 @@ class ValidatePluginContributionMutation(Mutation):
             final_result = validation.get("result", "NOT READY")
 
             now_iso = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-            manifest["validation"] = {
+            manifest_update = {
                 "result": final_result,
                 "validated_at": now_iso,
                 "validated_by": updated_by or "system",
                 "report": validation.get("sections", []),
             }
 
-            contribution_id = str(manifest.get("contribution_id") or "").strip()
-            if not contribution_id:
-                contribution_id = str(manifest.get("contributionId") or "").strip()
-
-            if not contribution_id:
-                return ValidatePluginOutputSchema(
-                    status_code=400,
-                    status_message="manifest must contain contribution_id or contributionId",
-                    result="NOT READY",
-                    provider=provider,
-                    provider_compatible=provider_compatible,
-                    components=[],
-                    failures=[PluginValidationItem(section="Request", status="failed", message="manifest must contain contribution_id or contributionId")],
-                    warnings=[],
-                    validation_report=json.dumps(validation.get("sections", [])),
-                    manifest=json.dumps(manifest),
-                )
-
-            manifest_path = f"contribution/plugin/{contribution_id}/manifest/manifest.json"
+            manifest_path = f"contribution/plugin/{plugin_contribution_id}/manifest/manifest.json"
+            final_manifest = None
             try:
                 await update_data_object_store(
                     file_path=manifest_path,
                     file_name="manifest.json",
-                    updates=manifest,
-                    update_handler=lambda _existing, incoming: incoming,
+                    updates={"validation": manifest_update},
                 )
+
+                manifest_raw = await fetch_from_object_store(
+                    file_path=manifest_path,
+                    file_name="manifest.json",
+                )
+
+                final_manifest = manifest_raw
+                if isinstance(final_manifest, dict):
+                    if "content" in final_manifest:
+                        final_manifest = final_manifest["content"]
+                    elif "result" in final_manifest and isinstance(final_manifest["result"], (dict, str, list)):
+                        final_manifest = final_manifest["result"]
+
+                if isinstance(final_manifest, list) and final_manifest:
+                    first_item = final_manifest[0]
+                    if isinstance(first_item, dict) and "text" in first_item:
+                        final_manifest = first_item["text"]
+
+                if isinstance(final_manifest, str):
+                    try:
+                        final_manifest = json.loads(final_manifest)
+                    except Exception:
+                        pass
             except Exception as e:
                 return ValidatePluginOutputSchema(
                     status_code=500,
@@ -558,7 +560,7 @@ class ValidatePluginContributionMutation(Mutation):
                     failures=[PluginValidationItem(section="Repository", status="failed", message=f"Failed to update manifest in object store: {str(e)}")],
                     warnings=[],
                     validation_report=json.dumps(validation.get("sections", [])),
-                    manifest=json.dumps(manifest),
+                    manifest=json.dumps({"validation": manifest_update}),
                 )
 
             updated = await update_plugin_status(
@@ -579,7 +581,7 @@ class ValidatePluginContributionMutation(Mutation):
                     failures=[PluginValidationItem(section="Repository", status="failed", message="Failed to update plugin validation status")],
                     warnings=[],
                     validation_report=json.dumps({}),
-                    manifest=json.dumps(manifest),
+                    manifest=json.dumps({"validation": manifest_update}),
                 )
 
             failures = [
@@ -618,7 +620,7 @@ class ValidatePluginContributionMutation(Mutation):
                 failures=failures,
                 warnings=warnings,
                 validation_report=json.dumps(validation.get("sections", [])),
-                manifest=json.dumps(manifest),
+                manifest=json.dumps(final_manifest if isinstance(final_manifest, dict) else {"validation": manifest_update}),
             )
 
         except Exception as e:
@@ -638,3 +640,37 @@ class ValidatePluginContributionMutation(Mutation):
         finally:
             if temp_dir and temp_dir.exists():
                 shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+'''
+mutation validatePluginContribution {
+    validatePluginContribution(
+        pluginId: <plugin_id>
+        repositoryUrl: "<repository_url>"
+        branch: "<branch>"
+        provider: "claude"
+    ) {
+        statusCode
+        statusMessage
+        result
+        provider
+        providerCompatible
+        components {
+            component
+            items
+        }
+        failures {
+            section
+            status
+            message
+        }
+        warnings {
+            section
+            status
+            message
+        }
+        validationReport
+        manifest
+    }
+}
+'''
