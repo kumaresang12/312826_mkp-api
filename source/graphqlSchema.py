@@ -64,6 +64,13 @@ from schemas.graphql.fetchSkillContributionsSchema import FetchSkillContribution
 from schemas.graphql.validateDeployedMcpContributionSchema import ValidateDeployedMcpContributionOutput
 from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 from schemas.graphql.validateMcpSchema import ValidateMcpOutput
+from schemas.graphql.tenantTypeSchema import TenantType, TenantMutationResponseType
+from schemas.graphql.tenantInputSchema import CreateTenantInput
+from schemas.graphql.hierarchyNodeInputSchema import CreateNodeInput
+from schemas.graphql.hierarchyNodeTypeSchema import HierarchyNodeType, HierarchyNodeMutationResponseType
+from schemas.graphql.updateTenantInputSchema import UpdateTenantInput
+from schemas.graphql.updateTenantTypeSchema import UpdateTenantResponseType
+
 
 
 #Query
@@ -206,6 +213,10 @@ from resolvers.mutation.saveRegistryConfigMutation import (
 )
 from resolvers.mutation.manifestLanguageTranslationMutation import ManifestLanguageTranslationMutation
 from resolvers.mutation.repoDownloadMutation import CloneAndDownloadRepo
+from resolvers.mutation.hierarchyNodeMutation import HierarchyNodeMutation
+from resolvers.mutation.tenantMutation import TenantMutation
+from resolvers.mutation.updateTenantMutation import UpdateTenantMutation
+
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,TenantHierarchyQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -256,7 +267,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchRegistryConfig = graphene.Field(FetchRegistryConfigOutput, resolver=fetch_registry_config_resolver)
     validateMcpAgent = graphene.Field(ValidateMcpOutput,manifestFile=Upload(required=True),mcpManifestFile=Upload(required=True),resolver=validate_mcp)
 
-class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
+class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,HierarchyNodeMutation,TenantMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
     removeCart = RemoveCartMutation.Field()
     saveContribution = SaveContributionMutation.Field()
@@ -318,5 +329,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     saveRegistryConfig = SaveRegistryConfigMutation.Field()
     manifestLanguageTranslation = ManifestLanguageTranslationMutation.Field()
     cloneAndDownloadRepo = CloneAndDownloadRepo.Field()
+    updateTenant = UpdateTenantMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation)
