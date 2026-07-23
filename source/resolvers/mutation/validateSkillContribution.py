@@ -1119,10 +1119,12 @@ class ValidateSkillContributionMutation(Mutation):
 
             return ValidateSkillContributionOutputSchema(
                 status_code=200,
-                status_message=translated_message,
-                result=translated_result,
+                status_message=status_base_message,
+                result=result,
                 skill_id=kwargs["skill_id"],
                 violations=violations,
+                translated_status_message=translated_message,
+                translated_result=translated_result,
             )
 
         except Exception as e:
