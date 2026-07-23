@@ -256,7 +256,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchRegistryConfig = graphene.Field(FetchRegistryConfigOutput, resolver=fetch_registry_config_resolver)
     validateMcpAgent = graphene.Field(ValidateMcpOutput,manifestFile=Upload(required=True),mcpManifestFile=Upload(required=True),resolver=validate_mcp)
 
-class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,AppConfigSecretstoreMutation,graphene.ObjectType):
+class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
     removeCart = RemoveCartMutation.Field()
     saveContribution = SaveContributionMutation.Field()
