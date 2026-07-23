@@ -990,6 +990,8 @@ class ValidateSkillContributionMutation(Mutation):
                     result="FAIL",
                     skill_id=kwargs["skill_id"],
                     violations=violations,
+                    translated_status_message="Skill contribution not found",
+                    translated_result="FAIL",
                 )
 
             db_contribution_id = str(skill_details.get("contribution_id") or "")
@@ -1003,6 +1005,8 @@ class ValidateSkillContributionMutation(Mutation):
                     result="FAIL",
                     skill_id=kwargs["skill_id"],
                     violations=violations,
+                    translated_status_message="Use validateDeployedSkillContribution for deployed skill validation",
+                    translated_result="FAIL",
                 )
 
             scm_details = await fetch_scm_config()
@@ -1086,6 +1090,8 @@ class ValidateSkillContributionMutation(Mutation):
                     result=result,
                     skill_id=kwargs["skill_id"],
                     violations=violations,
+                    translated_status_message="Failed to update skill validation status",
+                    translated_result=result,
                 )
 
             manifest_path = f"contribution/skill/{contribution_id}/manifest/manifest.json"
@@ -1135,6 +1141,8 @@ class ValidateSkillContributionMutation(Mutation):
                 result="FAIL",
                 skill_id=kwargs.get("skill_id"),
                 violations=violations,
+                translated_status_message=f"Skill validation failed: {str(e)}",
+                translated_result="FAIL",
             )
         finally:
             if temp_dir and temp_dir.exists():

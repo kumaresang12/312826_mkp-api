@@ -90,6 +90,8 @@ class ValidateDeployedSkillContributionMutation(Mutation):
                         result="FAIL",
                         violations=violations,
                         manifest=None,
+                        translated_status_message="request_headers must be a non-empty base64 encoded string",
+                        translated_result="FAIL",
                     )
 
                 try:
@@ -102,6 +104,8 @@ class ValidateDeployedSkillContributionMutation(Mutation):
                         result="FAIL",
                         violations=violations,
                         manifest=None,
+                        translated_status_message="request_headers must be valid base64 encoded JSON",
+                        translated_result="FAIL",
                     )
 
                 if not isinstance(decoded_request_headers, list):
@@ -111,6 +115,8 @@ class ValidateDeployedSkillContributionMutation(Mutation):
                         result="FAIL",
                         violations=violations,
                         manifest=None,
+                        translated_status_message="decoded request_headers must be a JSON array",
+                        translated_result="FAIL",
                     )
 
             deployed_violations, _ = _validate_deployed_manifest(
@@ -163,5 +169,7 @@ class ValidateDeployedSkillContributionMutation(Mutation):
                 result="FAIL",
                 violations=violations,
                 manifest=None,
+                translated_status_message=f"Skill validation failed: {str(e)}",
+                translated_result="FAIL",
             )
  
