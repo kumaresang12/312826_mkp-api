@@ -131,7 +131,6 @@ from resolvers.query.authAgentQuery import AuthAgentQuery
 from resolvers.query.fetchMcpContributions import fetch_mcp_contributions
 from resolvers.query.fetchSkillContributions import fetch_skill_contributions
 from resolvers.query.fetchPluginContributions import fetch_plugin_contributions
-from resolvers.query.appConfigSecretstoreQuery import AppConfigSecretstoreQuery
 from resolvers.query.validateMcpQuery import validate_mcp
 from resolvers.query.fetchDataProductsQuery import fetch_data_products_query
 from resolvers.query.validateDataSkillsManifestQuery import validate_dataskills_manifest
