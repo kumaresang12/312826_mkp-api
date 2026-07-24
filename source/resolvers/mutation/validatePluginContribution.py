@@ -509,6 +509,7 @@ class ValidatePluginContributionMutation(Mutation):
 
             validation = _validate_plugin_repository(workspace)
             final_result = validation.get("result", "NOT READY")
+            plugin_status = "validated" if final_result == "READY" else "failed"
 
             now_iso = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
             manifest_update = {
@@ -566,7 +567,7 @@ class ValidatePluginContributionMutation(Mutation):
             updated = await update_plugin_status(
                 db_pool=db_pool,
                 plugin_id=plugin_id,
-                status="validated",
+                status=plugin_status,
                 updated_by=updated_by,
             )
 
