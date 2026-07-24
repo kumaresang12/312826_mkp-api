@@ -1,5 +1,3 @@
-import json
-
 from services.reportGenerationService import generate_a2a_report_from_manifest_and_contribution
 
 
@@ -12,33 +10,12 @@ class ReportGenerationResponse:
         self.reportName = report_name
 
 
-async def load_json_file(uploaded_file):
-    if not uploaded_file:
-        return None
-
+async def generate_a2a_report(parent, info, contribution_id, agent_name=None):
     try:
-        content = await uploaded_file.read()
-        text = content.decode("utf-8")
-        return json.loads(text)
-
-    except json.JSONDecodeError:
-        raise Exception(f"Invalid JSON in file: {uploaded_file.filename}")
-
-    except UnicodeDecodeError:
-        raise Exception(f"Unable to decode file: {uploaded_file.filename}")
-
-
-async def generate_a2a_report(parent, info, manifestFile, contribution_id):
-    try:
-        manifest = await load_json_file(manifestFile)
-        if manifest is None:
-            raise ValueError("manifestFile is required")
-
         if not contribution_id or not str(contribution_id).strip():
             raise ValueError("contribution_id is required")
 
         result = await generate_a2a_report_from_manifest_and_contribution(
-            manifest=manifest,
             contribution_id=str(contribution_id),
         )
 

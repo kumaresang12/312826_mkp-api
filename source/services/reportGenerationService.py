@@ -8,6 +8,9 @@ from enum import Enum
 from confluent_kafka import Producer
 from langchain_openai import AzureChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
+from services.getManifestAndConfigService import get_manifest_and_config
+from services.validateA2AAgentService import fetch_llm_config, validate_a2a_agent_service
+from services.contributeService import upload_to_object_store
 
 
 class ValidationResult(Enum):
@@ -80,7 +83,6 @@ async def generate_summary_message(
         Summary message string with multiple sentences and remediation suggestions, or None if LLM is unavailable
     """
     try:
-        from services.validateA2AAgentService import fetch_llm_config
         
         # Collect failed validations
         failed_validations = [v for v in validations if v.get("result") == "FAIL"]
@@ -404,18 +406,9 @@ def validation_item_from_check(
 
 
 async def generate_a2a_report_from_manifest_and_contribution(
-    manifest: Dict[str, Any],
     contribution_id: str,
 ) -> Dict[str, Any]:
     """Wrapper used by GraphQL query to trigger validation and return report payload."""
-    if not isinstance(manifest, dict):
-        return {
-            "status_code": 400,
-            "status_message": "manifestFile must be a JSON object",
-            "validation_response": None,
-            "report": None,
-        }
-
     if not contribution_id or not str(contribution_id).strip():
         return {
             "status_code": 400,
@@ -424,8 +417,23 @@ async def generate_a2a_report_from_manifest_and_contribution(
             "report": None,
         }
 
-    # Local import avoids circular import at module load time.
-    from services.validateA2AAgentService import validate_a2a_agent_service
+    manifest_result = await get_manifest_and_config(contribution_id=str(contribution_id))
+    if manifest_result.get("status") != "SUCCESS":
+        return {
+            "status_code": 400,
+            "status_message": manifest_result.get("status_message", "Failed to fetch manifest from object store"),
+            "validation_response": None,
+            "report": None,
+        }
+
+    manifest = manifest_result["data"].get("manifest")
+    if not isinstance(manifest, dict):
+        return {
+            "status_code": 400,
+            "status_message": "Manifest file must be a JSON object",
+            "validation_response": None,
+            "report": None,
+        }
 
     agent_name = manifest.get("stepName") or manifest.get("step_name")
     validation_response = await validate_a2a_agent_service(
@@ -448,9 +456,6 @@ async def generate_a2a_report_from_manifest_and_contribution(
     report_store_path = (
         f"contribution/agent/{str(contribution_id)}/report/{report_file_name}"
     )
-
-    # Local import avoids circular import at module load time.
-    from services.contributeService import upload_to_object_store
 
     try:
         await upload_to_object_store(
