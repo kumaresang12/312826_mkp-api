@@ -50,7 +50,7 @@ async def fetch_plugin_contributions(root, info, **kwargs):
                 merge_ref=row["merge_ref"],
                 duration=row["duration"],
                 publisher=row["publisher"],
-                provider=row.get("provider"),
+                platform=row.get("platform"),
                 department_name=row["department_name"],
                 published=row["published"],
                 usage=row.get("usage"),
@@ -94,7 +94,7 @@ query fetchPluginContributions {
             mergeRef
             duration
             publisher
-            provider
+            platform
             departmentName
             published
             usage

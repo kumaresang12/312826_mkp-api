@@ -322,7 +322,6 @@ class SavePluginContributionMutation(Mutation):
                 plugin_id=plugin_id,
                 repo_url=repo_url,
                 branch=feature_branch,
-                final_manifest=manifest,
             )
 
         except Exception as e:
@@ -334,7 +333,7 @@ class SavePluginContributionMutation(Mutation):
                 contribution_id=None,
                 plugin_id=None,
                 repo_url=None,
-                    branch=None,
+                branch=None,
             )
 
 

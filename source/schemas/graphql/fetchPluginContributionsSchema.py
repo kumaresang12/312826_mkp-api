@@ -15,7 +15,7 @@ class PluginContributionItemModel(graphene.ObjectType):
     merge_ref = graphene.String()
     duration = graphene.String()
     publisher = graphene.String()
-    provider = graphene.String()
+    platform = graphene.String()
     department_name = graphene.String()
     published = graphene.Boolean()
     usage = GenericScalar()

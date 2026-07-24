@@ -1011,7 +1011,7 @@ async def fetch_plugins_for_contributions(db_pool, user: dict, plugin_name: str 
             p.branch,
             p.merge_ref,
             p.publisher,
-            p.provider,
+            p.platform,
             p.department,
             p.published,
             p.usage,
