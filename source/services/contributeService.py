@@ -10,15 +10,35 @@ import os
 from typing import Callable
 from dotenv import load_dotenv
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
-from services.encryption.encryptionData import decrypt_key
+from services.appConfigServicegraphql import get_config_by_type_and_name
 
 if os.path.exists(".env"):
     load_dotenv()
 
+
+def build_skill_repo_name(name: str | None) -> str:
+    if not name or not isinstance(name, str):
+        return ""
+
+    words = [word for word in name.split() if word]
+    if len(words) <= 1:
+        return words[0] if words else ""
+
+    return "".join(word[:1].upper() + word[1:] for word in words)
+
+
+def build_skill_repo_identifier(organization: str | None, name: str | None) -> str:
+    repo_name = build_skill_repo_name(name)
+
+    if organization:
+        return f"{organization}/{repo_name}"
+
+    return repo_name
+
 async def create_agent(db_pool, **data):
     try:
         async with db_pool.acquire() as conn:
-            existing = await conn.fetchval( "SELECT agent_id FROM neump.agent WHERE name = $1", data.get("name") )
+            existing = await conn.fetchval( "SELECT agent_id FROM neump.agent WHERE LOWER(name) = LOWER($1)", data.get("name") )
             if existing:
                 return False, None, "Agent already exists"
             
@@ -44,6 +64,87 @@ async def create_agent(db_pool, **data):
         return True, agent_id, None
 
     except Exception as e:
+        return False, None, str(e)
+
+
+async def create_skill(db_pool, **data):
+    try:
+        async with db_pool.acquire() as conn:
+            usage = data.get("usage")
+            usage_json = json.dumps(usage) if usage is not None else json.dumps({"rating": "4.8", "total_runs": "10"})
+
+            skill_id = await conn.fetchval(
+                """
+                INSERT INTO neump.skill (
+                    contribution_id,
+                    name,
+                    description,
+                    type,
+                    version,
+                    publisher,
+                    license,
+                    executable,
+                    domain,
+                    department,
+                    capabilities,
+                    integrations,
+                    published,
+                    active,
+                    status,
+                    repo_url,
+                    branch,
+                    merge_ref,
+                    catalog,
+                    catalog_data,
+                    runtime,
+                    deployed,
+                    usage,
+                    created_by,
+                    updated_by
+                )
+                VALUES (
+                    $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+                    $11,$12,$13,$14,$15,$16,$17,$18,
+                    $19,$20,$21,$22,$23::jsonb,$24,$25
+                )
+                RETURNING id
+                """,
+                data.get("contribution_id"),
+                data.get("name"),
+                data.get("description"),
+                data.get("skill_type"),
+                data.get("version"),
+                data.get("publisher") or data.get("created_by"),
+                data.get("license"),
+                data.get("executable", True),
+                data.get("domain"),
+                data.get("department"),
+                data.get("capabilities"),
+                data.get("integrations"),
+                False,
+                True,
+                "submitted",
+                data.get("repo_url"),
+                data.get("branch"),
+                "",
+                data.get("catalog", []),
+                data.get("catalog_data", []),
+                data.get("runtime"),
+                data.get("skill_type") == "deployed",
+                usage_json,
+                data.get("created_by"),
+                data.get("updated_by") or data.get("created_by"),
+            )
+
+        return True, skill_id, None
+
+    except Exception as e:
+        if getattr(e, "sqlstate", None) == "23505":
+            return False, None, "Skill name already exists"
+
+        if "Skill name" in str(e) and "already exists" in str(e):
+            return False, None, "Skill name already exists"
+
         return False, None, str(e)
     
 async def get_validations_by_names(db_pool, validators: list, department_id: int):
@@ -186,6 +287,82 @@ async def update_review_status( db_pool, agent_id: int, merge_ref: str ) -> bool
         )
 
         return result == "UPDATE 1"
+
+
+async def update_skill_review_status(db_pool, skill_id: int, merge_ref: str, updated_by: str | None = None) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.skill
+            SET status = 'in_review',
+                merge_ref = $1,
+                updated_by = $2,
+                last_updated = now()
+            WHERE id = $3
+            """,
+            merge_ref,
+            updated_by,
+            skill_id,
+        )
+
+        return result == "UPDATE 1"
+
+
+async def update_skill_approve_status(db_pool, skill_id: int, branch: str | None = None, updated_by: str | None = None) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.skill
+            SET status = 'approved',
+                branch = COALESCE($1, branch),
+                merge_ref = '',
+                updated_by = $2,
+                last_updated = now()
+            WHERE id = $3
+            """,
+            branch,
+            updated_by,
+            skill_id,
+        )
+
+        return result == "UPDATE 1"
+
+
+async def update_skill_reject_status(db_pool, skill_id: int, updated_by: str | None = None) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.skill
+            SET status = 'rejected',
+                published = FALSE,
+                merge_ref = '',
+                updated_by = $1,
+                last_updated = now()
+            WHERE id = $2
+            """,
+            updated_by,
+            skill_id,
+        )
+
+        return result == "UPDATE 1"
+
+
+async def update_skill_status(db_pool, skill_id: int, status: str, updated_by: str | None = None) -> bool:
+    async with db_pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE neump.skill
+            SET status = $1,
+                updated_by = $2,
+                last_updated = now()
+            WHERE id = $3
+            """,
+            status,
+            updated_by,
+            skill_id,
+        )
+
+        return result == "UPDATE 1"
     
 
 async def update_approve_status( db_pool, agent_id: int, branch: str ) -> tuple[bool, str | None]:
@@ -296,7 +473,7 @@ async def fetch_combined_status_counts(db_pool, user: dict, statuses: list[str] 
 
     if not (is_admin or is_reviewer):
         filters.append(
-            f"((src.source_type = 'agent' AND src.owner = ${idx}) OR (src.source_type = 'mcp' AND src.owner = ${idx}))"
+            f"((src.source_type = 'agent' AND src.owner = ${idx}) OR (src.source_type = 'mcp' AND src.owner = ${idx}) OR (src.source_type = 'skill' AND src.owner = ${idx}))"
         )
         values.append(enterprise_mail_name)
         idx += 1
@@ -327,6 +504,15 @@ async def fetch_combined_status_counts(db_pool, user: dict, statuses: list[str] 
                 'mcp' AS source_type
             FROM neump.mcp m
             WHERE m.active = TRUE
+
+            UNION ALL
+
+            SELECT
+                s.status AS contribution_status,
+                s.created_by AS owner,
+                'skill' AS source_type
+            FROM neump.skill s
+            WHERE s.active = TRUE
         )
         SELECT
             src.contribution_status,
@@ -365,6 +551,7 @@ async def fetch_combined_department_status_counts(db_pool, user: dict):
             AND (
                 (src.source_type = 'agent' AND src.owner = $1)
                 OR (src.source_type = 'mcp' AND src.owner = $1)
+                OR (src.source_type = 'skill' AND src.owner = $1)
             )
         """
         values.append(enterprise_mail_name)
@@ -388,6 +575,16 @@ async def fetch_combined_department_status_counts(db_pool, user: dict):
                 'mcp' AS source_type
             FROM neump.mcp m
             WHERE m.active = TRUE
+
+            UNION ALL
+
+            SELECT
+                s.department AS department_id,
+                s.status AS contribution_status,
+                s.created_by AS owner,
+                'skill' AS source_type
+            FROM neump.skill s
+            WHERE s.active = TRUE
         )
         SELECT
             src.department_id,
@@ -547,6 +744,96 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
     return result
 
 
+async def fetch_skills_for_contributions(db_pool, user: dict, skill_name: str | None = None, departments: list[str] | None = None, statuses: list[str] | None = None):
+    roles = user.get("roles", []) if isinstance(user, dict) else []
+    email = user.get("email") if isinstance(user, dict) else None
+
+    is_admin = ADMIN in roles
+    is_reviewer = REVIEWER in roles
+
+    enterprise_mail_name = None
+    if email and isinstance(email, str):
+        enterprise_mail_name = email.split("@")[0]
+
+    query = """
+        SELECT
+            s.id,
+            s.contribution_id,
+            s.asset_id,
+            s.name,
+            s.type AS skill_type,
+            s.executable,
+            s.version,
+            s.status AS contribution_status,
+            s.repo_url,
+            s.branch,
+            s.merge_ref,
+            s.publisher,
+            s.department,
+            s.published,
+            s.deployed,
+            s.usage,
+            s.created_by,
+            s.created_at,
+            s.last_updated,
+            d.department_name,
+            CONCAT(
+                FLOOR(EXTRACT(EPOCH FROM (s.last_updated - s.created_at)) / 86400),
+                ' days ',
+                FLOOR((EXTRACT(EPOCH FROM (s.last_updated - s.created_at)) % 86400) / 3600),
+                ' hours'
+            ) AS duration
+        FROM neump.skill s
+        LEFT JOIN neump.department d
+            ON s.department = d.department_id
+        WHERE s.active = TRUE
+    """
+
+    conditions = []
+    values = []
+    idx = 1
+
+    if skill_name:
+        conditions.append(f"s.name ILIKE ${idx}")
+        values.append(f"%{skill_name}%")
+        idx += 1
+
+    if departments:
+        conditions.append(f"d.department_name = ANY(${idx})")
+        values.append(departments)
+        idx += 1
+
+    if statuses:
+        conditions.append(f"s.status = ANY(${idx})")
+        values.append(statuses)
+        idx += 1
+
+    if conditions:
+        query += " AND " + " AND ".join(conditions)
+
+    query += " ORDER BY s.last_updated DESC"
+
+    async with db_pool.acquire() as conn:
+        rows = await conn.fetch(query, *values)
+
+    result = []
+    for row in rows:
+        row_dict = dict(row)
+
+        if is_admin or is_reviewer:
+            row_dict["enabled_for_user"] = True
+        else:
+            row_dict["enabled_for_user"] = (
+                row_dict["created_by"] == enterprise_mail_name
+            )
+
+        row_dict["asset_id"] = row_dict["asset_id"] or f"skill_{row_dict['id']}"
+
+        result.append(row_dict)
+
+    return result
+
+
 async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None = None, departments: list[str] | None = None, statuses: list[str] | None = None):
     roles = user.get("roles", []) if isinstance(user, dict) else []
     email = user.get("email") if isinstance(user, dict) else None
@@ -657,50 +944,25 @@ async def fetch_object_storage_config():
     if isinstance(db_pool, DBConnectionError):
         raise Exception(str(db_pool.error))
 
-    query = """
-        SELECT
-            object_storage_id,
-            storage_type,
-            bucket_name,
-            region,
-            access_key,
-            secret_key,
-            is_active
-        FROM neump.object_storage_config
-        WHERE is_active = TRUE;
-    """
+    storage_config = await get_config_by_type_and_name(db_pool, "OBJECTSTORE", "AWSS3")
 
-    async with db_pool.acquire() as connection:
-        records = await connection.fetch(query)
+    if not storage_config:
+        return []
 
-    object_storage_config = []
-    for r in records:
-        access_key = None
-        secret_key = None
+    config_data = storage_config.get("config_data") or {}
+    secret_data = storage_config.get("secret_data") or {}
 
-        if r["access_key"]:
-            access_key, ok = decrypt_key(r["access_key"])
-            if not ok:
-                raise Exception("Decryption failed for access_key")
-
-        if r["secret_key"]:
-            secret_key, ok = decrypt_key(r["secret_key"])
-            if not ok:
-                raise Exception("Decryption failed for secret_key")
-
-        object_storage_config.append(
-            ObjectStorageConfigModel(
-                object_storage_id=r["object_storage_id"],
-                storage_type=r["storage_type"],
-                bucket_name=r["bucket_name"],
-                region=r["region"],
-                access_key=access_key,
-                secret_key=secret_key,
-                is_active=r["is_active"]
-            )
+    return [
+        ObjectStorageConfigModel(
+            object_storage_id=storage_config.get("id"),
+            storage_type=config_data.get("storage_type"),
+            bucket_name=config_data.get("bucket_name"),
+            region=config_data.get("region"),
+            access_key=secret_data.get("access_key"),
+            secret_key=secret_data.get("secret_key"),
+            is_active=storage_config.get("is_active", True),
         )
-
-    return object_storage_config
+    ]
 
 
 async def get_active_object_storage_context():
@@ -849,7 +1111,8 @@ async def update_data_object_store(file_path, file_name, updates: dict, update_h
             updated_manifest = _merge_json(existing_manifest, updates)
 
         if isinstance(updated_manifest, dict):
-            updated_manifest["lastUpdated"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            updated_manifest["last_updated"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            updated_manifest.pop("lastUpdated", None)
 
         upload_response = await upload_to_object_store(
             content=updated_manifest,
@@ -891,6 +1154,30 @@ async def fetch_agent_details(db_pool, agent_id: int):
     return dict(row) if row else None
 
 
+async def fetch_skill_details(db_pool, skill_id: int):
+    query = """
+        SELECT
+            id,
+            contribution_id,
+            name,
+            type,
+            executable,
+            repo_url,
+            branch,
+            merge_ref,
+            status,
+            active
+        FROM neump.skill
+        WHERE id = $1
+        LIMIT 1
+    """
+
+    async with db_pool.acquire() as connection:
+        row = await connection.fetchrow(query, skill_id)
+
+    return dict(row) if row else None
+
+
 async def update_agent_runtime_and_status_by_contribution_id(db_pool, contribution_id: str, runtime_name: str, agent_endpoint: str | None = None, has_ui: bool | None = None) -> bool:
     query = """
         UPDATE neump.agent
@@ -922,6 +1209,22 @@ async def activate_agent_contribution(db_pool, agent_id: int) -> bool:
 
     return result == "UPDATE 1"
 
+
+async def activate_skill_contribution(db_pool, skill_id: int, updated_by: str | None = None) -> bool:
+    query = """
+        UPDATE neump.skill
+        SET published = TRUE,
+            deployed = TRUE,
+            updated_by = $1,
+            last_updated = now()
+        WHERE id = $2
+    """
+
+    async with db_pool.acquire() as connection:
+        result = await connection.execute(query, updated_by, skill_id)
+
+    return result == "UPDATE 1"
+
 async def get_contribution_id_by_agent_id(db_pool, agent_id: int):
     async with db_pool.acquire() as conn:
         row = await conn.fetchrow(
@@ -939,126 +1242,33 @@ async def get_contribution_id_by_agent_id(db_pool, agent_id: int):
         return str(row["contribution_id"])
 
 
-async def fetch_secret_store_tools():
-    secret_store_url = os.getenv("SECRET_STORE_MCP_URL")
-    if not secret_store_url:
-        raise RuntimeError("SECRET_STORE_MCP_URL is not configured")
+async def get_scm_config_from_app_config(pool):
+    scm = await get_config_by_type_and_name(pool, "SCM", "GITLAB")
 
-    mcp_servers = {
-        "MCP_STORE": {
-            "url": f"{secret_store_url}",
-            "transport": "streamable_http"
-        }
+    if not scm:
+        raise ValueError("SCM config not found")
+
+    scm_config_data = scm.get("config_data") or {}
+    scm_secret_data = scm.get("secret_data") or {}
+
+    repo_url = scm_config_data.get("repo_url")
+    organization = scm_config_data.get("organization")
+    token_name = scm_secret_data.get("token")
+    scm_name = scm.get("config_name")
+    scm_type = None
+
+    if scm_name == "GITLAB":
+        scm_type = "gitlab"
+    elif scm_name == "GITHUB_ENTERPRISE":
+        scm_type = "github"
+
+    if not token_name:
+        raise ValueError("Invalid SCM config")
+
+    return {
+        "repo_url": repo_url,
+        "organization": organization,
+        "token_name": token_name,
+        "scm_name": scm_name,
+        "scm_type": scm_type,
     }
-
-    client = MultiServerMCPClient(mcp_servers)
-    tools_list = await client.get_tools()
-    return tools_list
-
-
-async def fetch_secret_store_config():
-    db_pool = await get_db_pool()
-    if isinstance(db_pool, DBConnectionError):
-        raise Exception(str(db_pool.error))
-
-    query = """
-        SELECT
-            secret_store_id,
-            provider_type,
-            region,
-            access_key,
-            secret_key,
-            kms_key,
-            is_active
-        FROM neump.secret_store_config
-        WHERE is_active = TRUE
-        ORDER BY secret_store_id;
-    """
-
-    async with db_pool.acquire() as connection:
-        records = await connection.fetch(query)
-
-    secret_store_configs = []
-    for r in records:
-        access_key = None
-        secret_key = None
-        kms_key = None
-
-        if r["access_key"]:
-            access_key, ok = decrypt_key(r["access_key"])
-            if not ok:
-                raise Exception("Decryption failed for secret store access_key")
-
-        if r["secret_key"]:
-            secret_key, ok = decrypt_key(r["secret_key"])
-            if not ok:
-                raise Exception("Decryption failed for secret store secret_key")
-
-        if r["kms_key"]:
-            kms_key, ok = decrypt_key(r["kms_key"])
-            if not ok:
-                raise Exception("Decryption failed for secret store kms_key")
-
-        secret_store_configs.append(
-            {
-                "secret_store_id": r["secret_store_id"],
-                "provider_type": r["provider_type"],
-                "region": r["region"],
-                "access_key": access_key,
-                "secret_key": secret_key,
-                "kms_key": kms_key,
-                "is_active": r["is_active"],
-            }
-        )
-
-    return secret_store_configs
-
-
-async def get_encoded_secret_store_credentials():
-    secret_store_configs = await fetch_secret_store_config()
-    if not secret_store_configs:
-        raise RuntimeError("No active secret store config found")
-
-    secret_store = secret_store_configs[0]
-    credentials = {
-        "access_key": secret_store.get("access_key"),
-        "secret_key": secret_store.get("secret_key"),
-        "region": secret_store.get("region"),
-        "kms_key_id": secret_store.get("kms_key"),
-    }
-
-    if not credentials["access_key"] or not credentials["secret_key"] or not credentials["region"] or not credentials["kms_key_id"]:
-        raise RuntimeError("Secret store credentials are incomplete")
-
-    return base64.b64encode(json.dumps(credentials).encode()).decode()
-
-
-async def create_secret_in_store(name: str, key_pairs: dict):
-    tools_list = await fetch_secret_store_tools()
-    tools = {tool.name: tool for tool in tools_list}
-
-    if "create_secret" not in tools:
-        raise RuntimeError("create_secret tool not found")
-
-    return await tools["create_secret"].ainvoke(
-        {
-            "credentials": await get_encoded_secret_store_credentials(),
-            "name": name,
-            "key_pairs": key_pairs,
-        }
-    )
-
-
-async def fetch_secret_from_store(name: str):
-    tools_list = await fetch_secret_store_tools()
-    tools = {tool.name: tool for tool in tools_list}
-
-    if "fetch_secrets" not in tools:
-        raise RuntimeError("fetch_secrets tool not found")
-
-    return await tools["fetch_secrets"].ainvoke(
-        {
-            "credentials": await get_encoded_secret_store_credentials(),
-            "name": name,
-        }
-    )

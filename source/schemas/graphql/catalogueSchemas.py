@@ -182,7 +182,8 @@ class Skill(ObjectType):
 class FetchSkillOutput(ObjectType):
     status_code = Int()
     status_message = String()
-    data = List(Skill)
+    total_count = Int()
+    data = List(GenericScalar)
     
 class FeaturedAsset(ObjectType):
     agent = List(lambda: Agent)
@@ -195,3 +196,9 @@ class FeaturedAssetsOutput(ObjectType):
     status_code = Int()
     status_message = String()
     data = Field(FeaturedAsset)
+
+class FetchDataProductsOutput(ObjectType):
+    status_code = Int()
+    status_message = String()
+    total_count = Int()
+    data = List(GenericScalar)

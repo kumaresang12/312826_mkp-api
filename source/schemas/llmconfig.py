@@ -12,7 +12,6 @@ class LlmconfigCreate(BaseModel):
 class LlmconfigGet(BaseModel):
     llm_id: int
     agent_orchestrator_name: str
-    provider: str
     model: str
     model_description: Optional[str] = None
     endpoint: Optional[str] = None

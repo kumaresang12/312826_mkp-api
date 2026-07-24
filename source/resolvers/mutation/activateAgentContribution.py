@@ -7,13 +7,13 @@ from services.contributeService import (
     activate_agent_contribution,
     fetch_agent_details,
     fetch_from_object_store,
+    get_scm_config_from_app_config,
 )
 from services.manifestDetailsService import extract_activation_manifest_details, decode_configmap_values
 from services.customRunDeployContribution import deploy_chart_from_repo
 from services.createAgentEmbeddingsService import create_agent_embeddings
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, REVIEWER
-from services.fetchSCMConfigService import fetch_scm_config
 
 
 class ActivateAgentContributionMutation(Mutation):
@@ -38,14 +38,9 @@ class ActivateAgentContributionMutation(Mutation):
                     status_message="Agent not found",
                 )
 
-            scm_details = await fetch_scm_config()
-            scm = scm_details[0]
+            scm = await get_scm_config_from_app_config(db_pool)
 
             repo_name = (agent.get("repo_url")).split("/gitlab/")[1]
-
-            contribution_id = str(agent.get("contribution_id"))
-            file_path = f"contribution/agent/{contribution_id}/manifest/manifest.json"
-            manifest_raw = await fetch_from_object_store(file_path=file_path, file_name="manifest.json")
 
             deployed = await deploy_chart_from_repo(
                 payload={
@@ -53,9 +48,9 @@ class ActivateAgentContributionMutation(Mutation):
                     "namespace": kwargs["namespace"],
                     "repo": repo_name,
                     "branch": agent.get("branch"),
-                    "token": scm.token_name,
-                    "base_url": scm.repo_url,
-                    "secret_name": f"agent-{contribution_id}",
+                    "token": scm["token_name"],
+                    "base_url": scm["repo_url"],
+                    "secret_name": f"riaimkp/{os.getenv('ENVIRONMENT')}/agent/authentication/{agent_id}",
                 }
             )
 
@@ -65,19 +60,32 @@ class ActivateAgentContributionMutation(Mutation):
                     status_message="Failed to deploy helm",
                 )
 
-            updated = await activate_agent_contribution(db_pool, agent_id)
+            if os.getenv('SERVER_MODE') == "production":
+                contribution_id = str(agent.get("contribution_id"))
+                file_path = f"contribution/agent/{contribution_id}/manifest/manifest.json"
+                manifest_raw = await fetch_from_object_store(file_path=file_path, file_name="manifest.json")
+                if not manifest_raw:
+                    return ActivateAgentContributionResponseSchema(
+                        status_code=500,
+                        status_message="Manifest not found for agent contribution",
+                    )
 
+                embedding_response = await create_agent_embeddings({
+                    "asset_id": f"agent_{agent_id}",
+                    "manifest": manifest_raw,
+                })
+                if embedding_response.get("status_code") == 1:
+                    return ActivateAgentContributionResponseSchema(
+                        status_code=500,
+                        status_message=embedding_response.get("status_message") or "Embedding creation failed",
+                    )
+
+            updated = await activate_agent_contribution(db_pool, agent_id)
             if not updated:
                 return ActivateAgentContributionResponseSchema(
                     status_code=500,
                     status_message="Failed to activate agent contribution",
                 )
-
-            if os.getenv('SERVER_MODE') == "production" and updated:
-                await create_agent_embeddings({
-                    "asset_id": f"agent_{agent_id}",
-                    "manifest": manifest_raw,
-                })
 
             return ActivateAgentContributionResponseSchema(
                 status_code=200,

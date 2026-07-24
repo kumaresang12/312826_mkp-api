@@ -9,13 +9,13 @@ from services.awsAgentAuthentication import (
     apply_secret_reference_to_db_data,
 )
 
-async def _hydrate_secret_fields(result: dict) -> dict:
+async def _hydrate_secret_fields(pool: Pool, result: dict) -> dict:
     secret_name = get_secret_name_from_row(result)
 
     if not secret_name:
         return result
 
-    secret_result = await retrieve_agent_auth_secret(secret_name)
+    secret_result = await retrieve_agent_auth_secret(pool, secret_name)
 
     if secret_result["success"]:
         result.update(secret_result["data"])
@@ -35,7 +35,7 @@ async def get_all_agent_authentications(pool: Pool):
 
         for row in rows:
             result = dict(row)
-            result = await _hydrate_secret_fields(result)
+            result = await _hydrate_secret_fields(pool, result)
             results.append(result)
 
         return results
@@ -53,10 +53,9 @@ async def get_agent_authentication_by_id(pool: Pool, agent_authentication_id: in
             return None
 
         result = dict(row)
-        return await _hydrate_secret_fields(result)
+        return await _hydrate_secret_fields(pool, result)
 
 async def create_agent_authentication(pool: Pool, data: dict):
-
     auth_type = data["auth_type"]
     secret_fields = extract_secret_fields_by_auth_type(data)
     db_data = remove_all_secret_fields(data)
@@ -87,8 +86,9 @@ async def create_agent_authentication(pool: Pool, data: dict):
             secret_name = build_agent_auth_secret_name(agent_authentication_id)
 
             secret_result = await store_agent_auth_secret(
-                secret_name=secret_name,
-                secret_data=secret_fields,
+                pool,
+                secret_name,
+                secret_fields,
             )
 
             if not secret_result["success"]:
@@ -126,6 +126,7 @@ async def update_agent_authentication(pool: Pool, agent_authentication_id: int, 
         async with conn.transaction():
             current = await conn.fetchrow("""
                 SELECT agent_authentication_id,
+                       agent_id,
                        auth_type,
                        username,
                        password,
@@ -180,11 +181,12 @@ async def update_agent_authentication(pool: Pool, agent_authentication_id: int, 
             })
 
             if secret_fields:
-                secret_name = existing_secret_name or build_agent_auth_secret_name(agent_authentication_id)
+                secret_name = build_agent_auth_secret_name(agent_authentication_id)
 
                 secret_result = await store_agent_auth_secret(
-                    secret_name=secret_name,
-                    secret_data=secret_fields,
+                    pool,
+                    secret_name,
+                    secret_fields,
                 )
 
                 if not secret_result["success"]:
@@ -232,4 +234,4 @@ async def get_auth_by_agent_name(db_pool, agent_name):
             return None
 
         result = dict(row)
-        return await _hydrate_secret_fields(result)
+        return await _hydrate_secret_fields(db_pool, result)

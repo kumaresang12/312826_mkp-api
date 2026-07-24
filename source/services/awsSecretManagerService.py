@@ -23,47 +23,12 @@ import base64
 import logging
 
 from fastmcp import Client
-from services.encryption.encryptionData import decrypt_key
 
 logger = logging.getLogger(__name__)
 
 _DEFAULT_PREFIX = "container-registry/"
 _DEFAULT_REGION = "us-east-1"
 _DEFAULT_MCP_URL = "http://secretstoremcp.ethan.svc.cluster.local:9000/secretstoremcp"
-
-
-def _normalize_b64(value: str) -> str:
-    """
-    Restore base64 padding that may have been stripped during transport
-    (Postman/GraphQL/JSON serializers commonly drop trailing '=' characters,
-    which then breaks ``base64.urlsafe_b64decode`` with 'Invalid data').
-    Also normalises any standard-base64 characters to the urlsafe alphabet
-    used by ``encryptionData.encrypt_key``.
-    """
-    if not isinstance(value, str):
-        return value
-    v = value.strip().replace("+", "-").replace("/", "_")
-    pad = (-len(v)) % 4
-    if pad:
-        v += "=" * pad
-    return v
-
-
-def _decrypt_credential(value: str, field_name: str) -> tuple[str, str | None]:
-    """
-    Attempt to AES-GCM decrypt a credential using the local ENCRYPTION_KEY.
-    Returns (plaintext, None) on success, or (original_value, error_msg) on failure.
-    The fallback to the original value ensures that if a plaintext credential is
-    passed by mistake the MCP call still proceeds, but the error is surfaced.
-    """
-    # Re-pad the urlsafe-base64 token before decrypting. Trailing '=' characters
-    # are frequently stripped in transit, which would otherwise cause decrypt_key
-    # to fail with the misleading 'Invalid data' message.
-    normalized = _normalize_b64(value)
-    plaintext, ok = decrypt_key(normalized)
-    if not ok:
-        return value, f"Could not decrypt {field_name}: {plaintext}"
-    return plaintext, None
 
 
 def _ensure_sse_url(url: str) -> str:
@@ -212,8 +177,8 @@ async def store_registry_secret(
             "secret_name": secret_name,
         }
 
-    # The credentials have already been decrypted by the GraphQL mutation layer 
-    # before validation, so they arrive here as plaintext.
+    # Credentials arrive as plaintext directly from the GraphQL mutation layer.
+    # The MCP server is responsible for KMS-based envelope encryption.
     key_pairs = {
         "registry_server": registry_server,
         "registry_type": registry_type,
