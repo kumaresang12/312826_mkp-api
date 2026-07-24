@@ -50,22 +50,33 @@ class ActivateSkillContributionMutation(Mutation):
                 )
 
             contribution_id = str(skill.get("contribution_id"))
-            file_path = f"contribution/skill/{contribution_id}/manifest/manifest.json"
-            manifest_raw = await fetch_from_object_store(file_path=file_path, file_name="manifest.json")
+
+            if os.getenv("SERVER_MODE") == "production":
+                file_path = f"contribution/skill/{contribution_id}/manifest/manifest.json"
+                manifest_raw = await fetch_from_object_store(file_path=file_path, file_name="manifest.json")
+                if not manifest_raw:
+                    return ActivateSkillContributionResponseSchema(
+                        status_code=500,
+                        status_message="Manifest not found for skill contribution",
+                    )
+
+                embedding_response = await create_agent_embeddings(
+                    {
+                        "asset_id": f"skill_{skill_id}",
+                        "manifest": manifest_raw,
+                    }
+                )
+                if embedding_response.get("status_code") == 1:
+                    return ActivateSkillContributionResponseSchema(
+                        status_code=500,
+                        status_message=embedding_response.get("status_message") or "Embedding creation failed",
+                    )
 
             updated = await activate_skill_contribution(db_pool, skill_id, updated_by=updated_by)
             if not updated:
                 return ActivateSkillContributionResponseSchema(
                     status_code=500,
                     status_message="Failed to activate skill contribution",
-                )
-
-            if os.getenv("SERVER_MODE") == "production":
-                await create_agent_embeddings(
-                    {
-                        "asset_id": f"skill_{skill_id}",
-                        "manifest": manifest_raw,
-                    }
                 )
 
             return ActivateSkillContributionResponseSchema(
