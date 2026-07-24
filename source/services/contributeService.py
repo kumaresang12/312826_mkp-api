@@ -187,14 +187,14 @@ async def create_skill(db_pool, **data):
 async def create_plugin(db_pool, **data):
     query = """
         INSERT INTO neump.plugin (
-            contribution_id, name, description, type, version, publisher, provider, license,
-            domain, department, capabilities, integrations, published, active, status,
+            contribution_id, name, description, type, version, publisher, platform, license,
+            domain, department, capabilities, published, active, status,
             repo_url, branch, merge_ref, catalog, catalog_data, usage, created_by, updated_by
         )
         VALUES (
             $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
             $11,$12,$13,$14,$15,$16,$17,$18,
-            $19,$20,$21::jsonb,$22,$23
+            $19,$20::jsonb,$21,$22
         )
         RETURNING id
     """
@@ -202,8 +202,8 @@ async def create_plugin(db_pool, **data):
     try:
         values = (
             data.get("contribution_id"), data.get("name"), data.get("description"), data.get("plugin_type"),
-            data.get("version"), data.get("publisher") or data.get("created_by"), data.get("provider"), data.get("license"),
-            data.get("domain"), data.get("department"), data.get("capabilities"), data.get("integrations"),
+            data.get("version"), data.get("publisher") or data.get("created_by"), data.get("platform"), data.get("license"),
+            data.get("domain"), data.get("department"), data.get("capabilities"),
             False, True, "submitted", data.get("repo_url"), data.get("branch"), "",
             data.get("catalog", []), data.get("catalog_data", []), json.dumps(data["usage"]),
             data.get("created_by"), data.get("updated_by") or data.get("created_by"),

@@ -9,4 +9,3 @@ class SavePluginContributionOutputSchema(graphene.ObjectType):
     plugin_id = graphene.Int()
     repo_url = graphene.String()
     branch = graphene.String()
-    final_manifest = graphene.JSONString()

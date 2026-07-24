@@ -365,7 +365,7 @@ class ValidatePluginContributionMutation(Mutation):
         plugin_id = NonNull(Int)
         repository_url = NonNull(String)
         branch = NonNull(String)
-        provider = NonNull(String)
+        platform = NonNull(String)
 
     Output = ValidatePluginOutputSchema
 
@@ -376,29 +376,29 @@ class ValidatePluginContributionMutation(Mutation):
         try:
             repository_url = (kwargs.get("repository_url") or "").strip()
             branch = (kwargs.get("branch") or "").strip()
-            provider = (kwargs.get("provider") or "").strip()
+            platform = (kwargs.get("platform") or "").strip()
             plugin_id = kwargs.get("plugin_id")
-            normalized_provider = provider.lower()
-            provider_compatible = normalized_provider == "claude"
+            normalized_platform = platform.lower()
+            platform_compatible = normalized_platform == "claude"
             user = info.context.get("user") if info and info.context else {}
             updated_by = (
                 user.get("username")
                 or ((user.get("email") or "").split("@")[0] if isinstance(user, dict) else None)
             ) if isinstance(user, dict) else None
 
-            if not provider_compatible:
+            if not platform_compatible:
                 return ValidatePluginOutputSchema(
                     status_code=400,
-                    status_message="Provider not supported. Supported provider: claude",
+                    status_message="Platform not supported. Supported platform: claude",
                     result="NOT READY",
-                    provider=provider,
-                    provider_compatible=False,
+                    platform=platform,
+                    platform_compatible=False,
                     components=[],
                     failures=[
                         PluginValidationItem(
-                            section="Provider",
+                            section="Platform",
                             status="failed",
-                            message=f"Provider '{provider}' is not supported. Supported provider: claude",
+                            message=f"Platform '{platform}' is not supported. Supported platform: claude",
                         )
                     ],
                     warnings=[],
@@ -410,13 +410,12 @@ class ValidatePluginContributionMutation(Mutation):
                     status_code=400,
                     status_message="repository_url is required",
                     result="NOT READY",
-                    provider=provider,
-                    provider_compatible=False,
+                    platform=platform,
+                    platform_compatible=False,
                     components=[],
                     failures=[PluginValidationItem(section="Request", status="failed", message="repository_url is required")],
                     warnings=[],
                     validation_report=json.dumps({}),
-                    manifest=None,
                 )
 
             if not branch:
@@ -424,13 +423,12 @@ class ValidatePluginContributionMutation(Mutation):
                     status_code=400,
                     status_message="branch is required",
                     result="NOT READY",
-                    provider=provider,
-                    provider_compatible=False,
+                    platform=platform,
+                    platform_compatible=False,
                     components=[],
                     failures=[PluginValidationItem(section="Request", status="failed", message="branch is required")],
                     warnings=[],
                     validation_report=json.dumps({}),
-                    manifest=None,
                 )
 
             db_pool = await get_db_pool()
@@ -443,13 +441,12 @@ class ValidatePluginContributionMutation(Mutation):
                     status_code=404,
                     status_message="Plugin contribution not found",
                     result="NOT READY",
-                    provider=provider,
-                    provider_compatible=provider_compatible,
+                    platform=platform,
+                    platform_compatible=platform_compatible,
                     components=[],
                     failures=[PluginValidationItem(section="Request", status="failed", message="Plugin contribution not found")],
                     warnings=[],
                     validation_report=json.dumps({}),
-                    manifest=None,
                 )
 
             plugin_contribution_id = str(plugin.get("contribution_id") or "").strip()
@@ -458,13 +455,12 @@ class ValidatePluginContributionMutation(Mutation):
                     status_code=400,
                     status_message="Plugin contribution_id not found",
                     result="NOT READY",
-                    provider=provider,
-                    provider_compatible=provider_compatible,
+                    platform=platform,
+                    platform_compatible=platform_compatible,
                     components=[],
                     failures=[PluginValidationItem(section="Request", status="failed", message="Plugin contribution_id not found")],
                     warnings=[],
                     validation_report=json.dumps({}),
-                    manifest=None,
                 )
 
             scm = await get_scm_config_from_app_config(db_pool)
@@ -476,13 +472,12 @@ class ValidatePluginContributionMutation(Mutation):
                     status_code=500,
                     status_message="SCM configuration not found",
                     result="NOT READY",
-                    provider=provider,
-                    provider_compatible=provider_compatible,
+                    platform=platform,
+                    platform_compatible=platform_compatible,
                     components=[],
                     failures=[PluginValidationItem(section="Repository", status="failed", message="SCM configuration not found")],
                     warnings=[],
                     validation_report=json.dumps({}),
-                    manifest=None,
                 )
 
             mcp_servers = {
@@ -555,13 +550,12 @@ class ValidatePluginContributionMutation(Mutation):
                     status_code=500,
                     status_message=f"Failed to update manifest in object store: {str(e)}",
                     result="NOT READY",
-                    provider=provider,
-                    provider_compatible=provider_compatible,
+                    platform=platform,
+                    platform_compatible=platform_compatible,
                     components=[],
                     failures=[PluginValidationItem(section="Repository", status="failed", message=f"Failed to update manifest in object store: {str(e)}")],
                     warnings=[],
                     validation_report=json.dumps(validation.get("sections", [])),
-                    manifest=json.dumps({"validation": manifest_update}),
                 )
 
             updated = await update_plugin_status(
@@ -576,13 +570,12 @@ class ValidatePluginContributionMutation(Mutation):
                     status_code=500,
                     status_message="Failed to update plugin validation status",
                     result="NOT READY",
-                    provider=provider,
-                    provider_compatible=provider_compatible,
+                    platform=platform,
+                    platform_compatible=platform_compatible,
                     components=[],
                     failures=[PluginValidationItem(section="Repository", status="failed", message="Failed to update plugin validation status")],
                     warnings=[],
                     validation_report=json.dumps({}),
-                    manifest=json.dumps({"validation": manifest_update}),
                 )
 
             failures = [
@@ -615,13 +608,12 @@ class ValidatePluginContributionMutation(Mutation):
                 status_code=200,
                 status_message="Plugin validation completed",
                 result=final_result,
-                provider=provider,
-                provider_compatible=provider_compatible,
+                platform=platform,
+                platform_compatible=platform_compatible,
                 components=components,
                 failures=failures,
                 warnings=warnings,
                 validation_report=json.dumps(validation.get("sections", [])),
-                manifest=json.dumps(final_manifest if isinstance(final_manifest, dict) else {"validation": manifest_update}),
             )
 
         except Exception as e:
@@ -630,13 +622,12 @@ class ValidatePluginContributionMutation(Mutation):
                 status_code=500,
                 status_message=f"Plugin validation failed: {str(e)}",
                 result="NOT READY",
-                provider=kwargs.get("provider"),
-                provider_compatible=False,
+                platform=kwargs.get("platform"),
+                platform_compatible=False,
                 components=[],
                 failures=[PluginValidationItem(section="Repository", status="failed", message=str(e))],
                 warnings=[],
                 validation_report=json.dumps([]),
-                manifest=None,
             )
         finally:
             if temp_dir and temp_dir.exists():
@@ -649,13 +640,13 @@ mutation validatePluginContribution {
         pluginId: <plugin_id>
         repositoryUrl: "<repository_url>"
         branch: "<branch>"
-        provider: "claude"
+        platform: "claude"
     ) {
         statusCode
         statusMessage
         result
-        provider
-        providerCompatible
+        platform
+        platformCompatible
         components {
             component
             items
@@ -671,7 +662,6 @@ mutation validatePluginContribution {
             message
         }
         validationReport
-        manifest
     }
 }
 '''

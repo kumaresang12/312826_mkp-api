@@ -68,12 +68,10 @@ def _build_final_manifest(
         "description": payload.get("description") or "",
         "version": payload.get("version") or "",
         "publisher": payload.get("publisher") or context_user,
-        "provider": payload.get("provider") or "",
         "license": payload.get("license") or "",
         "domain": domain_names,
         "department": department_name,
         "capabilities": payload.get("capabilities") or [],
-        "integration": payload.get("integrations") or [],
         "usage": manifest_usage,
         "category": category,
         "source": {
@@ -91,7 +89,6 @@ def _build_final_manifest(
     merged_manifest["description"] = merged_manifest.get("description") or payload.get("description") or ""
     merged_manifest["version"] = merged_manifest.get("version") or payload.get("version") or ""
     merged_manifest["publisher"] = merged_manifest.get("publisher") or payload.get("publisher") or context_user
-    merged_manifest["provider"] = merged_manifest.get("provider") or payload.get("provider") or ""
     merged_manifest["assetType"] = "Plugin"
     merged_manifest["lastUpdated"] = now_iso
     merged_manifest["lastUpdatedBy"] = context_user
@@ -116,9 +113,6 @@ def _build_final_manifest(
     if not isinstance(merged_manifest.get("capabilities"), list):
         merged_manifest["capabilities"] = payload.get("capabilities") or []
 
-    if not isinstance(merged_manifest.get("integration"), list):
-        merged_manifest["integration"] = payload.get("integrations") or []
-
     return merged_manifest
 
 
@@ -129,11 +123,10 @@ class SavePluginContributionMutation(Mutation):
         description = String()
         version = NonNull(String)
         license = String()
-        provider = String()
+        platform = String()
         department = Int()
         domain = List(Int)
         capabilities = List(String)
-        integrations = List(String)
         catalog = List(Int)
         catalog_data = List(Int)
         manifest = NonNull(JSONString)
@@ -149,7 +142,6 @@ class SavePluginContributionMutation(Mutation):
             "plugin_id": None,
             "repo_url": None,
             "branch": None,
-            "final_manifest": None,
         },
     )
     async def mutate(self, info, **kwargs):
@@ -169,12 +161,12 @@ class SavePluginContributionMutation(Mutation):
                     plugin_id=None,
                     repo_url=None,
                     branch=None,
-                    final_manifest=None,
                 )
 
             kwargs["created_by"] = context_user
             kwargs["updated_by"] = context_user
             kwargs["publisher"] = context_user
+            kwargs["provider"] = kwargs.get("platform")
 
             db_pool = await get_db_pool()
             if isinstance(db_pool, DBConnectionError):
@@ -190,7 +182,6 @@ class SavePluginContributionMutation(Mutation):
                     plugin_id=None,
                     repo_url=None,
                     branch=None,
-                    final_manifest=None,
                 )
             repo_url = None
             feature_branch = None
@@ -242,7 +233,6 @@ class SavePluginContributionMutation(Mutation):
                     plugin_id=None,
                     repo_url=None,
                     branch=None,
-                    final_manifest=None,
                 )
 
             repo_url = repo_details["data"]["repo"].get("url")
@@ -257,7 +247,6 @@ class SavePluginContributionMutation(Mutation):
                     plugin_id=None,
                     repo_url=None,
                     branch=None,
-                    final_manifest=None,
                 )
 
             manifest = kwargs.get("manifest", {})
@@ -289,7 +278,6 @@ class SavePluginContributionMutation(Mutation):
                     plugin_id=None,
                     repo_url=None,
                     branch=None,
-                    final_manifest=None,
                 )
 
             department_name = await fetch_department_name(db_pool, kwargs.get("department"))
@@ -324,7 +312,6 @@ class SavePluginContributionMutation(Mutation):
                     plugin_id=None,
                     repo_url=None,
                     branch=None,
-                    final_manifest=None,
                 )
 
             return SavePluginContributionOutputSchema(
@@ -347,8 +334,7 @@ class SavePluginContributionMutation(Mutation):
                 contribution_id=None,
                 plugin_id=None,
                 repo_url=None,
-                branch=None,
-                final_manifest=None,
+                    branch=None,
             )
 
 
@@ -360,11 +346,10 @@ mutation savePluginContribution {
         description: "Plugin contribution"
         version: "1.0.0"
         license: "MIT"
-        provider: "OpenAI"
+        platform: "Claude"
         department: 1
         domain: [1, 2]
         capabilities: ["Text Processing", "Validation"]
-        integrations: ["Agent Hub"]
         catalog: [1]
         catalogData: [10]
         manifest: "{\"assetType\":\"Plugin\",\"version\":\"1.0.0\"}"
@@ -376,7 +361,6 @@ mutation savePluginContribution {
         pluginId
         repoUrl
         branch
-        finalManifest
     }
 }
 '''
