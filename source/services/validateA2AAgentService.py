@@ -16,6 +16,7 @@ from services.encryption.encryptionData import decrypt_key
 from services.mcpOnlyValidatorService import fetch_oauth_token
 from langchain_openai import AzureChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
+from litellm import acompletion
 
 VALID_TASK_STATES = {
     "submitted",
@@ -193,7 +194,7 @@ async def fetch_llm_config():
             print(f"Database pool error: {str(db_pool)}")
             return None
 
-        llm_config = await get_config_by_type_and_name(db_pool, "LLM", "AZUREOPENAI")
+        llm_config = await get_config_by_type_and_name(db_pool, "LLM", "LITELLM")
 
         if not llm_config:
             print("Azure OpenAI configuration not found in the configuration store.")
@@ -279,20 +280,30 @@ Be direct and technical but focus on practical fixes the user can implement.
         secret_data = llm_config.get("secret_data") or {}
 
         api_key = secret_data.get("token")
+        endpoint = config_data.get("endpoint")
+        model = config_data.get("model")
 
-        llm = AzureChatOpenAI(
-            azure_endpoint=config_data.get("endpoint"),
+        response = await acompletion(
+            model=model,
+            api_base=endpoint,
             api_key=api_key,
-            azure_deployment=config_data.get("model"),
-            api_version=config_data.get("version") or "2024-02-15-preview",
             temperature=0,
+            messages=[
+                {   
+                    "role": "system",
+                    "content": (
+                        "You are an expert A2A protocol troubleshooter "
+                        "helping users fix agent validation errors."
+                    ),
+                },
+                {   
+                    "role": "user",
+                    "content": prompt,
+                },
+            ],
         )
 
-        system_msg = SystemMessage(content="You are an expert A2A protocol troubleshooter helping users fix agent validation errors.")
-        human_msg = HumanMessage(content=prompt)
-
-        response_msg = llm.invoke([system_msg, human_msg])
-        return response_msg.content if hasattr(response_msg, "content") else str(response_msg)
+        return response.choices[0].message.content
 
     except Exception as exc:
         # If LLM analysis fails, log but don't fail the entire validation
