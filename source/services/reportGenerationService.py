@@ -413,7 +413,6 @@ async def generate_a2a_report_from_manifest_and_contribution(
         return {
             "status_code": 400,
             "status_message": "contribution_id is required",
-            "validation_response": None,
             "report": None,
         }
 
@@ -422,7 +421,6 @@ async def generate_a2a_report_from_manifest_and_contribution(
         return {
             "status_code": 400,
             "status_message": manifest_result.get("status_message", "Failed to fetch manifest from object store"),
-            "validation_response": None,
             "report": None,
         }
 
@@ -431,7 +429,6 @@ async def generate_a2a_report_from_manifest_and_contribution(
         return {
             "status_code": 400,
             "status_message": "Manifest file must be a JSON object",
-            "validation_response": None,
             "report": None,
         }
 
@@ -468,10 +465,6 @@ async def generate_a2a_report_from_manifest_and_contribution(
         return {
             "status_code": 500,
             "status_message": "Report generated but failed to upload to object store",
-            "validation_response": {
-                "validation_response": validation_response,
-                "upload_error": str(exc),
-            },
             "report": report,
             "report_name": report_file_name,
         }
@@ -479,7 +472,6 @@ async def generate_a2a_report_from_manifest_and_contribution(
     return {
         "status_code": validation_response.get("status_code", 500),
         "status_message": validation_response.get("status_message", "Validation failed"),
-        "validation_response": validation_response,
         "report": report,
         "report_name": report_file_name,
     }
