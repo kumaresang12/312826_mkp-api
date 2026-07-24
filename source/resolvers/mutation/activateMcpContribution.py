@@ -33,6 +33,7 @@ class ActivateMcpContribution(graphene.Mutation):
             user = info.context.get("user")
             user_email = user.get("email") if isinstance(user, dict) else None
             enterprise_mail_name = user_email.split("@")[0] if user_email and "@" in user_email else None
+            row = None
 
             db_pool = await get_db_pool()
             if isinstance(db_pool, DBConnectionError):
@@ -41,7 +42,7 @@ class ActivateMcpContribution(graphene.Mutation):
             async with db_pool.acquire() as connection:
                 current = await connection.fetchrow(
                     """
-                    SELECT id, contribution_id, status, active
+                    SELECT id, contribution_id, asset_id, status, active
                     FROM neump.get_mcp_by_id($1)
                     LIMIT 1
                     """,
@@ -65,6 +66,33 @@ class ActivateMcpContribution(graphene.Mutation):
                         data=UpdateMcpContributionData(mcp_details=[]),
                     )
 
+                if os.getenv('SERVER_MODE') == "production":
+                    manifest_path_id = current.get("contribution_id") or current.get("asset_id")
+                    embedding_asset_id = current.get("asset_id") or current.get("contribution_id")
+                    manifest = await fetch_from_object_store(
+                        file_name="manifest.json",
+                        file_path=f"contribution/mcp/{manifest_path_id}/manifest/manifest.json"
+                    )
+
+                    if not manifest:
+                        return UpdateMcpContributionOutput(
+                            status="failed",
+                            status_message="Manifest not found for MCP contribution",
+                            data=UpdateMcpContributionData(mcp_details=[]),
+                        )
+
+                    embedding_response = await create_agent_embeddings({
+                        "asset_id": embedding_asset_id,
+                        "manifest": manifest,
+                    })
+
+                    if embedding_response.get("status_code") == 1:
+                        return UpdateMcpContributionOutput(
+                            status="failed",
+                            status_message=embedding_response.get("status_message") or "Embedding creation failed",
+                            data=UpdateMcpContributionData(mcp_details=[]),
+                        )
+
                 row = await connection.fetchrow(
                     """
                     SELECT id, contribution_id, asset_id, name, type, version, publisher, status, published, deployed, updated_by
@@ -81,24 +109,6 @@ class ActivateMcpContribution(graphene.Mutation):
                     True,
                     enterprise_mail_name,
                 )
-
-                if row and os.getenv('SERVER_MODE') == "production":
-                    manifest_path_id = current.get("contribution_id") or row["asset_id"]
-                    manifest = await fetch_from_object_store(
-                        file_name="manifest.json",
-                        file_path=f"contribution/mcp/{manifest_path_id}/manifest/manifest.json"
-                    )
-
-                    embedding_response = await create_agent_embeddings({
-                        "asset_id": row["asset_id"],
-                        "manifest": manifest,
-                    })
-                    if embedding_response.get("status_code") == 1:
-                        return UpdateMcpContributionOutput(
-                            status="failed",
-                            status_message=embedding_response.get("status_message") or "Embedding creation failed",
-                            data=UpdateMcpContributionData(mcp_details=[]),
-                        )
 
             if not row:
                 return UpdateMcpContributionOutput(
