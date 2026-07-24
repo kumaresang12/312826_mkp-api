@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.savePluginContributionSchema import SavePluginContributionOutputSchema
 from services.contributeService import (
+    create_plugin,
     upload_to_object_store,
     build_skill_repo_name,
     get_scm_config_from_app_config,
@@ -119,46 +120,6 @@ def _build_final_manifest(
         merged_manifest["integration"] = payload.get("integrations") or []
 
     return merged_manifest
-
-
-async def _create_plugin(db_pool, **data):
-    query = """
-        INSERT INTO neump.plugin (
-            contribution_id, name, description, type, version, publisher, provider, license,
-            domain, department, capabilities, integrations, published, active, status,
-            repo_url, branch, merge_ref, catalog, catalog_data, usage, created_by, updated_by
-        )
-        VALUES (
-            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-            $11,$12,$13,$14,$15,$16,$17,$18,
-            $19,$20,$21::jsonb,$22,$23
-        )
-        RETURNING id
-    """
-
-    try:
-        values = (
-            data.get("contribution_id"), data.get("name"), data.get("description"), data.get("plugin_type"),
-            data.get("version"), data.get("publisher") or data.get("created_by"), data.get("provider"), data.get("license"),
-            data.get("domain"), data.get("department"), data.get("capabilities"), data.get("integrations"),
-            False, True, "submitted", data.get("repo_url"), data.get("branch"), "",
-            data.get("catalog", []), data.get("catalog_data", []), json.dumps(data["usage"]),
-            data.get("created_by"), data.get("updated_by") or data.get("created_by"),
-        )
-
-        async with db_pool.acquire() as conn:
-            plugin_id = await conn.fetchval(query, *values)
-
-        return True, plugin_id, None
-
-    except Exception as e:
-        if getattr(e, "sqlstate", None) == "23505":
-            return False, None, "Plugin name already exists"
-
-        if "Plugin name" in str(e) and "already exists" in str(e):
-            return False, None, "Plugin name already exists"
-
-        return False, None, str(e)
 
 
 class SavePluginContributionMutation(Mutation):
@@ -314,7 +275,7 @@ class SavePluginContributionMutation(Mutation):
                 "usage": manifest.get("usage") if isinstance(manifest, dict) and isinstance(manifest.get("usage"), dict) else usage,
             }
 
-            created, plugin_id, reason = await _create_plugin(
+            created, plugin_id, reason = await create_plugin(
                 db_pool=db_pool,
                 **data,
             )
