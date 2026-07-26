@@ -70,6 +70,8 @@ from schemas.graphql.hierarchyNodeInputSchema import CreateNodeInput
 from schemas.graphql.hierarchyNodeTypeSchema import HierarchyNodeType, HierarchyNodeMutationResponseType
 from schemas.graphql.updateTenantInputSchema import UpdateTenantInput
 from schemas.graphql.updateTenantTypeSchema import UpdateTenantResponseType
+from schemas.graphql.updateNodeInputSchema import UpdateNodeInput
+from schemas.graphql.updateNodeTypeSchema import UpdateNodeResponseType
 
 
 
@@ -216,6 +218,7 @@ from resolvers.mutation.repoDownloadMutation import CloneAndDownloadRepo
 from resolvers.mutation.hierarchyNodeMutation import HierarchyNodeMutation
 from resolvers.mutation.tenantMutation import TenantMutation
 from resolvers.mutation.updateTenantMutation import UpdateTenantMutation
+from resolvers.mutation.updateNodeMutation import UpdateNodeMutation
 
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,TenantHierarchyQuery,graphene.ObjectType):
@@ -330,5 +333,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     manifestLanguageTranslation = ManifestLanguageTranslationMutation.Field()
     cloneAndDownloadRepo = CloneAndDownloadRepo.Field()
     updateTenant = UpdateTenantMutation.Field()
+    updateNode = UpdateNodeMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation)
