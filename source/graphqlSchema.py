@@ -72,6 +72,10 @@ from schemas.graphql.updateTenantInputSchema import UpdateTenantInput
 from schemas.graphql.updateTenantTypeSchema import UpdateTenantResponseType
 from schemas.graphql.updateNodeInputSchema import UpdateNodeInput
 from schemas.graphql.updateNodeTypeSchema import UpdateNodeResponseType
+from schemas.graphql.attachEntityInputSchema import AttachEntityInput
+from schemas.graphql.attachedEntityTypeSchema import AttachedEntityType, AttachEntityResponseType
+from schemas.graphql.detachEntityInputSchema import DetachEntityInput
+from schemas.graphql.detachEntityTypeSchema import DetachEntityResponseType
 
 
 
@@ -219,7 +223,8 @@ from resolvers.mutation.hierarchyNodeMutation import HierarchyNodeMutation
 from resolvers.mutation.tenantMutation import TenantMutation
 from resolvers.mutation.updateTenantMutation import UpdateTenantMutation
 from resolvers.mutation.updateNodeMutation import UpdateNodeMutation
-
+from resolvers.mutation.attachEntityMutation import AttachEntityMutation
+from resolvers.mutation.detachEntityMutation import DetachEntityMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,TenantHierarchyQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -334,5 +339,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     cloneAndDownloadRepo = CloneAndDownloadRepo.Field()
     updateTenant = UpdateTenantMutation.Field()
     updateNode = UpdateNodeMutation.Field()
-
+    attachEntity = AttachEntityMutation.Field()
+    detachEntity = DetachEntityMutation.Field()
 schema = graphene.Schema(query=Query, mutation=Mutation)
