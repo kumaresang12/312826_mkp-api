@@ -42,10 +42,6 @@ class ActivateAgentContributionMutation(Mutation):
 
             repo_name = (agent.get("repo_url")).split("/gitlab/")[1]
 
-            contribution_id = str(agent.get("contribution_id"))
-            file_path = f"contribution/agent/{contribution_id}/manifest/manifest.json"
-            manifest_raw = await fetch_from_object_store(file_path=file_path, file_name="manifest.json")
-
             deployed = await deploy_chart_from_repo(
                 payload={
                     "app_name": agent.get("name"),
@@ -64,19 +60,32 @@ class ActivateAgentContributionMutation(Mutation):
                     status_message="Failed to deploy helm",
                 )
 
-            updated = await activate_agent_contribution(db_pool, agent_id)
+            if os.getenv('SERVER_MODE') == "production":
+                contribution_id = str(agent.get("contribution_id"))
+                file_path = f"contribution/agent/{contribution_id}/manifest/manifest.json"
+                manifest_raw = await fetch_from_object_store(file_path=file_path, file_name="manifest.json")
+                if not manifest_raw:
+                    return ActivateAgentContributionResponseSchema(
+                        status_code=500,
+                        status_message="Manifest not found for agent contribution",
+                    )
 
+                embedding_response = await create_agent_embeddings({
+                    "asset_id": f"agent_{agent_id}",
+                    "manifest": manifest_raw,
+                })
+                if embedding_response.get("status_code") == 1:
+                    return ActivateAgentContributionResponseSchema(
+                        status_code=500,
+                        status_message=embedding_response.get("status_message") or "Embedding creation failed",
+                    )
+
+            updated = await activate_agent_contribution(db_pool, agent_id)
             if not updated:
                 return ActivateAgentContributionResponseSchema(
                     status_code=500,
                     status_message="Failed to activate agent contribution",
                 )
-
-            if os.getenv('SERVER_MODE') == "production" and updated:
-                await create_agent_embeddings({
-                    "asset_id": f"agent_{agent_id}",
-                    "manifest": manifest_raw,
-                })
 
             return ActivateAgentContributionResponseSchema(
                 status_code=200,

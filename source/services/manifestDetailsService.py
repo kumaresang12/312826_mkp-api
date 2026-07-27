@@ -65,6 +65,22 @@ def catalog_policies_manifest_update(manifest: dict, updates: dict) -> dict:
     return manifest
 
 
+def wiki_manifest_update(manifest: dict, updates: dict) -> dict:
+    """
+    Update catalogPolicies.documentation.wiki with uploaded wiki file path.
+    """
+    uploaded_file_path = updates.get("file_path")
+
+    if not uploaded_file_path:
+        return manifest
+
+    catalog_policies = manifest.setdefault("catalogPolicies", {})
+    documentation = catalog_policies.setdefault("documentation", {})
+    documentation["wiki"] = uploaded_file_path
+
+    return manifest
+
+
 def extract_activation_manifest_details(manifest_raw) -> dict:
     manifest = _normalize_manifest_payload(manifest_raw)
 
