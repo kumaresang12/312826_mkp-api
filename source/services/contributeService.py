@@ -1,6 +1,8 @@
 import base64
 from uuid import UUID
 from datetime import datetime, timezone
+from urllib.parse import urlparse
+import re
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchObjectStorageConfigSchema import ObjectStorageConfigModel
 from langchain_mcp_adapters.client import MultiServerMCPClient
@@ -25,6 +27,46 @@ def build_skill_repo_name(name: str | None) -> str:
         return words[0] if words else ""
 
     return "".join(word[:1].upper() + word[1:] for word in words)
+
+
+def _normalize_repo_segment(value: str | None) -> str:
+    if not value or not isinstance(value, str):
+        return ""
+
+    normalized = re.sub(r"[^a-z0-9]+", "", value.strip().lower())
+    return normalized
+
+
+def _normalize_display_name_segment(value: str | None) -> str:
+    if not value or not isinstance(value, str):
+        return ""
+
+    normalized = value.strip().lower()
+    if not normalized:
+        return ""
+
+    if re.search(r"\s", normalized):
+        normalized = re.sub(r"\s+", "", normalized)
+
+    normalized = re.sub(r"[^a-z0-9_-]", "", normalized)
+    return normalized
+
+
+def build_contribution_repo_name(display_name: str | None, asset_type: str | None, app_url: str | None = None) -> str:
+    resolved_app_url = (app_url or os.getenv("APP_URL") or "").strip()
+    app_name = ""
+
+    if resolved_app_url:
+        parsed = urlparse(resolved_app_url)
+        host = (parsed.netloc or parsed.path or "").strip().lower()
+        if host:
+            app_name = host.split(".")[0]
+
+    name_part = _normalize_display_name_segment(display_name)
+    asset_part = _normalize_repo_segment(asset_type)
+    app_part = _normalize_repo_segment(app_name)
+
+    return "_".join([part for part in [app_part, asset_part, name_part] if part])
 
 
 def build_skill_repo_identifier(organization: str | None, name: str | None) -> str:

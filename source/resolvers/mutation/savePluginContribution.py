@@ -11,7 +11,7 @@ from schemas.graphql.savePluginContributionSchema import SavePluginContributionO
 from services.contributeService import (
     create_plugin,
     upload_to_object_store,
-    build_skill_repo_name,
+    build_contribution_repo_name,
     get_scm_config_from_app_config,
     fetch_department_name,
     fetch_domain_names,
@@ -204,7 +204,7 @@ class SavePluginContributionMutation(Mutation):
             repo_details = await create_repo(
                 base_url=base_url,
                 org_name=organization,
-                repo_name=build_skill_repo_name(kwargs["name"]),
+                repo_name=build_contribution_repo_name(kwargs.get("name"), "plugin"),
                 admin_token=token_name.strip(),
                 collaborator_username=kwargs["created_by"],
                 visibility="private",
