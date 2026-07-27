@@ -223,7 +223,9 @@ async def delete_agent_authentication(pool: Pool, agent_authentication_id: int):
 async def get_auth_by_agent_name(db_pool, agent_name):
     async with db_pool.acquire() as conn:
         row = await conn.fetchrow("""
-            SELECT *
+            SELECT agent_authentication_id, agent_type, agent_id, agent_name, auth_type,
+                   username, password, client_id, client_secret, token_endpoint, token,
+                   client_scope, headers, agentcard_endpoint, created_at, updated_at
             FROM neump.agent_authentication
             WHERE agent_name = $1
             ORDER BY updated_at DESC
