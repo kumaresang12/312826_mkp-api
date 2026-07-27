@@ -505,13 +505,13 @@ class ValidatePluginContributionMutation(Mutation):
             validation = _validate_plugin_repository(workspace)
             final_result = validation.get("result", "NOT READY")
             plugin_status = "validated" if final_result == "READY" else "failed"
+            plugin_structure = validation.get("components", [])
 
             now_iso = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
             manifest_update = {
                 "result": final_result,
                 "validated_at": now_iso,
                 "validated_by": updated_by or "system",
-                "report": validation.get("sections", []),
             }
 
             manifest_path = f"contribution/plugin/{plugin_contribution_id}/manifest/manifest.json"
@@ -520,7 +520,10 @@ class ValidatePluginContributionMutation(Mutation):
                 await update_data_object_store(
                     file_path=manifest_path,
                     file_name="manifest.json",
-                    updates={"validation": manifest_update},
+                    updates={
+                        "validation": manifest_update,
+                        "plugin_structure": plugin_structure,
+                    },
                 )
 
                 manifest_raw = await fetch_from_object_store(
