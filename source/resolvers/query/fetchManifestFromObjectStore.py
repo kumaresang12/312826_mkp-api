@@ -13,7 +13,6 @@ async def fetch_manifest_from_object_store(root, info, contribution_id:str):
             file_path= f"contribution/agent/{contribution_id}/manifest/manifest.json",
             file_name="manifest.json", 
         )
-        print("The manifest file is", manifest_file)
         if not manifest_file:
             return FetchManifestFromObjectStoreResponseType(
                 status_code=400,
