@@ -7,64 +7,26 @@
 global:
   neumpapi:
     image: ""
-  config:
-    enable: true
-    KEYCLOAK_CLIENT_ID:                 ""
-    KEYCLOAK_CLIENT_SECRET:             ""
-    KEYCLOAK_REALM:                     ""
-    KEYCLOAK_BASE_URL:                  ""
-    PGSQL_USER:                         ""
-    PGSQL_HOST:                         ""
-    PGSQL_PORT:                         ""
-    PGSQL_DBNAME:                       ""
-    HOST:                               ""
-    MILVUS_HOST:                        ""
-    MILVUS_PORT:                        ""
-    REDIS_PASSWORD:                     ""
-    SERVER_MODE:                        ""
-    AZURE_OPENAI_ENDPOINT:              ""
-    AZURE_OPENAI_API_KEY:               ""
-    AZURE_OPENAI_API_VERSION:           ""
-    AZURE_OPENAI_EMBEDDING_DEPLOYMENT:  ""
-    CLOUDFRONT_KEY_ID:                  ""
-    CLOUDFRONT_DNS:                     ""
-    CLOUDFRONT_COOKIE_EXPIRE_TIME:      ""
-    CLOUDFRONT_DNS_ROOT_DOMAIN:         ""
-    AZURE_OPENAI_MODEL:                 ""
-    MILVUS_COLLECTION:                  ""
-    SCM_MCP_URL:                        ""
-    DB_MCP_URL:                         ""
-    MILVUS_MCP_URL:                     ""
-    STORAGE_MCP_URL:                    ""
-    CLOUDFRONT_COOKIE_PATHS:            ""
-    BASE_PATH:                          ""
-    LANG_AZURE_OPENAI_API_KEY:          ""
-    LANG_AZURE_OPENAI_API_VERSION:      ""
-    LANG_AZURE_OPENAI_DEPLOYMENT:       ""
-    LANG_AZURE_OPENAI_ENDPOINT:         ""
-    SECRET_STORE_MCP_URL:               ""
-    REDIS_URL:                          ""
-    IMAGE_GEN_URL:                      ""
-    IMAGE_REGISTRY_HOST:                ""
-    IMAGE_REGISTRY_USERNAME:            ""
-    IMAGE_REGISTRY_PASSWORD:            ""
-    ENCRYPTION_KEY:                     ""
-    HELMCHART_GEN_URL:                  ""
-    LANGUAGE_TRANSLATE_AGENT_URL:       ""
-    CLOUD_ENVIRONMENT:                  ""
+  config: {}
   secrets:
-    PGSQL_PASS:                         ""
-    CLOUDFRONT_PRIV_KEY:                ""
-    GCP_CREDENTIALS_JSON:               ""
-    AZURE_SUBSCRIPTION_ID:              ""
-    AZURE_TENANT_ID:                    ""
-    AZURE_CLIENT_ID:                    ""
-    AZURE_CLIENT_SECRET:                ""
-    FERNET_KEY:                         ""
-    FOUNDRY_API_KEY:                    ""
-    
+    PGSQL_PASS: ""
+    CLOUDFRONT_PRIV_KEY: ""
+    FERNET_KEY: ""
+    KEYCLOAK_CLIENT_ID: ""
+    KEYCLOAK_CLIENT_SECRET: ""
+    CLOUDFRONT_PRIV_KEY_PATH: ""
+    CLOUDFRONT_KEY_ID: ""
+    CLOUDFRONT_DNS: ""
+    CLOUDFRONT_COOKIE_EXPIRE_TIME: ""
+    CLOUDFRONT_DNS_ROOT_DOMAIN: ""
+    MILVUS_USER: ""
+    MILVUS_PASSWORD: ""
+    ENCRYPTION_KEY: ""
+    IMAGE_REGISTRY_USERNAME: ""
+    IMAGE_REGISTRY_PASSWORD: ""
   rbac:
     create: true
+
 deployment:
   # Annotations to add to deployment
   annotations: {}
@@ -199,52 +161,30 @@ configmap:
     APP_URL: "{{- .Values.env.HOST }}"
     SERVER_MODE: "{{- .Values.env.SERVER_MODE }}"
     KEYCLOAK_REALM: "{{- .Values.env.KEYCLOAK_REALM }}"
-    KEYCLOAK_CLIENT_ID: "{{- .Values.env.KEYCLOAK_CLIENT_ID }}"
-    KEYCLOAK_CLIENT_SECRET: "{{- .Values.env.KEYCLOAK_CLIENT_SECRET }}"
     KEYCLOAK_BASE_URL: "{{- .Values.env.KEYCLOAK_BASE_URL }}"
     KEYCLOAK_REDIRECT_URI: "{{- .Values.env.HOST }}/{{ .Values.env.BASE_PATH }}/marketplace-api/auth/login/callback"
     CALLBACK_URL: "{{- .Values.env.HOST }}/{{ .Values.env.BASE_PATH }}/marketplace-ui/#/"
-    AZURE_OPENAI_API_KEY: "{{- .Values.env.AZURE_OPENAI_API_KEY }}"
-    AZURE_OPENAI_ENDPOINT: "{{- .Values.env.AZURE_OPENAI_ENDPOINT }}"
-    AZURE_OPENAI_DEPLOYMENT: "{{- .Values.env.AZURE_OPENAI_DEPLOYMENT }}"
-    AZURE_OPENAI_API_VERSION: "{{- .Values.env.AZURE_OPENAI_API_VERSION }}"
-    AZURE_OPENAI_MODEL: "{{- .Values.env.AZURE_OPENAI_MODEL }}"
-    AZURE_OPENAI_EMBEDDING_DEPLOYMENT: "{{- .Values.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT }}"
     PGSQL_USER: "{{- .Values.env.PGSQL_USER }}"
     PGSQL_HOST: "{{- .Values.env.PGSQL_HOST }}"
     PGSQL_PORT: "{{- .Values.env.PGSQL_PORT }}"
     PGSQL_DBNAME: "{{- .Values.env.PGSQL_DBNAME }}"
-    CLOUDFRONT_PRIV_KEY_PATH: "/etc/secrets/cloudfront/private_key.pem"
-    CLOUDFRONT_KEY_ID: "{{- .Values.env.CLOUDFRONT_KEY_ID }}"
-    CLOUDFRONT_DNS: "{{- .Values.env.CLOUDFRONT_DNS }}"
-    CLOUDFRONT_COOKIE_EXPIRE_TIME: "{{- .Values.env.CLOUDFRONT_COOKIE_EXPIRE_TIME }}"
-    CLOUDFRONT_DNS_ROOT_DOMAIN: "{{- .Values.env.CLOUDFRONT_DNS_ROOT_DOMAIN }}"
     MILVUS_HOST: "{{- .Values.env.MILVUS_HOST }}"
     MILVUS_PORT: "{{- .Values.env.MILVUS_PORT }}"
-    MILVUS_USER: "{{- .Values.env.MILVUS_USER }}"
-    MILVUS_PASSWORD: "{{- .Values.env.MILVUS_PASSWORD }}"
     MILVUS_COLLECTION: "{{- .Values.env.MILVUS_COLLECTION }}"
-    SCM_MCP_URL: "{{- .Values.env.SCM_MCP_URL }}"
-    DB_MCP_URL: "{{- .Values.env.DB_MCP_URL }}"
-    MILVUS_MCP_URL: "{{- .Values.env.MILVUS_MCP_URL }}"
-    ENCRYPTION_KEY: "{{- .Values.env.ENCRYPTION_KEY }}"
-    STORAGE_MCP_URL: "{{- .Values.env.STORAGE_MCP_URL }}"
+    SCM_MCP_URL: "http://mcpscm.{{ default .Release.Namespace }}.svc.cluster.local:8002/scm"
+    DB_MCP_URL: "http://databasemcp-mcp-server.{{ default .Release.Namespace }}.svc.cluster.local:8020/mcp"
+    MILVUS_MCP_URL: "http://milvus-mcp.{{ default .Release.Namespace }}.svc.cluster.local:8000/messages/"
+    STORAGE_MCP_URL: "http://objectstoremcp.{{ default .Release.Namespace }}.svc.cluster.local:8032/storage"
     CLOUDFRONT_COOKIE_PATHS: "{{- .Values.env.CLOUDFRONT_COOKIE_PATHS }}"
-    SECRET_STORE_MCP_URL: "{{- .Values.env.SECRET_STORE_MCP_URL }}"
+    SECRET_STORE_MCP_URL: "http://secretstoremcp.{{ default .Release.Namespace }}.svc.cluster.local:9000/secretstoremcp"
     BASE_PATH: "{{- .Values.env.BASE_PATH }}"
-    LANG_AZURE_OPENAI_API_KEY: "{{- .Values.env.LANG_AZURE_OPENAI_API_KEY }}"
-    LANG_AZURE_OPENAI_API_VERSION: "{{- .Values.env.LANG_AZURE_OPENAI_API_VERSION }}"
-    LANG_AZURE_OPENAI_DEPLOYMENT: "{{- .Values.env.LANG_AZURE_OPENAI_DEPLOYMENT }}"
-    LANG_AZURE_OPENAI_ENDPOINT: "{{- .Values.env.LANG_AZURE_OPENAI_ENDPOINT }}"
-    REDIS_URL: "{{- .Values.env.REDIS_URL }}"
+    REDIS_URL: "redis://redis.redis.svc.cluster.local:6379"
     REDIS_PASSWORD: "{{- .Values.env.REDIS_PASSWORD }}"
-    IMAGE_GEN_URL: "{{- .Values.env.IMAGE_GEN_URL }}"
+    IMAGE_GEN_URL: "http://imagegen.{{ default .Release.Namespace }}.svc.cluster.local:8000"
     IMAGE_REGISTRY_HOST: "{{- .Values.env.IMAGE_REGISTRY_HOST }}"
-    IMAGE_REGISTRY_USERNAME: "{{- .Values.env.IMAGE_REGISTRY_USERNAME }}"
-    IMAGE_REGISTRY_PASSWORD: "{{- .Values.env.IMAGE_REGISTRY_PASSWORD }}"
-    HELMCHART_GEN_URL: "{{- .Values.env.HELMCHART_GEN_URL }}"
-    LANGUAGE_TRANSLATE_AGENT_URL: "{{- .Values.env.LANGUAGE_TRANSLATE_AGENT_URL }}"
-    ENVIRONMENT: "{{ .Values.env.CLOUD_ENVIRONMENT }}"
+    HELMCHART_GEN_URL: "http://helmgen-stream.{{ default .Release.Namespace }}.svc.cluster.local:8020"
+    LANGUAGE_TRANSLATE_AGENT_URL: "http://language-translation-agent.{{ default .Release.Namespace }}.svc.cluster.local:9000/"
+    ENVIRONMENT: "{{- .Values.env.ENVIRONMENT }}"
 
 secrets:
   create: true
@@ -278,6 +218,15 @@ servicePorts:
     targetPort: 8030
     protocol: TCP
     name: "neumpapi"
+
+networkpolicy:
+  create: false
+
+############PodDisruptionBudget Values##############
+
+pdb:
+  enabled: false
+  minAvailable: 1
 
 ###########Ingress Values##############
 

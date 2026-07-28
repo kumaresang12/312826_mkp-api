@@ -61,10 +61,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ include "common.configmapName" . }}
-            {{- if .Values.global.secrets }}
             - secretRef:
                 name: {{ include "common.name" . }}-secrets
-            {{- end }}
           volumeMounts:
           {{- /* 
              Mention the required default volume mounts here,please refer to the below snippet 

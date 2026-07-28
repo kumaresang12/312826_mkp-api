@@ -1,3 +1,4 @@
+{{- if .Values.networkpolicy.create }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -24,3 +25,4 @@ spec:
           port: 8030
   egress:
     - {}
+{{- end }}
