@@ -10,14 +10,11 @@ from services.awsAgentAuthentication import (
 )
 
 async def _hydrate_secret_fields(pool: Pool, result: dict) -> dict:
-    print(f"The hydrate fields results are {result}")
     secret_name = get_secret_name_from_row(result)
-    print(f"the secret name ")
     if not secret_name:
         return result
 
     secret_result = await retrieve_agent_auth_secret(pool, secret_name)
-    print(f"the secret result is {secret_result}")
 
     if secret_result["success"]:
         result.update(secret_result["data"])
@@ -238,5 +235,4 @@ async def get_auth_by_agent_name(db_pool, agent_name):
             return None
 
         result = dict(row)
-        print(f"The table row is {result}")
         return await _hydrate_secret_fields(db_pool, result)
