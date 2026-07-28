@@ -71,6 +71,7 @@ from schemas.graphql.fetchDataProductContributionsSchema import FetchDataProduct
 from schemas.graphql.addDataProductManifestToObjectStoreSchema import AddDataProductManifestToObjectStoreOutputSchema
 from schemas.graphql.updateDataProductContributionStatusSchema import UpdateDataProductContributionStatusOutputSchema
 from schemas.graphql.activateDataProductContributionSchema import ActivateDataProductContributionResponseSchema
+from schemas.graphql.fetchmanifestFromObjectStoreSchema import FetchManifestFromObjectStoreResponseType
 
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
@@ -133,6 +134,7 @@ from resolvers.query.validateMcpQuery import validate_mcp
 from resolvers.query.fetchDataProductsQuery import fetch_data_products_query
 from resolvers.query.validateDataSkillsManifestQuery import validate_dataskills_manifest
 from resolvers.query.fetchDataProductContribution import fetch_data_product_contributions
+from resolvers.query.fetchManifestFromObjectStore import fetch_manifest_from_object_store
 
 
 #Mutation
@@ -261,7 +263,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetch_favorite_agents = graphene.Field(FetchUserAssetsOutput,enterprise_id=graphene.String(required=True),lang=graphene.String(),resolver=fetch_user_assets)
     fetch_sections = graphene.Field(FetchCatalogOutput,resolver=fetch_sections)
     validateAgent = graphene.Field(ValidateAgentOutput,manifestFile=Upload(required=True),mcpManifestFile=Upload(), a2aManifestFile=Upload(),resolver=validate_agent) 
-    validateA2AAgent = graphene.Field(ValidateA2AAgentOutput,manifestFile=Upload(required=True),a2aConfig=Upload(required=True),resolver=validate_a2a_agent)
+    validateA2AAgent = graphene.Field(ValidateA2AAgentOutput,manifestFile=Upload(required=True),a2aConfig=Upload(),resolver=validate_a2a_agent)
     invokeAgentRuntime = graphene.Field(InvokeAgentRuntimeOutputSchema, asset_id=graphene.String(required=True), agent_runtime_type=graphene.String(required=True), username=graphene.String(required=True), user_prompt=graphene.String(required=True), session_id=graphene.String(required=True), extra_variables=GenericScalar(), lang=graphene.String(), resolver=runtime_invocation_handler)
     fetchCatalogData = graphene.Field(FetchCatalogDataResponseType, lang=graphene.String(), resolver=fetch_catalog_data_resolver)
     fetchLeftNavCatalogData = graphene.Field(FetchLeftNavCatalogResponseType, lang=graphene.String(), resolver=fetch_left_nav_catalog_data_resolver)
@@ -273,6 +275,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchDataProducts = graphene.Field(FetchDataProductsOutput, asset_id=graphene.String(), asset_ids=graphene.List(graphene.String), lang=graphene.String(), page=graphene.Int(), limit=graphene.Int(), catalog_id=graphene.Int(), catalog_data_id=graphene.Int(), audience=graphene.List(graphene.String), resolver=fetch_data_products_query)
     validateDataSkillsManifest = graphene.Field(ValidateDataSkillsManifestOutput,manifestFile=Upload(required=True),resolver=validate_dataskills_manifest)
     fetchDataProductContribution = graphene.Field(FetchDataProductContributionsOutputSchema,name=graphene.String(),departments=graphene.List(graphene.String),statuses=graphene.List(graphene.String),resolver=fetch_data_product_contributions)
+    fetchManifestFromObjectStore = graphene.Field(FetchManifestFromObjectStoreResponseType, contribution_id=graphene.String(required=True), resolver=fetch_manifest_from_object_store)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()

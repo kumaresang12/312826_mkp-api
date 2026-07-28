@@ -10,6 +10,7 @@ class AgentAuthenticationType(graphene.ObjectType):
     password = graphene.String()
     client_id = graphene.String()
     client_secret = graphene.String()
+    client_scope = graphene.String()
     token_endpoint = graphene.String()
     token = graphene.String()
     created_at = graphene.DateTime()
