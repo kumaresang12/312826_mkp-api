@@ -29,8 +29,6 @@ values:
   SERVER_MODE:                        "secret://MKP_SERVER_MODE"
   CLOUDFRONT_COOKIE_EXPIRE_TIME:      "secret://MKP_CLOUDFRONT_COOKIE_EXPIRE_TIME"
   CLOUDFRONT_DNS_ROOT_DOMAIN:         "secret://MKP_CLOUDFRONT_DNS_ROOT_DOMAIN"
-  MILVUS_COLLECTION:                  "secret://MKP_MILVUS_COLLECTION"
-  CLOUDFRONT_COOKIE_PATHS:            "secret://MKP_CLOUDFRONT_COOKIE_PATHS"
   BASE_PATH:                          "secret://MKP_BASE_PATH"
   FERNET_KEY:                         "secret://MKP_FERNET_KEY"
   IMAGE_REGISTRY_HOST:                "secret://MKP_IMAGE_REGISTRY_HOST"
