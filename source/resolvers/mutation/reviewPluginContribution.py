@@ -4,7 +4,7 @@ from schemas.graphql.reviewContributionSchema import ReviewContributionOutputSch
 from services.contributeService import (
     update_plugin_review_status,
     fetch_plugin_details,
-    build_skill_repo_identifier,
+    build_contribution_repo_identifier,
     get_scm_config_from_app_config,
 )
 from services.mcpService import create_repo_pr
@@ -77,7 +77,7 @@ class ReviewPluginContributionMutation(Mutation):
                     status_details="Plugin branch is missing",
                 )
 
-            repo_identifier = build_skill_repo_identifier(organization, plugin_name)
+            repo_identifier = build_contribution_repo_identifier(organization, plugin_name, "plugin")
 
             if not repo_identifier or "/" not in repo_identifier:
                 return ReviewContributionOutputSchema(

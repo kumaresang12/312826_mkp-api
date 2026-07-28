@@ -4,7 +4,7 @@ from schemas.graphql.rejectContributionSchema import RejectContributionOutputSch
 from services.contributeService import (
     update_plugin_reject_status,
     fetch_plugin_details,
-    build_skill_repo_identifier,
+    build_contribution_repo_identifier,
     get_scm_config_from_app_config,
 )
 from services.mcpService import reject_repo_pr
@@ -77,7 +77,7 @@ class RejectPluginContributionMutation(Mutation):
                     status_details="Merge reference is missing",
                 )
 
-            repo_identifier = build_skill_repo_identifier(organization, plugin_name)
+            repo_identifier = build_contribution_repo_identifier(organization, plugin_name, "plugin")
 
             if not repo_identifier or "/" not in repo_identifier:
                 return RejectContributionOutputSchema(

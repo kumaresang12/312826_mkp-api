@@ -69,8 +69,17 @@ def build_contribution_repo_name(display_name: str | None, asset_type: str | Non
     return "_".join([part for part in [app_part, asset_part, name_part] if part])
 
 
+def build_contribution_repo_identifier(organization: str | None, display_name: str | None, asset_type: str | None) -> str:
+    repo_name = build_contribution_repo_name(display_name, asset_type)
+
+    if organization:
+        return f"{organization}/{repo_name}"
+
+    return repo_name
+
+
 def build_skill_repo_identifier(organization: str | None, name: str | None) -> str:
-    repo_name = build_skill_repo_name(name)
+    repo_name = build_contribution_repo_name(name, "skill")
 
     if organization:
         return f"{organization}/{repo_name}"
