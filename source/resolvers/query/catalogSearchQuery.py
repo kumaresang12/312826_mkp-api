@@ -55,7 +55,7 @@ async def catalog_semantic_search(root, info, query: str):
         if not results or not results[0]:
             collection.release()
             return CatalogSearchResponse(
-                status_code=0,
+                status_code=200,
                 status_message="No results found",
                 search_result=[]
             )
@@ -67,7 +67,7 @@ async def catalog_semantic_search(root, info, query: str):
         if not filtered_hits:
             collection.release()
             return CatalogSearchResponse(
-                status_code=0,
+                status_code=200,
                 status_message=f"No results above score threshold ({SCORE_THRESHOLD})",
                 search_result=[]
             )
