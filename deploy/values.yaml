@@ -19,7 +19,7 @@ values:
   MILVUS_HOST:                        "ssm:///${ENVIRONMENT}/riai/milvus/host"
   MILVUS_PORT:                        "ssm:///${ENVIRONMENT}/riai/milvus/port"
   REDIS_PASSWORD:                     "ssm:///${ENVIRONMENT}/riai/redis/password"
-  ENVIRONMENT:                        "ssm:///${ENVIRONMENT}/riai/environment/name"
+  CLOUD_ENVIRONMENT:                  "ssm:///${ENVIRONMENT}/riai/environment/name"
   CLOUDFRONT_KEY_ID:                  "ssm:///${ENVIRONMENT}/riai/marketplace/cdn/public_key_id"
   CLOUDFRONT_DNS:                     "ssm:///${ENVIRONMENT}/riai/marketplace/cdn/distribution_domain"
   CLOUDFRONT_PRIV_KEY:                "ssm:///${ENVIRONMENT}/riai/marketplace/cdn/private_key"
