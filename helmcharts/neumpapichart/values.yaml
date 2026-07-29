@@ -17,13 +17,13 @@ global:
     CLOUDFRONT_PRIV_KEY_PATH: ""
     CLOUDFRONT_KEY_ID: ""
     CLOUDFRONT_DNS: ""
-    CLOUDFRONT_COOKIE_EXPIRE_TIME: ""
     CLOUDFRONT_DNS_ROOT_DOMAIN: ""
     MILVUS_USER: ""
     MILVUS_PASSWORD: ""
     ENCRYPTION_KEY: ""
     IMAGE_REGISTRY_USERNAME: ""
     IMAGE_REGISTRY_PASSWORD: ""
+    REDIS_PASSWORD: ""
   rbac:
     create: true
 
@@ -41,7 +41,8 @@ image:
 api_base_path: "/{{- .Values.env.BASE_PATH }}/marketplace-api(/|$)(.*)"
 
 # env holds flat key/value pairs injected by the deploy workflow via --set-string
-env: {}
+env:
+  CLOUDFRONT_COOKIE_EXPIRE_TIME: "1"
 
 nameOverride: ""
 fullnameOverride: ""
@@ -179,7 +180,6 @@ configmap:
     SECRET_STORE_MCP_URL: "http://secretstoremcp.{{ default .Release.Namespace }}.svc.cluster.local:9000/secretstoremcp"
     BASE_PATH: "{{- .Values.env.BASE_PATH }}"
     REDIS_URL: "redis://redis.redis.svc.cluster.local:6379"
-    REDIS_PASSWORD: "{{- .Values.env.REDIS_PASSWORD }}"
     IMAGE_GEN_URL: "http://imagegen.{{ default .Release.Namespace }}.svc.cluster.local:8000"
     IMAGE_REGISTRY_HOST: "{{- .Values.env.IMAGE_REGISTRY_HOST }}"
     HELMCHART_GEN_URL: "http://helmgen-stream.{{ default .Release.Namespace }}.svc.cluster.local:8020"
