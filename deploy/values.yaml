@@ -35,6 +35,7 @@ values:
   IMAGE_REGISTRY_USERNAME:            "secret://MKP_IMAGE_REGISTRY_USERNAME"
   IMAGE_REGISTRY_PASSWORD:            "secret://MKP_IMAGE_REGISTRY_PASSWORD"
   ENCRYPTION_KEY:                     "secret://MKP_ENCRYPTION_KEY"
+  CLOUDFRONT_PRIV_KEY_PATH:           "secret://MKP_CLOUDFRONT_PRIV_KEY_PATH"
 
   #### From workflow environment ###############################
   ENVIRONMENT: "env://ENVIRONMENT"
