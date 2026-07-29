@@ -247,8 +247,8 @@ def build_tree_structure(
     # Initialize each node with empty children array
     for node in nodes:
         node_copy = node.copy()
-        node_copy["children"] = []
         node_copy["associated_children"] = []  # Initialize empty list for all descendants
+        node_copy["children"] = []
 
         # Add attachments if they exist and were requested
         if attachments is not None:
