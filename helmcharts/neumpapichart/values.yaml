@@ -5,65 +5,45 @@
 #below are global variables declared in the same way for most of the tools
 
 global:
-  config:
-    enable: true
-    SERVER_MODE: ""
-    KEYCLOAK_REALM: ""
+  neumpapi:
+    image: ""
+  config: {}
+  secrets:
+    PGSQL_PASS: ""
+    CLOUDFRONT_PRIV_KEY: ""
+    FERNET_KEY: ""
     KEYCLOAK_CLIENT_ID: ""
     KEYCLOAK_CLIENT_SECRET: ""
-    KEYCLOAK_BASE_URL: ""
-    KEYCLOAK_REDIRECT_URI: ""
-    CALLBACK_URL: ""
-    PGSQL_USER: ""
-    PGSQL_HOST: ""
-    PGSQL_PORT: ""
-    PGSQL_DBNAME: ""
+    CLOUDFRONT_PRIV_KEY_PATH: ""
     CLOUDFRONT_KEY_ID: ""
     CLOUDFRONT_DNS: ""
-    CLOUDFRONT_COOKIE_EXPIRE_TIME: ""
     CLOUDFRONT_DNS_ROOT_DOMAIN: ""
-    MILVUS_HOST: ""
-    MILVUS_PORT: ""
     MILVUS_USER: ""
     MILVUS_PASSWORD: ""
-    MILVUS_COLLECTION: ""
-    SCM_MCP_URL: ""
-    STORAGE_MCP_URL: ""
-    DB_MCP_URL: ""
-    MILVUS_MCP_URL: ""
     ENCRYPTION_KEY: ""
-    CLOUDFRONT_COOKIE_PATHS: ""
-    SECRET_STORE_MCP_URL: ""
-    BASE_PATH: ""
-    DATABASE_PASSWORD: ""
-    FERNET_KEY: ""
-    REDIS_URL: ""
-    REDIS_PASSWORD: ""
-    IMAGE_GEN_URL: ""
-    IMAGE_REGISTRY_HOST: ""
     IMAGE_REGISTRY_USERNAME: ""
     IMAGE_REGISTRY_PASSWORD: ""
-    HELMCHART_GEN_URL: ""
-    CLOUDFRONT_PRIV_KEY: ""
-    LANGUAGE_TRANSLATE_AGENT_URL: ""
-    ENVIRONMENT: ""
+    REDIS_PASSWORD: ""
+  rbac:
+    create: true
 
 deployment:
   # Annotations to add to deployment
   annotations: {}
   replicaCount: 1
 image:
-  registry: 
-  repository:
-  name:
-  tag:
-  pullPolicy: IfNotPresent
- # Overrides the image tag whose default is the chart appVersion.
+  repository: ""
+  tag: ""
+  pullPolicy: Always
 
-api_base_path: "/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)"
+# Overrides the image tag whose default is the chart appVersion.
 
-imagePullSecrets:
-- name: regcred
+api_base_path: "/{{- .Values.env.BASE_PATH }}/marketplace-api(/|$)(.*)"
+
+# env holds flat key/value pairs injected by the deploy workflow via --set-string
+env:
+  CLOUDFRONT_COOKIE_EXPIRE_TIME: "1"
+
 nameOverride: ""
 fullnameOverride: ""
 
@@ -91,7 +71,7 @@ initcontainers:
 initcontainersfields:
   - name: wait-for-db
     image: busybox:1.28
-    command: ["sh", "-c", "until nc -z \t {{- .Values.global.config.PGSQL_HOST }} 5432 > /dev/null; do echo Waiting for database.; sleep 2; done;"]
+    command: ["sh", "-c", "until nc -z \t {{- .Values.env.PGSQL_HOST }} 5432 > /dev/null; do echo Waiting for database.; sleep 2; done;"]
 
 ##########Container ENV Values derived from Configmaps and secrets#############
 
@@ -133,22 +113,38 @@ customVolumes:
             path: private_key.pem
 
 Ports:
-- containerPort: 8030
-  protocol: TCP
+  - containerPort: 8030
+    protocol: TCP
 
 #############Generic Pod Values###################
 
 resources:
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
   requests:
     cpu: 100m
     memory: 1Gi
   limits:
     cpu: 200m
     memory: 2Gi
+
+livenessProbe:
+  enabled: false
+  httpGet:
+    path: /health
+    port: 8030
+  initialDelaySeconds: 30
+  periodSeconds: 15
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  enabled: false
+  httpGet:
+    path: /health
+    port: 8030
+  initialDelaySeconds: 15
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
 
 ###########Configmap File Values###############
 
@@ -163,34 +159,36 @@ configmap:
   configmapFromValues:
     enabled: true
   configmapContents:
-    APP_URL: "{{- .Values.global.config.HOST }}"
-    SERVER_MODE: "{{- .Values.global.config.SERVER_MODE }}"
-    KEYCLOAK_REALM: "{{- .Values.global.config.KEYCLOAK_REALM }}"
-    KEYCLOAK_BASE_URL: "{{- .Values.global.config.KEYCLOAK_BASE_URL }}"
-    KEYCLOAK_REDIRECT_URI: "{{- .Values.global.config.HOST }}/{{ .Values.global.config.BASE_PATH }}/marketplace-api/auth/login/callback"
-    CALLBACK_URL: "{{- .Values.global.config.HOST }}/{{ .Values.global.config.BASE_PATH }}/marketplace-ui/#/"
-    PGSQL_USER: "{{- .Values.global.config.PGSQL_USER }}"
-    PGSQL_HOST: "{{- .Values.global.config.PGSQL_HOST }}"
-    PGSQL_PORT: "{{- .Values.global.config.PGSQL_PORT }}"
-    PGSQL_DBNAME: "{{- .Values.global.config.PGSQL_DBNAME }}"
-    MILVUS_HOST: "{{- .Values.global.config.MILVUS_HOST }}"
-    MILVUS_PORT: "{{- .Values.global.config.MILVUS_PORT }}"
-    MILVUS_COLLECTION: "{{- .Values.global.config.MILVUS_COLLECTION }}"
-    SCM_MCP_URL: "{{- .Values.global.config.SCM_MCP_URL }}"
-    DB_MCP_URL: "{{- .Values.global.config.DB_MCP_URL }}"
-    MILVUS_MCP_URL: "{{- .Values.global.config.MILVUS_MCP_URL }}"
-    STORAGE_MCP_URL: "{{- .Values.global.config.STORAGE_MCP_URL }}"
-    CLOUDFRONT_COOKIE_PATHS: "{{- .Values.global.config.CLOUDFRONT_COOKIE_PATHS }}"
-    SECRET_STORE_MCP_URL: "{{- .Values.global.config.SECRET_STORE_MCP_URL }}"
-    BASE_PATH: "{{- .Values.global.config.BASE_PATH }}"
-    REDIS_URL: "{{- .Values.global.config.REDIS_URL }}"
-    REDIS_PASSWORD: "{{- .Values.global.config.REDIS_PASSWORD }}"
-    IMAGE_GEN_URL: "{{- .Values.global.config.IMAGE_GEN_URL }}"
-    IMAGE_REGISTRY_HOST: "{{- .Values.global.config.IMAGE_REGISTRY_HOST }}"
-    HELMCHART_GEN_URL: "{{- .Values.global.config.HELMCHART_GEN_URL }}"
-    LANGUAGE_TRANSLATE_AGENT_URL: "{{- .Values.global.config.LANGUAGE_TRANSLATE_AGENT_URL }}"
-    ENVIRONMENT: "{{- .Values.global.config.ENVIRONMENT }}"
-    
+    APP_URL: "{{- .Values.env.HOST }}"
+    SERVER_MODE: "{{- .Values.env.SERVER_MODE }}"
+    KEYCLOAK_REALM: "{{- .Values.env.KEYCLOAK_REALM }}"
+    KEYCLOAK_BASE_URL: "{{- .Values.env.KEYCLOAK_BASE_URL }}"
+    KEYCLOAK_REDIRECT_URI: "{{- .Values.env.HOST }}/{{ .Values.env.BASE_PATH }}/marketplace-api/auth/login/callback"
+    CALLBACK_URL: "{{- .Values.env.HOST }}/{{ .Values.env.BASE_PATH }}/marketplace-ui/#/"
+    PGSQL_USER: "{{- .Values.env.PGSQL_USER }}"
+    PGSQL_HOST: "{{- .Values.env.PGSQL_HOST }}"
+    PGSQL_PORT: "{{- .Values.env.PGSQL_PORT }}"
+    PGSQL_DBNAME: "{{- .Values.env.PGSQL_DBNAME }}"
+    MILVUS_HOST: "{{- .Values.env.MILVUS_HOST }}"
+    MILVUS_PORT: "{{- .Values.env.MILVUS_PORT }}"
+    MILVUS_COLLECTION: "contribution"
+    SCM_MCP_URL: "http://mcpscm.{{ default .Release.Namespace }}.svc.cluster.local:8002/scm"
+    DB_MCP_URL: "http://databasemcp-mcp-server.{{ default .Release.Namespace }}.svc.cluster.local:8020/mcp"
+    MILVUS_MCP_URL: "http://milvus-mcp.{{ default .Release.Namespace }}.svc.cluster.local:8000/messages/"
+    STORAGE_MCP_URL: "http://objectstoremcp.{{ default .Release.Namespace }}.svc.cluster.local:8032/storage"
+    CLOUDFRONT_COOKIE_PATHS: "/contribution,/assets"
+    SECRET_STORE_MCP_URL: "http://secretstoremcp.{{ default .Release.Namespace }}.svc.cluster.local:9000/secretstoremcp"
+    BASE_PATH: "{{- .Values.env.BASE_PATH }}"
+    REDIS_URL: "redis://redis.redis.svc.cluster.local:6379"
+    IMAGE_GEN_URL: "http://imagegen.{{ default .Release.Namespace }}.svc.cluster.local:8000"
+    IMAGE_REGISTRY_HOST: "{{- .Values.env.IMAGE_REGISTRY_HOST }}"
+    HELMCHART_GEN_URL: "http://helmgen-stream.{{ default .Release.Namespace }}.svc.cluster.local:8020"
+    LANGUAGE_TRANSLATE_AGENT_URL: "http://language-translation-agent.{{ default .Release.Namespace }}.svc.cluster.local:9000/"
+    ENVIRONMENT: "{{- .Values.env.ENVIRONMENT }}"
+
+secrets:
+  create: true
+
 #############RBAC Values###################
 
 serviceAccount:
@@ -221,6 +219,15 @@ servicePorts:
     protocol: TCP
     name: "neumpapi"
 
+networkpolicy:
+  create: false
+
+############PodDisruptionBudget Values##############
+
+pdb:
+  enabled: false
+  minAvailable: 1
+
 ###########Ingress Values##############
 
 ingress:
@@ -247,8 +254,8 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
     alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=120
     nginx.ingress.kubernetes.io/rewrite-target: /$2
-  path: "/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)"
+  path: "/{{- .Values.env.BASE_PATH }}/marketplace-api(/|$)(.*)"
   hosts:
-    - host: '{{ .Values.global.config.HOST | trimPrefix "https://" | trimPrefix "http://" }}'
+    - host: '{{ .Values.env.HOST | trimPrefix "https://" | trimPrefix "http://" }}'
       paths:
-        - "{{- default `/{{- .Values.global.config.BASE_PATH }}/marketplace-api(/|$)(.*)` .Values.api_base_path }}" #/marketplaceapi(/|$)(.*)
+        - "{{- default `/{{- .Values.env.BASE_PATH }}/marketplace-api(/|$)(.*)` .Values.api_base_path }}" #/marketplaceapi(/|$)(.*)

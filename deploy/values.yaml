@@ -1,0 +1,78 @@
+apiVersion: riai.accenture.com/v1
+kind: PlaceholderValues
+
+metadata:
+  name: mkp-api
+
+values:
+  #### From SSM Parameter Store ################################
+  KEYCLOAK_CLIENT_ID:                 "ssm:///${ENVIRONMENT}/riai/marketplace/keycloak/backend_client_id"
+  KEYCLOAK_CLIENT_SECRET:             "ssm:///${ENVIRONMENT}/riai/marketplace/keycloak/backend_client_secret"
+  KEYCLOAK_REALM:                     "ssm:///${ENVIRONMENT}/riai/keycloak/realm_name"
+  KEYCLOAK_BASE_URL:                  "ssm:///${ENVIRONMENT}/riai/keycloak/external_url"
+  PGSQL_USER:                         "ssm:///${ENVIRONMENT}/riai/aurora/master_username"
+  PGSQL_PASS:                         "ssm:///${ENVIRONMENT}/riai/aurora/master_password"
+  PGSQL_HOST:                         "ssm:///${ENVIRONMENT}/riai/aurora/cluster_endpoint"
+  PGSQL_PORT:                         "ssm:///${ENVIRONMENT}/riai/aurora/port"
+  PGSQL_DBNAME:                       "ssm:///${ENVIRONMENT}/riai/aurora/database_name"
+  HOST:                               "ssm:///${ENVIRONMENT}/riai/environment/base_url"
+  MILVUS_HOST:                        "ssm:///${ENVIRONMENT}/riai/milvus/host"
+  MILVUS_PORT:                        "ssm:///${ENVIRONMENT}/riai/milvus/port"
+  REDIS_PASSWORD:                     "ssm:///${ENVIRONMENT}/riai/redis/password"
+  ENVIRONMENT:                        "ssm:///${ENVIRONMENT}/riai/environment/name"
+  CLOUDFRONT_KEY_ID:                  "ssm:///${ENVIRONMENT}/riai/marketplace/cdn/public_key_id"
+  CLOUDFRONT_DNS:                     "ssm:///${ENVIRONMENT}/riai/marketplace/cdn/distribution_domain"
+  CLOUDFRONT_PRIV_KEY:                "ssm:///${ENVIRONMENT}/riai/marketplace/cdn/private_key"
+
+
+  #### From GitHub Secrets #####################################
+  SERVER_MODE:                        "secret://MKP_SERVER_MODE"
+  CLOUDFRONT_COOKIE_EXPIRE_TIME:      "secret://MKP_CLOUDFRONT_COOKIE_EXPIRE_TIME"
+  CLOUDFRONT_DNS_ROOT_DOMAIN:         "secret://MKP_CLOUDFRONT_DNS_ROOT_DOMAIN"
+  BASE_PATH:                          "secret://MKP_BASE_PATH"
+  FERNET_KEY:                         "secret://MKP_FERNET_KEY"
+  IMAGE_REGISTRY_HOST:                "secret://MKP_IMAGE_REGISTRY_HOST"
+  IMAGE_REGISTRY_USERNAME:            "secret://MKP_IMAGE_REGISTRY_USERNAME"
+  IMAGE_REGISTRY_PASSWORD:            "secret://MKP_IMAGE_REGISTRY_PASSWORD"
+  ENCRYPTION_KEY:                     "secret://MKP_ENCRYPTION_KEY"
+
+  #### From workflow environment ###############################
+  ENVIRONMENT: "env://ENVIRONMENT"
+
+localDefaults:
+  KEYCLOAK_CLIENT_ID:                 "local-mkp-client"
+  KEYCLOAK_CLIENT_SECRET:             "local-client-secret"
+  KEYCLOAK_REALM:                     "local-realm"
+  KEYCLOAK_BASE_URL:                  "http://localhost:8080"
+  PGSQL_USER:                         "postgres"
+  PGSQL_PASS:                         "devpassword"
+  PGSQL_HOST:                         "localhost"
+  PGSQL_PORT:                         ""
+  PGSQL_DBNAME:                       "marketplace"
+  HOST:                               "http://localhost:8030"
+  MILVUS_HOST:                        "localhost"
+  MILVUS_PORT:                        "19530"
+  REDIS_PASSWORD:                     "local-redis-password"
+  SERVER_MODE:                        "development"
+  CLOUDFRONT_KEY_ID:                  "local-cf-key-id"
+  CLOUDFRONT_DNS:                     "localhost"
+  CLOUDFRONT_COOKIE_EXPIRE_TIME:      "0"
+  CLOUDFRONT_DNS_ROOT_DOMAIN:         "localhost"
+  MILVUS_COLLECTION:                  "local_collection"
+  SCM_MCP_URL:                        "http://localhost:8001"
+  DB_MCP_URL:                         "http://localhost:8002"
+  MILVUS_MCP_URL:                     "http://localhost:8003"
+  STORAGE_MCP_URL:                    "http://localhost:8004"
+  CLOUDFRONT_COOKIE_PATHS:            "/"
+  BASE_PATH:                          "base_path"
+  FERNET_KEY:                         "local-fernet-key"
+  SECRET_STORE_MCP_URL:               "http://localhost:8005"
+  REDIS_URL:                          "redis://localhost:6379"
+  IMAGE_GEN_URL:                      "http://localhost:8006"
+  IMAGE_REGISTRY_HOST:                "localhost:5000"
+  IMAGE_REGISTRY_USERNAME:            "local-registry-user"
+  IMAGE_REGISTRY_PASSWORD:            "local-registry-password"
+  ENCRYPTION_KEY:                     "local-encryption-key"
+  HELMCHART_GEN_URL:                  "http://localhost:8007"
+  LANGUAGE_TRANSLATE_AGENT_URL:       "http://localhost:8008"
+  ENVIRONMENT:                        "local"
