@@ -184,7 +184,7 @@ configmap:
     IMAGE_REGISTRY_HOST: "{{- .Values.env.IMAGE_REGISTRY_HOST }}"
     HELMCHART_GEN_URL: "http://helmgen-stream.{{ default .Release.Namespace }}.svc.cluster.local:8020"
     LANGUAGE_TRANSLATE_AGENT_URL: "http://language-translation-agent.{{ default .Release.Namespace }}.svc.cluster.local:9000/"
-    ENVIRONMENT: "{{- .Values.env.ENVIRONMENT }}"
+    ENVIRONMENT: "{{- .Values.env.CLOUD_ENVIRONMENT }}"
 
 secrets:
   create: true
