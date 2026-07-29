@@ -248,6 +248,7 @@ def build_tree_structure(
     for node in nodes:
         node_copy = node.copy()
         node_copy["children"] = []
+        node_copy["associated_children"] = []  # Initialize empty list for all descendants
 
         # Add attachments if they exist and were requested
         if attachments is not None:
@@ -268,6 +269,32 @@ def build_tree_structure(
             parent_node = node_map.get(parent_id)
             if parent_node:
                 parent_node["children"].append(node_obj)
+
+    # Helper function to collect all descendant IDs recursively
+    def collect_all_descendants(node: Dict[str, Any]) -> List[int]:
+        """
+        Recursively collect all descendant node IDs.
+
+        Args:
+            node: The node to collect descendants from
+
+        Returns:
+            List of all descendant node IDs (children, grandchildren, etc.)
+        """
+        descendant_ids = []
+
+        for child in node.get("children", []):
+            # Add the child's ID
+            descendant_ids.append(child["id"])
+
+            # Recursively add all of the child's descendants
+            descendant_ids.extend(collect_all_descendants(child))
+
+        return descendant_ids
+
+    # Populate associated_children for all nodes
+    for node in node_map.values():
+        node["associated_children"] = collect_all_descendants(node)
 
     return roots
 

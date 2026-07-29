@@ -46,6 +46,7 @@ class HierarchyNodeType(graphene.ObjectType):
     archived_at = graphene.String()
     children = graphene.List(lambda: HierarchyNodeType)
     attached_entities = graphene.List(AttachedEntityType)
+    associated_children = graphene.List(graphene.Int, description="List of all descendant node IDs (children, grandchildren, etc.)")
 
 
 class TenantType(graphene.ObjectType):
