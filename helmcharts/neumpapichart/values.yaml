@@ -41,8 +41,7 @@ image:
 api_base_path: "/{{- .Values.env.BASE_PATH }}/marketplace-api(/|$)(.*)"
 
 # env holds flat key/value pairs injected by the deploy workflow via --set-string
-env:
-  CLOUDFRONT_COOKIE_EXPIRE_TIME: "1"
+env: {}
 
 nameOverride: ""
 fullnameOverride: ""
@@ -185,6 +184,7 @@ configmap:
     HELMCHART_GEN_URL: "http://helmgen-stream.{{ default .Release.Namespace }}.svc.cluster.local:8020"
     LANGUAGE_TRANSLATE_AGENT_URL: "http://language-translation-agent.{{ default .Release.Namespace }}.svc.cluster.local:9000/"
     ENVIRONMENT: "{{- .Values.env.CLOUD_ENVIRONMENT }}"
+    CLOUDFRONT_COOKIE_EXPIRE_TIME: "1"
 
 secrets:
   create: true
