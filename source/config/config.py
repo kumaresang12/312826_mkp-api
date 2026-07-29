@@ -31,3 +31,38 @@ AZURE_CLIENT_ID = os.getenv("AZURE_CLIENT_ID")
 AZURE_CLIENT_SECRET = os.getenv("AZURE_CLIENT_SECRET")
 GCP_CREDENTIALS_JSON = os.getenv("GCP_CREDENTIALS_JSON")
 FOUNDRY_API_KEY = os.getenv("FOUNDRY_API_KEY")
+REDIS_URL = os.getenv("REDIS_URL")
+REDIS_PASSWORD = os.getenv("REDIS_PASSWORD")
+AUTH_SESSION_COOKIE_NAME = os.getenv("AUTH_SESSION_COOKIE_NAME") or "canvas_bff_session"
+AUTH_SESSION_KEY_TEMPLATES = os.getenv("AUTH_SESSION_KEY_TEMPLATES") or (
+    "auth:bff:session:{session_id},"
+    "bff:session:{session_id},"
+    "session:{session_id},"
+    "{session_id}"
+)
+AUTH_SESSION_TOUCH_TTL = (os.getenv("AUTH_SESSION_TOUCH_TTL") or "false").lower() in (
+    "1",
+    "true",
+    "yes",
+)
+AUTH_SESSION_ACCESS_TOKEN_PATHS = os.getenv("AUTH_SESSION_ACCESS_TOKEN_PATHS") or (
+    "access_token,token.access_token,tokens.access_token,auth.access_token,"
+    "token,auth.token,oauth.access_token,user.access_token"
+)
+AUTH_SESSION_USER_ID_PATHS = os.getenv("AUTH_SESSION_USER_ID_PATHS") or (
+    "user_id,sub,user.id,profile.sub,auth.user_id,claims.sub,"
+    "userinfo.sub,user.sub,userinfo.user_id"
+)
+# Client id used for resource_access roles in Keycloak tokens.
+MARKETPLACE_ROLES_CLIENT_ID = (
+    os.getenv("MARKETPLACE_ROLES_CLIENT_ID") or "marketplace-backend-core"
+)
+# Temporary migration aid: accept Authorization Bearer when cookie/session is absent.
+AUTH_ALLOW_BEARER_FALLBACK = (
+    os.getenv("AUTH_ALLOW_BEARER_FALLBACK") or "true"
+).lower() in (
+    "1",
+    "true",
+    "yes",
+)
+SESSION_TTL_SECONDS = int(os.getenv("AUTH_SESSION_TTL_SECONDS") or "3600")

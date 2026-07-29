@@ -1,9 +1,7 @@
 import os
 import uvicorn
-import requests
 import threading
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from starlette_graphene3 import GraphQLApp
@@ -17,6 +15,13 @@ from config.config import (
     KAFKA_SASL_USERNAME,
     KAFKA_SASL_PASSWORD,
     BASE_PATH
+)
+from services.auth.session import close_redis
+from services.auth.session_security import (
+    AuthError,
+    authenticate_request,
+    auth_error_response,
+    is_protected_path,
 )
 
 # Kafka Background Polling
@@ -79,79 +84,64 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"Kafka shutdown cleanup failed (ignored): {e}")
 
+    try:
+        await close_redis()
+    except Exception as e:
+        print(f"Redis shutdown cleanup failed (ignored): {e}")
+
 app = FastAPI(root_path=f"/{BASE_PATH}/marketplace-api", lifespan=lifespan)
 
-# CORS
+def _cors_allow_origins() -> list[str]:
+    """Canvas shell may call mkp-api cross-origin (cookie session). Ingress paths stay /riai/marketplace-api."""
+    origins: list[str] = []
+    for raw in (
+        os.getenv("CORS_ORIGINS"),
+        os.getenv("APP_URL"),
+        os.getenv("HOST"),
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ):
+        if not raw:
+            continue
+        for part in str(raw).split(","):
+            origin = part.strip().rstrip("/")
+            if origin and origin not in origins:
+                origins.append(origin)
+    return origins
+
+
+# CORS — credentials required so browser sends canvas_bff_session to this API host.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[os.getenv("APP_URL"), "http://localhost:3000"],
+    allow_origins=_cors_allow_origins(),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
-    allow_headers=["Content-Type", "Authorization", "Accept"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "Accept", "Cookie"],
 )
 
 # REST routes
 app.include_router(router)
 
-# Middleware: Token Validation 
+# Middleware: protect /graphql and /getcookies via Canvas cookie → Redis session
+# (optional Bearer fallback). CDN cookies are only minted after this succeeds.
 @app.middleware("http")
-async def require_auth_for_graphql(request: Request, call_next):
-    protected_paths = ("/graphql", "/getcookies")
-    if request.url.path.startswith(protected_paths):
-        auth_header = request.headers.get("authorization")
-        if not auth_header or not auth_header.startswith("Bearer "):
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Authorization Bearer token required"},
-            )
-        token = auth_header.split(" ", 1)[1]
+async def require_auth_for_protected_paths(request: Request, call_next):
+    if request.method == "OPTIONS":
+        return await call_next(request)
+
+    if is_protected_path(request.url.path):
         try:
-            # Backend Keycloak token introspection
-            keycloak_url = (
-                f"{os.getenv('KEYCLOAK_BASE_URL')}/realms/{os.getenv('KEYCLOAK_REALM')}"
-                "/protocol/openid-connect/token/introspect"
-            )
-            data = {
-                "token": token,
-                "client_id": os.getenv("KEYCLOAK_CLIENT_ID"),
-                "client_secret": os.getenv("KEYCLOAK_CLIENT_SECRET")
-            }
-
-            resp = requests.post(keycloak_url, data=data)
-            resp.raise_for_status()
-            token_data = resp.json()
-
-            if not token_data.get("active"):
-                raise Exception("Inactive token")
-
-            # Check audience claim
-            expected_aud = os.getenv("KEYCLOAK_CLIENT_ID")
-            aud_claim = token_data.get("aud")
-            if isinstance(aud_claim, list):
-                if expected_aud not in aud_claim:
-                    raise Exception("Token audience invalid")
-            else:
-                if aud_claim != expected_aud:
-                    raise Exception("Token audience invalid")
-
-            # attach user info to request.state
-            request.state.user = {
-                "username": token_data.get("username").split("@")[0],
-                "email": token_data.get("email"),
-                "roles": token_data.get("resource_access", {}).get("marketplace-backend-core", {}).get("roles", [])
-            }
-
-        except Exception:
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Invalid or expired token"},
-            )
+            await authenticate_request(request)
+        except AuthError as exc:
+            return auth_error_response(exc)
     return await call_next(request)
 
 async def graphql_context(request: Request):
     return {
         "request": request,
         "user": getattr(request.state, "user", None),
+        "access_token": getattr(request.state, "access_token", None),
+        "session": getattr(request.state, "session", None),
         "kafka_producer": getattr(request.app.state, "kafka_producer", None),
     }
 

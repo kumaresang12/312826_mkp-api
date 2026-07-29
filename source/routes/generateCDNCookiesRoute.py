@@ -11,11 +11,19 @@ cloudFrontRouter = APIRouter()
 
 @cloudFrontRouter.get('/getcookies')
 def get_cookies(request: Request):
+    """Mint CloudFront signed cookies for CDN — only after Canvas session auth.
+
+    Middleware (`authenticate_request`) must already have resolved
+    `canvas_bff_session` → Redis → access_token and set `request.state`.
+    This handler does not accept a browser Bearer token.
+    """
     user = getattr(request.state, "user", None)
-    if not user:
+    access_token = getattr(request.state, "access_token", None)
+    # Require Redis-resolved access token (new Canvas session flow).
+    if not user or not access_token:
         return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
 
-    user_roles = set(user.get("roles", []))
+    user_roles = set(user.get("roles", []) or [])
     if not user_roles.intersection(ALLOWED_ROLES):
         return JSONResponse(status_code=403, content={"detail": "Forbidden: insufficient role"})
 
