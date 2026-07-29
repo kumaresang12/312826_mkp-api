@@ -36,7 +36,7 @@ async def deactivate_agents_with_same_name(db_pool, agent_id: int):
 class ApproveDeployedAgentMutation(Mutation):
     class Arguments:
         agent_id = NonNull(Int)
-        updated = Boolean(default_value=False)
+        updated = Boolean(required=False, default_value=False)
 
     Output = ApproveContributionOutputSchema
     
