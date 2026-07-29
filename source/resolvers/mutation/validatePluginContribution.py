@@ -31,7 +31,335 @@ if os.path.exists(".env"):
     load_dotenv()
 
 
-def _validate_plugin_repository(workspace: Path) -> Dict[str, Any]:
+def _section_result(name: str, passed: bool, message: str) -> Dict[str, Any]:
+    return {
+        "section": name,
+        "status": "passed" if passed else "failed",
+        "message": message,
+    }
+
+
+def _read_json_file(path: Path) -> tuple[bool, Any, str]:
+    try:
+        content = path.read_text(encoding="utf-8")
+        parsed = json.loads(content)
+        return True, parsed, "Valid JSON"
+    except Exception as exc:
+        return False, None, str(exc)
+
+
+def _validate_frontmatter(text: str) -> tuple[bool, Dict[str, Any] | None, str]:
+    match = re.match(r"^---\r?\n(.*?)\r?\n---", text, re.DOTALL)
+    if not match:
+        return False, None, "YAML frontmatter is missing"
+
+    block = match.group(1)
+    try:
+        parsed = yaml.safe_load(block)
+    except Exception as exc:
+        return False, None, f"Invalid YAML frontmatter: {str(exc)}"
+
+    if not isinstance(parsed, dict):
+        return False, None, "Frontmatter must be a YAML object"
+
+    return True, parsed, "Valid frontmatter"
+
+
+def _resolve_plugin_root(workspace: Path) -> Path:
+    workspace_entries = [entry for entry in workspace.iterdir() if entry.name != "__MACOSX"]
+    return workspace_entries[0] if len(workspace_entries) == 1 and workspace_entries[0].is_dir() else workspace
+
+
+def _validate_plugin_repository(workspace: Path, platform: str = "claude") -> Dict[str, Any]:
+    normalized_platform = (platform or "claude").strip().lower()
+    if normalized_platform == "copilot":
+        return _validate_copilot_plugin_repository(workspace)
+    return _validate_claude_plugin_repository(workspace)
+
+
+def _validate_claude_plugin_repository(workspace: Path) -> Dict[str, Any]:
+    failures: List[Dict[str, str]] = []
+    warnings: List[Dict[str, str]] = []
+    sections: List[Dict[str, str]] = []
+
+    plugin_root = _resolve_plugin_root(workspace)
+
+    plugin_dir = plugin_root / ".claude-plugin"
+    plugin_json = plugin_dir / "plugin.json"
+    skills_dir = plugin_root / "skills"
+    agents_dir = plugin_root / "agents"
+    hooks_dir = plugin_root / "hooks"
+    commands_dir = plugin_root / "commands"
+    monitors_dir = plugin_root / "monitors"
+    mcp_file = plugin_root / ".mcp.json"
+    lsp_file = plugin_root / ".lsp.json"
+
+    component_details: Dict[str, List[str]] = {}
+
+    def collect_files(directory: Path, exts: set[str] | None = None) -> List[str]:
+        if not directory.exists() or not directory.is_dir():
+            return []
+        files = []
+        for p in directory.rglob("*"):
+            if not p.is_file():
+                continue
+            if exts is not None and p.suffix.lower() not in exts:
+                continue
+            files.append(str(p.relative_to(directory)))
+        return sorted(files)
+
+    if skills_dir.exists() and skills_dir.is_dir():
+        skills = [p.name for p in skills_dir.iterdir() if p.is_dir()]
+        if skills:
+            component_details["skills"] = sorted(skills)
+
+    agents = collect_files(agents_dir)
+    if agents:
+        component_details["agents"] = agents
+
+    if hooks_dir.exists() and hooks_dir.is_dir():
+        component_details["hooks"] = collect_files(hooks_dir) or ["hooks/"]
+
+    if commands_dir.exists() and commands_dir.is_dir():
+        component_details["commands"] = collect_files(commands_dir) or ["commands/"]
+
+    if monitors_dir.exists() and monitors_dir.is_dir():
+        component_details["monitors"] = collect_files(monitors_dir) or ["monitors/"]
+
+    if mcp_file.exists() and mcp_file.is_file():
+        ok, parsed_mcp, _ = _read_json_file(mcp_file)
+        if ok and isinstance(parsed_mcp, dict) and isinstance(parsed_mcp.get("mcpServers"), dict):
+            component_details["mcp_config"] = sorted(parsed_mcp["mcpServers"].keys())
+        else:
+            component_details["mcp_config"] = [".mcp.json"]
+
+    if lsp_file.exists() and lsp_file.is_file():
+        component_details["lsp_config"] = [".lsp.json"]
+
+    if (plugin_root / "SKILL.md").exists() and (plugin_root / "SKILL.md").is_file():
+        component_details["root_skill"] = ["SKILL.md"]
+
+    supported_components = list(component_details.keys())
+
+    if supported_components:
+        sections.append(_section_result("Plugin Components", True, "Supported plugin components found"))
+    else:
+        msg = "No supported Claude Code plugin components found"
+        failures.append({"section": "Plugin Components", "message": msg})
+        sections.append(_section_result("Plugin Components", False, msg))
+
+    structure_issues = []
+    if not plugin_root.exists():
+        structure_issues.append("Plugin root does not exist")
+    if not plugin_dir.exists() or not plugin_dir.is_dir():
+        structure_issues.append("Missing .claude-plugin directory")
+    if not plugin_json.exists() or not plugin_json.is_file():
+        structure_issues.append("Missing .claude-plugin/plugin.json")
+
+    for invalid_dir in ["skills", "agents", "hooks", "commands", "monitors", "bin"]:
+        if (plugin_dir / invalid_dir).exists():
+            structure_issues.append(f"{invalid_dir}/ must be at plugin root, not inside .claude-plugin")
+
+    for invalid_config in [".mcp.json", ".lsp.json", "settings.json"]:
+        if (plugin_dir / invalid_config).exists():
+            structure_issues.append(f"{invalid_config} must be at plugin root, not inside .claude-plugin")
+
+    if not structure_issues:
+        sections.append(_section_result("Plugin Structure", True, "Plugin directory structure is valid"))
+    else:
+        msg = "; ".join(structure_issues)
+        failures.append({"section": "Plugin Structure", "message": msg})
+        sections.append(_section_result("Plugin Structure", False, msg))
+
+    manifest_valid = True
+    manifest_issues = []
+
+    if not plugin_json.exists():
+        manifest_valid = False
+        manifest_issues.append("Missing .claude-plugin/plugin.json")
+    else:
+        is_valid_json, parsed_manifest, manifest_message = _read_json_file(plugin_json)
+        if not is_valid_json:
+            manifest_valid = False
+            manifest_issues.append(f"Invalid plugin.json: {manifest_message}")
+        elif not isinstance(parsed_manifest, dict):
+            manifest_valid = False
+            manifest_issues.append("plugin.json must contain a JSON object")
+        else:
+            name = parsed_manifest.get("name")
+            if not isinstance(name, str) or not name.strip():
+                manifest_valid = False
+                manifest_issues.append("plugin.json name is required")
+
+            description = parsed_manifest.get("description")
+            if not isinstance(description, str) or not description.strip():
+                manifest_valid = False
+                manifest_issues.append("plugin.json description is required")
+
+    if manifest_valid:
+        sections.append(_section_result("Manifest", True, "Manifest is valid"))
+    else:
+        msg = "; ".join(manifest_issues)
+        failures.append({"section": "Manifest", "message": msg})
+        sections.append(_section_result("Manifest", False, msg))
+
+    agents_valid = True
+    agents_issues = []
+
+    if agents_dir.exists() and agents_dir.is_dir():
+        agent_files = [
+            p for p in agents_dir.rglob("*")
+            if p.is_file() and p.suffix.lower() in {".md", ".txt", ".yaml", ".yml", ".json"}
+        ]
+
+        if not agent_files:
+            agents_valid = False
+            agents_issues.append("agents directory exists but no agent definition files were found")
+        else:
+            for agent_file in agent_files:
+                rel_name = str(agent_file.relative_to(plugin_root))
+                try:
+                    text = agent_file.read_text(encoding="utf-8")
+                except Exception as exc:
+                    agents_valid = False
+                    agents_issues.append(f"{rel_name}: unable to read file ({str(exc)})")
+                    continue
+
+                if agent_file.suffix.lower() == ".json":
+                    ok, parsed_json, err = _read_json_file(agent_file)
+                    if not ok or not isinstance(parsed_json, dict):
+                        agents_valid = False
+                        agents_issues.append(f"{rel_name}: invalid JSON agent definition ({err})")
+                    elif not any(k in parsed_json for k in ["name", "description"]):
+                        agents_valid = False
+                        agents_issues.append(f"{rel_name}: missing required metadata (name/description)")
+                    continue
+
+                if agent_file.suffix.lower() in {".yaml", ".yml"}:
+                    try:
+                        parsed_yaml = yaml.safe_load(text)
+                    except Exception as exc:
+                        agents_valid = False
+                        agents_issues.append(f"{rel_name}: invalid YAML ({str(exc)})")
+                        continue
+                    if not isinstance(parsed_yaml, dict):
+                        agents_valid = False
+                        agents_issues.append(f"{rel_name}: YAML agent definition must be an object")
+                    elif not any(k in parsed_yaml for k in ["name", "description"]):
+                        agents_valid = False
+                        agents_issues.append(f"{rel_name}: missing required metadata (name/description)")
+                    continue
+
+                fm_valid, fm_data, fm_msg = _validate_frontmatter(text)
+                if not fm_valid:
+                    agents_valid = False
+                    agents_issues.append(f"{rel_name}: {fm_msg}")
+                    continue
+
+                if not (isinstance(fm_data, dict) and any(k in fm_data for k in ["name", "description"])):
+                    agents_valid = False
+                    agents_issues.append(f"{rel_name}: missing required metadata (name/description)")
+
+    if agents_valid:
+        sections.append(_section_result("Agents", True, "Agents validation passed"))
+    else:
+        msg = "; ".join(agents_issues)
+        failures.append({"section": "Agents", "message": msg})
+        sections.append(_section_result("Agents", False, msg))
+
+    skills_valid = True
+    skills_issues = []
+
+    if skills_dir.exists() and skills_dir.is_dir():
+        for item in skills_dir.iterdir():
+            if not item.is_dir():
+                continue
+            skill_md = item / "SKILL.md"
+            if not skill_md.exists():
+                skills_valid = False
+                skills_issues.append(f"{item.name}: missing SKILL.md")
+                continue
+
+            try:
+                text = skill_md.read_text(encoding="utf-8")
+            except Exception as exc:
+                skills_valid = False
+                skills_issues.append(f"{item.name}: unable to read SKILL.md ({str(exc)})")
+                continue
+
+            fm_valid, fm_data, fm_msg = _validate_frontmatter(text)
+            if not fm_valid:
+                skills_valid = False
+                skills_issues.append(f"{item.name}: {fm_msg}")
+                continue
+
+            description = fm_data.get("description") if isinstance(fm_data, dict) else None
+            if not isinstance(description, str) or not description.strip():
+                skills_valid = False
+                skills_issues.append(f"{item.name}: missing description in frontmatter")
+
+    if skills_valid:
+        sections.append(_section_result("Skills", True, "Skills validation passed"))
+    else:
+        msg = "; ".join(skills_issues)
+        failures.append({"section": "Skills", "message": msg})
+        sections.append(_section_result("Skills", False, msg))
+
+    config_issues = []
+
+    hooks_file = hooks_dir / "hooks.json"
+    if hooks_file.exists() and hooks_file.is_file():
+        ok, _, err = _read_json_file(hooks_file)
+        if not ok:
+            config_issues.append(f"hooks/hooks.json invalid JSON: {err}")
+
+    monitors_file = monitors_dir / "monitors.json"
+    if monitors_file.exists() and monitors_file.is_file():
+        ok, _, err = _read_json_file(monitors_file)
+        if not ok:
+            config_issues.append(f"monitors/monitors.json invalid JSON: {err}")
+
+    for config_name in [".mcp.json", ".lsp.json", "settings.json"]:
+        config_path = plugin_root / config_name
+        if config_path.exists() and config_path.is_file():
+            ok, _, err = _read_json_file(config_path)
+            if not ok:
+                config_issues.append(f"{config_name} invalid JSON: {err}")
+
+    if config_issues:
+        msg = "; ".join(config_issues)
+        failures.append({"section": "Configuration", "message": msg})
+        sections.append(_section_result("Configuration", False, msg))
+    else:
+        sections.append(_section_result("Configuration", True, "Configuration validation passed"))
+
+    readme_file = plugin_root / "README.md"
+    if readme_file.exists() and readme_file.is_file():
+        sections.append(_section_result("Documentation", True, "README.md exists"))
+    else:
+        warn_msg = "README.md does not exist"
+        warnings.append({"section": "Documentation", "message": warn_msg})
+        sections.append({"section": "Documentation", "status": "warning", "message": warn_msg})
+
+    final_result = "READY" if len(failures) == 0 else "NOT READY"
+    components = [
+        {
+            "component": name,
+            "items": items,
+        }
+        for name, items in sorted(component_details.items(), key=lambda x: x[0])
+    ]
+
+    return {
+        "result": final_result,
+        "components": components,
+        "sections": sections,
+        "failures": failures,
+        "warnings": warnings,
+    }
+
+
+def _validate_copilot_plugin_repository(workspace: Path) -> Dict[str, Any]:
     def section_result(name: str, passed: bool, message: str) -> Dict[str, Any]:
         return {
             "section": name,
@@ -70,92 +398,67 @@ def _validate_plugin_repository(workspace: Path) -> Dict[str, Any]:
     workspace_entries = [entry for entry in workspace.iterdir() if entry.name != "__MACOSX"]
     plugin_root = workspace_entries[0] if len(workspace_entries) == 1 and workspace_entries[0].is_dir() else workspace
 
+    plugin_dir = plugin_root / ".github" / "plugin"
+    plugin_json = next(
+        (plugin_dir / n for n in ["marketplace.json", "plugin.json"] if (plugin_dir / n).is_file()),
+        plugin_dir / "marketplace.json",
+    )
+
+    # Support both single-plugin repos (components at root) and marketplace
+    # repos where each plugin lives under plugins/<name>/.
+    plugin_bases = [plugin_root]
+    plugins_container = plugin_root / "plugins"
+    if plugins_container.exists() and plugins_container.is_dir():
+        plugin_bases.extend(p for p in plugins_container.iterdir() if p.is_dir())
+
+    agent_dirs = [base / "agents" for base in plugin_bases if (base / "agents").is_dir()]
+    skill_dirs = [base / "skills" for base in plugin_bases if (base / "skills").is_dir()]
+    mcp_files = [base / ".mcp.json" for base in plugin_bases if (base / ".mcp.json").is_file()]
+
     component_details: Dict[str, List[str]] = {}
 
-    if (plugin_root / "skills").exists() and (plugin_root / "skills").is_dir():
-        skills = [p.name for p in (plugin_root / "skills").iterdir() if p.is_dir()]
-        if skills:
-            component_details["skills"] = sorted(skills)
+    agents: List[str] = []
+    for agents_dir in agent_dirs:
+        agents.extend(
+            str(p.relative_to(plugin_root))
+            for p in agents_dir.rglob("*")
+            if p.is_file() and p.suffix.lower() == ".md"
+        )
+    if agents:
+        component_details["agents"] = sorted(agents)
 
-    if (plugin_root / "agents").exists() and (plugin_root / "agents").is_dir():
-        agents = [
-            str(p.relative_to(plugin_root / "agents"))
-            for p in (plugin_root / "agents").rglob("*")
-            if p.is_file()
-        ]
-        if agents:
-            component_details["agents"] = sorted(agents)
+    skills: List[str] = []
+    for skills_dir in skill_dirs:
+        skills.extend(p.name for p in skills_dir.iterdir() if p.is_dir())
+    if skills:
+        component_details["skills"] = sorted(skills)
 
-    if (plugin_root / "hooks").exists() and (plugin_root / "hooks").is_dir():
-        hook_files = [
-            str(p.relative_to(plugin_root / "hooks"))
-            for p in (plugin_root / "hooks").rglob("*")
-            if p.is_file()
-        ]
-        component_details["hooks"] = sorted(hook_files) if hook_files else ["hooks/"]
-
-    if (plugin_root / "commands").exists() and (plugin_root / "commands").is_dir():
-        command_files = [
-            str(p.relative_to(plugin_root / "commands"))
-            for p in (plugin_root / "commands").rglob("*")
-            if p.is_file()
-        ]
-        component_details["commands"] = sorted(command_files) if command_files else ["commands/"]
-
-    if (plugin_root / "monitors").exists() and (plugin_root / "monitors").is_dir():
-        monitor_files = [
-            str(p.relative_to(plugin_root / "monitors"))
-            for p in (plugin_root / "monitors").rglob("*")
-            if p.is_file()
-        ]
-        component_details["monitors"] = sorted(monitor_files) if monitor_files else ["monitors/"]
-
-    if (plugin_root / ".mcp.json").exists() and (plugin_root / ".mcp.json").is_file():
-        component_details["mcp_config"] = [".mcp.json"]
-
-    if (plugin_root / ".lsp.json").exists() and (plugin_root / ".lsp.json").is_file():
-        component_details["lsp_config"] = [".lsp.json"]
-
-    if (plugin_root / "SKILL.md").exists() and (plugin_root / "SKILL.md").is_file():
-        component_details["root_skill"] = ["SKILL.md"]
+    mcp_server_names: List[str] = []
+    for mcp_path in mcp_files:
+        ok, parsed_mcp, _ = read_json_file(mcp_path)
+        if ok and isinstance(parsed_mcp, dict):
+            servers = parsed_mcp.get("mcpServers")
+            if isinstance(servers, dict):
+                mcp_server_names.extend(servers.keys())
+    if mcp_server_names:
+        component_details["mcp_config"] = sorted(set(mcp_server_names))
 
     supported_components = list(component_details.keys())
 
     if supported_components:
-        sections.append(section_result("Plugin Components", True, "Supported plugin components found"))
+        sections.append(section_result("Plugin Components", True, "Supported Copilot plugin components found"))
     else:
-        msg = "No supported Claude Code plugin components found"
+        msg = "No supported Copilot plugin components found"
         failures.append({"section": "Plugin Components", "message": msg})
         sections.append(section_result("Plugin Components", False, msg))
 
-    plugin_dir = plugin_root / ".claude-plugin"
-    plugin_json = plugin_dir / "plugin.json"
-    valid_structure = True
     structure_issues = []
-
     if not plugin_root.exists():
-        valid_structure = False
         structure_issues.append("Plugin root does not exist")
+    if not supported_components:
+        structure_issues.append("Plugin must contain at least skills, agents, or an MCP configuration")
 
-    if not plugin_dir.exists() or not plugin_dir.is_dir():
-        valid_structure = False
-        structure_issues.append("Missing .claude-plugin directory")
-
-    if not plugin_json.exists():
-        valid_structure = False
-        structure_issues.append("Missing .claude-plugin/plugin.json")
-
-    for invalid_dir in ["skills", "agents", "hooks", "commands", "monitors", "bin"]:
-        if (plugin_dir / invalid_dir).exists():
-            valid_structure = False
-            structure_issues.append(f"{invalid_dir}/ must be at plugin root, not inside .claude-plugin")
-
-    for invalid_config in [".mcp.json", ".lsp.json", "settings.json"]:
-        if (plugin_dir / invalid_config).exists():
-            valid_structure = False
-            structure_issues.append(f"{invalid_config} must be at plugin root, not inside .claude-plugin")
-
-    if valid_structure:
+    if not structure_issues:
         sections.append(section_result("Plugin Structure", True, "Plugin directory structure is valid"))
     else:
         msg = "; ".join(structure_issues)
@@ -166,138 +469,65 @@ def _validate_plugin_repository(workspace: Path) -> Dict[str, Any]:
     manifest_issues = []
 
     if not plugin_json.exists():
-        manifest_valid = False
-        manifest_issues.append("Missing .claude-plugin/plugin.json")
+        warn_msg = "No plugin manifest found at .github/plugin/marketplace.json or .github/plugin/plugin.json"
+        warnings.append({"section": "Manifest", "message": warn_msg})
+        sections.append({"section": "Manifest", "status": "warning", "message": warn_msg})
     else:
-        is_valid_json, manifest_data, manifest_message = read_json_file(plugin_json)
+        is_valid_json, parsed_manifest, manifest_message = read_json_file(plugin_json)
         if not is_valid_json:
             manifest_valid = False
-            manifest_issues.append(f"Invalid plugin.json: {manifest_message}")
+            manifest_issues.append(f"Invalid {plugin_json.name}: {manifest_message}")
+        elif not isinstance(parsed_manifest, dict):
+            manifest_valid = False
+            manifest_issues.append(f"{plugin_json.name} must contain a JSON object")
         else:
-            if not isinstance(manifest_data, dict):
+            name = parsed_manifest.get("name")
+            if not isinstance(name, str) or not name.strip():
                 manifest_valid = False
-                manifest_issues.append("plugin.json must contain a JSON object")
-            else:
-                name = (manifest_data.get("name") or "") if isinstance(manifest_data.get("name"), str) else ""
-                description = (manifest_data.get("description") or "") if isinstance(manifest_data.get("description"), str) else ""
-                if not name.strip():
-                    manifest_valid = False
-                    manifest_issues.append("plugin.json name is required")
-                if not description.strip():
-                    manifest_valid = False
-                    manifest_issues.append("plugin.json description is required")
+                manifest_issues.append(f"{plugin_json.name} name is required")
 
-    if manifest_valid:
-        sections.append(section_result("Manifest", True, "Manifest is valid"))
-    else:
-        msg = "; ".join(manifest_issues)
-        failures.append({"section": "Manifest", "message": msg})
-        sections.append(section_result("Manifest", False, msg))
+            metadata = parsed_manifest.get("metadata") if isinstance(parsed_manifest.get("metadata"), dict) else {}
+            description = parsed_manifest.get("description") or metadata.get("description")
+            if not isinstance(description, str) or not description.strip():
+                manifest_valid = False
+                manifest_issues.append(f"{plugin_json.name} description is required")
 
-    skills_dir = plugin_root / "skills"
-    skills_valid = True
-    skills_issues = []
+        if manifest_valid and not manifest_issues:
+            sections.append(section_result("Manifest", True, "Manifest is valid"))
+        else:
+            msg = "; ".join(manifest_issues)
+            failures.append({"section": "Manifest", "message": msg})
+            sections.append(section_result("Manifest", False, msg))
 
-    if skills_dir.exists() and skills_dir.is_dir():
-        for item in skills_dir.iterdir():
-            if not item.is_dir():
-                continue
-            skill_md = item / "SKILL.md"
-            if not skill_md.exists():
-                skills_valid = False
-                skills_issues.append(f"{item.name}: missing SKILL.md")
-                continue
+    agents_valid = True
+    agents_issues = []
 
+    for agents_dir in agent_dirs:
+        agent_files = [p for p in agents_dir.rglob("*") if p.is_file() and p.suffix.lower() == ".md"]
+        if not agent_files:
+            agents_valid = False
+            agents_issues.append(f"{agents_dir.relative_to(plugin_root)}: no agent definition files were found")
+            continue
+
+        for agent_file in agent_files:
+            rel_name = str(agent_file.relative_to(plugin_root))
             try:
-                text = skill_md.read_text(encoding="utf-8")
+                text = agent_file.read_text(encoding="utf-8")
             except Exception as exc:
-                skills_valid = False
-                skills_issues.append(f"{item.name}: unable to read SKILL.md ({str(exc)})")
+                agents_valid = False
+                agents_issues.append(f"{rel_name}: unable to read file ({str(exc)})")
                 continue
 
             fm_valid, fm_data, fm_msg = validate_frontmatter(text)
             if not fm_valid:
-                skills_valid = False
-                skills_issues.append(f"{item.name}: {fm_msg}")
+                agents_valid = False
+                agents_issues.append(f"{rel_name}: {fm_msg}")
                 continue
 
             description = fm_data.get("description") if isinstance(fm_data, dict) else None
             if not isinstance(description, str) or not description.strip():
-                skills_valid = False
-                skills_issues.append(f"{item.name}: missing description in frontmatter")
-
-    if skills_valid:
-        sections.append(section_result("Skills", True, "Skills validation passed"))
-    else:
-        msg = "; ".join(skills_issues)
-        failures.append({"section": "Skills", "message": msg})
-        sections.append(section_result("Skills", False, msg))
-
-    agents_dir = plugin_root / "agents"
-    agents_valid = True
-    agents_issues = []
-
-    if agents_dir.exists() and agents_dir.is_dir():
-        agent_files = [
-            p for p in agents_dir.rglob("*")
-            if p.is_file() and p.suffix.lower() in {".md", ".txt", ".yaml", ".yml", ".json"}
-        ]
-
-        if not agent_files:
-            agents_valid = False
-            agents_issues.append("agents directory exists but no agent definition files were found")
-        else:
-            for agent_file in agent_files:
-                try:
-                    rel_name = str(agent_file.relative_to(plugin_root))
-                    text = agent_file.read_text(encoding="utf-8")
-                except Exception as exc:
-                    agents_valid = False
-                    agents_issues.append(f"Unable to read {agent_file.name}: {str(exc)}")
-                    continue
-
-                if agent_file.suffix.lower() == ".json":
-                    try:
-                        parsed_json = json.loads(text)
-                        if not isinstance(parsed_json, dict):
-                            agents_valid = False
-                            agents_issues.append(f"{rel_name}: JSON agent definition must be an object")
-                            continue
-                        required_key_found = any(k in parsed_json for k in ["name", "description"])
-                        if not required_key_found:
-                            agents_valid = False
-                            agents_issues.append(f"{rel_name}: missing required metadata (name/description)")
-                    except Exception as exc:
-                        agents_valid = False
-                        agents_issues.append(f"{rel_name}: invalid JSON ({str(exc)})")
-                    continue
-
-                if agent_file.suffix.lower() in {".yaml", ".yml"}:
-                    try:
-                        parsed_yaml = yaml.safe_load(text)
-                        if not isinstance(parsed_yaml, dict):
-                            agents_valid = False
-                            agents_issues.append(f"{rel_name}: YAML agent definition must be an object")
-                            continue
-                        required_key_found = any(k in parsed_yaml for k in ["name", "description"])
-                        if not required_key_found:
-                            agents_valid = False
-                            agents_issues.append(f"{rel_name}: missing required metadata (name/description)")
-                    except Exception as exc:
-                        agents_valid = False
-                        agents_issues.append(f"{rel_name}: invalid YAML ({str(exc)})")
-                    continue
-
-                fm_valid, fm_data, fm_msg = validate_frontmatter(text)
-                if not fm_valid:
-                    agents_valid = False
-                    agents_issues.append(f"{rel_name}: {fm_msg}")
-                    continue
-
-                has_metadata = any(k in fm_data for k in ["name", "description"]) if isinstance(fm_data, dict) else False
-                if not has_metadata:
-                    agents_valid = False
-                    agents_issues.append(f"{rel_name}: missing required metadata (name/description)")
+                agents_valid = False
+                agents_issues.append(f"{rel_name}: missing description in frontmatter")
 
     if agents_valid:
         sections.append(section_result("Agents", True, "Agents validation passed"))
@@ -306,26 +536,53 @@ def _validate_plugin_repository(workspace: Path) -> Dict[str, Any]:
         failures.append({"section": "Agents", "message": msg})
         sections.append(section_result("Agents", False, msg))
 
+    skills_valid = True
+    skills_issues = []
+
+    for skills_dir in skill_dirs:
+        for item in skills_dir.iterdir():
+            if not item.is_dir():
+                continue
+            skill_md = item / "SKILL.md"
+            rel_name = str(item.relative_to(plugin_root))
+            if not skill_md.exists():
+                skills_valid = False
+                skills_issues.append(f"{rel_name}: missing SKILL.md")
+                continue
+
+            try:
+                text = skill_md.read_text(encoding="utf-8")
+            except Exception as exc:
+                skills_valid = False
+                skills_issues.append(f"{rel_name}: unable to read SKILL.md ({str(exc)})")
+                continue
+
+            fm_valid, fm_data, fm_msg = validate_frontmatter(text)
+            if not fm_valid:
+                skills_valid = False
+                skills_issues.append(f"{rel_name}: {fm_msg}")
+                continue
+
+            description = fm_data.get("description") if isinstance(fm_data, dict) else None
+            if not isinstance(description, str) or not description.strip():
+                skills_valid = False
+                skills_issues.append(f"{rel_name}: missing description in frontmatter")
+
+    if skills_valid:
+        sections.append(section_result("Skills", True, "Skills validation passed"))
+    else:
+        msg = "; ".join(skills_issues)
+        failures.append({"section": "Skills", "message": msg})
+        sections.append(section_result("Skills", False, msg))
+
     config_issues = []
 
-    hooks_file = plugin_root / "hooks" / "hooks.json"
-    if hooks_file.exists() and hooks_file.is_file():
-        ok, _, err = read_json_file(hooks_file)
-        if not ok:
-            config_issues.append(f"hooks/hooks.json invalid JSON: {err}")
-
-    for config_name in [".mcp.json", ".lsp.json", "settings.json"]:
+    for config_name in ["package.json", "tsconfig.json", ".eslintrc.json"]:
         config_path = plugin_root / config_name
         if config_path.exists() and config_path.is_file():
             ok, _, err = read_json_file(config_path)
             if not ok:
                 config_issues.append(f"{config_name} invalid JSON: {err}")
-
-    monitors_file = plugin_root / "monitors" / "monitors.json"
-    if monitors_file.exists() and monitors_file.is_file():
-        ok, _, err = read_json_file(monitors_file)
-        if not ok:
-            config_issues.append(f"monitors/monitors.json invalid JSON: {err}")
 
     if config_issues:
         msg = "; ".join(config_issues)
@@ -379,7 +636,7 @@ class ValidatePluginContributionMutation(Mutation):
             platform = (kwargs.get("platform") or "").strip()
             plugin_id = kwargs.get("plugin_id")
             normalized_platform = platform.lower()
-            platform_compatible = normalized_platform == "claude"
+            platform_compatible = normalized_platform in {"claude", "copilot"}
             user = info.context.get("user") if info and info.context else {}
             updated_by = (
                 user.get("username")
@@ -389,7 +646,7 @@ class ValidatePluginContributionMutation(Mutation):
             if not platform_compatible:
                 return ValidatePluginOutputSchema(
                     status_code=400,
-                    status_message="Platform not supported. Supported platform: claude",
+                    status_message="Platform not supported. Supported platforms: claude, copilot",
                     result="NOT READY",
                     platform=platform,
                     platform_compatible=False,
@@ -398,7 +655,7 @@ class ValidatePluginContributionMutation(Mutation):
                         PluginValidationItem(
                             section="Platform",
                             status="failed",
-                            message=f"Platform '{platform}' is not supported. Supported platform: claude",
+                            message=f"Platform '{platform}' is not supported. Supported platforms: claude, copilot",
                         )
                     ],
                     warnings=[],
@@ -502,7 +759,7 @@ class ValidatePluginContributionMutation(Mutation):
                 mcp_servers=mcp_servers,
             )
 
-            validation = _validate_plugin_repository(workspace)
+            validation = _validate_plugin_repository(workspace, normalized_platform)
             final_result = validation.get("result", "NOT READY")
             plugin_status = "validated" if final_result == "READY" else "failed"
             plugin_structure = validation.get("components", [])
