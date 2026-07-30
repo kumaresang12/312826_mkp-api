@@ -20,7 +20,6 @@ VALID_TASK_STATES = {
     "working",
     "completed",
     "input-required",
-    "auth-required",
     "failed",
     "canceled",
     "rejected",
