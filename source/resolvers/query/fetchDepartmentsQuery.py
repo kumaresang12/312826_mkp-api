@@ -17,7 +17,8 @@ async def fetch_departments(root,info, **kwargs):
                 department_id,
                 department_name,
                 description,
-                is_active
+                is_active,
+                department_name AS display_name
             FROM neump.department
             WHERE is_active = TRUE
             ORDER BY department_id
@@ -30,11 +31,12 @@ async def fetch_departments(root,info, **kwargs):
                     "department_name": r["department_name"],
                     "description": r["description"],
                     "is_active": r["is_active"],
+                    "display_name": r["display_name"],
                 }
                 for r in records
             ]
             
-        translating_fields = ["department_name"]
+        translating_fields = ["display_name"]
         translated_data = await get_agents( solutions, kwargs.get("lang", "en-English"), translating_fields)
 
         return DepartmentOutputSchema(

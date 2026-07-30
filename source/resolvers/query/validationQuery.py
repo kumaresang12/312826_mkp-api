@@ -29,19 +29,23 @@ class ValidationQuery(graphene.ObjectType):
         ValidationListResponseType,
         department_id=graphene.Int(required=True),
         asset_type=graphene.String(required=True),
-        contribution_type=graphene.String(required=True)
+        contribution_type=graphene.String(required=True),
+        lang=graphene.String()
     )
     
     @require_roles_with_response(ValidationListResponseType, ADMIN,CONTRIBUTOR,REVIEWER )
     async def resolve_fetch_active_validations(
-        self, info, department_id, asset_type, contribution_type
+        self, info, department_id, asset_type, contribution_type,lang="en-English"
     ):
         pool = await get_db_pool()
         data = await service.get_validations_by_department_asset_contribution(
             pool, department_id, asset_type, contribution_type
         )
+
+        translating_fields = ["validation_name", "description"]
+        translated_data = await get_agents(data, lang, translating_fields)
         return ValidationListResponseType(
             status_code=200,
             status_message="Success",
-            data=data
+            data=translated_data
         )
