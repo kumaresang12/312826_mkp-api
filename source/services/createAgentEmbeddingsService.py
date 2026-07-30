@@ -51,9 +51,61 @@ async def _generate_embedding(input_text: str) -> list[float]:
 
     return list(map(float, embedding_vector))
 
-async def generate_text_embedding(data: str) -> list[float]:
-    text = json.dumps(data, ensure_ascii=False)
-    return await _generate_embedding(text)
+# Approx character budget per chunk. Kept conservative so a chunk stays well
+# under the embedding model's max input tokens (~4 chars per token heuristic).
+DEFAULT_CHUNK_SIZE = 2000
+DEFAULT_CHUNK_OVERLAP = 200
+
+def _chunk_text(text: str, chunk_size: int = DEFAULT_CHUNK_SIZE, overlap: int = DEFAULT_CHUNK_OVERLAP) -> list[str]:
+    if not isinstance(text, str) or not text.strip():
+        return []
+
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be a positive integer")
+
+    overlap = max(0, min(overlap, chunk_size - 1))
+
+    chunks: list[str] = []
+    start = 0
+    text_length = len(text)
+
+    while start < text_length:
+        end = start + chunk_size
+        chunk = text[start:end].strip()
+        if chunk:
+            chunks.append(chunk)
+        if end >= text_length:
+            break
+        start = end - overlap
+
+    return chunks
+
+def _mean_pool(vectors: list[list[float]]) -> list[float]:
+    if not vectors:
+        raise ValueError("Cannot pool an empty list of embedding vectors")
+
+    dimension = len(vectors[0])
+    if any(len(vector) != dimension for vector in vectors):
+        raise ValueError("All embedding vectors must share the same dimension")
+
+    return [sum(values) / len(vectors) for values in zip(*vectors)]
+
+async def generate_text_embedding(text: str, chunk_size: int = DEFAULT_CHUNK_SIZE, overlap: int = DEFAULT_CHUNK_OVERLAP) -> list[float]:
+    """
+    Embed text that may exceed the model's max input size by splitting it into chunks, embedding each chunk, and mean-pooling the results into a single
+    vector. Small inputs fall back to a single embedding call.
+    """
+    chunks = _chunk_text(text, chunk_size, overlap)
+
+    if not chunks:
+        raise ValueError("Embedding input must be a non-empty string")
+
+    if len(chunks) == 1:
+        return await _generate_embedding(chunks[0])
+
+    chunk_embeddings = [await _generate_embedding(chunk) for chunk in chunks]
+    return _mean_pool(chunk_embeddings)
+
 
 async def generate_query_embedding(text: str) -> list[float]:
     return await _generate_embedding(text)
