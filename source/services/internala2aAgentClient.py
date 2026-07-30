@@ -6,7 +6,7 @@ from uuid import uuid4
 from a2a.client import A2ACardResolver
 from a2a.client.client import ClientConfig
 from a2a.client.client_factory import ClientFactory
-from a2a.types import Message, Part, DataPart
+from a2a.types import Message, Part
 
 async def internal_a2a_agent_client(payload, headers, base_url, agent_card_route):
 
@@ -27,7 +27,7 @@ async def internal_a2a_agent_client(payload, headers, base_url, agent_card_route
         
         message = Message(
             role='user',
-            parts=[Part(root=DataPart(data=payload))],  
+            parts=[Part(data=payload)],  
             message_id=str(uuid4()),
         )
         
