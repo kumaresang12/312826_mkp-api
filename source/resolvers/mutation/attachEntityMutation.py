@@ -12,28 +12,35 @@ from schemas.graphql.attachedEntityTypeSchema import (
 
 class AttachEntityMutation(graphene.Mutation):
 	class Arguments:
-		tenant_code = graphene.String(required=True)
 		node_id = graphene.ID(required=True)
 		input = AttachEntityInput(required=True)
 
 	Output = AttachEntityResponseType
 
-	async def mutate(self, info, tenant_code, node_id, input):
-		# Validate identifiers
-		tenant_code = (tenant_code or "").strip()
-		if not tenant_code:
-			return AttachEntityResponseType(
-				status_code=400,
-				status_message="Failed: tenantCode is required",
-				data=None,
-			)
-
+	async def mutate(self, info, node_id, input):
 		try:
 			node_id_int = int(node_id)
 		except (TypeError, ValueError):
 			return AttachEntityResponseType(
 				status_code=400,
 				status_message="Failed: nodeId must be a numeric id",
+				data=None,
+			)
+
+		# Validate required input.tenant_id
+		tenant_id_raw = input.get("tenant_id")
+		if tenant_id_raw is None or str(tenant_id_raw).strip() == "":
+			return AttachEntityResponseType(
+				status_code=400,
+				status_message="Failed: tenantId is required",
+				data=None,
+			)
+		try:
+			tenant_id_int = int(tenant_id_raw)
+		except (TypeError, ValueError):
+			return AttachEntityResponseType(
+				status_code=400,
+				status_message="Failed: tenantId must be a numeric id",
 				data=None,
 			)
 
@@ -55,8 +62,8 @@ class AttachEntityMutation(graphene.Mutation):
 			)
 
 		try:
-			# 1. Resolve active tenant by code
-			tenant = await service.get_active_tenant_by_code(pool, tenant_code)
+			# 1. Resolve active tenant by id
+			tenant = await service.get_active_tenant_by_id(pool, tenant_id_int)
 			if not tenant:
 				return AttachEntityResponseType(
 					status_code=404,
@@ -115,3 +122,4 @@ class AttachEntityMutation(graphene.Mutation):
 			status_message="Success",
 			data=AttachedEntityType(**row) if row else None,
 		)
+
