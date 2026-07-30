@@ -66,6 +66,7 @@ from schemas.graphql.validateDeployedMcpContributionSchema import ValidateDeploy
 from schemas.graphql.registryConfigSchema import FetchRegistryConfigOutput
 from schemas.graphql.validateMcpSchema import ValidateMcpOutput
 from schemas.graphql.tokenCallback import TokenCallbackResponseType
+from schemas.graphql.agentRunCountSchema import IncrementAgentRunCountResponseType, FetchAgentRunCountsResponseType
 
 from schemas.graphql.validateDataSkillsManifestSchema import ValidateDataSkillsManifestOutput
 from schemas.graphql.saveDataProductContributionSchema import SaveDataProductContributionOutputSchema
@@ -139,6 +140,7 @@ from resolvers.query.userTokenQuery import (
 from resolvers.query.fetchDataProductsQuery import fetch_data_products_query
 from resolvers.query.validateDataSkillsManifestQuery import validate_dataskills_manifest
 from resolvers.query.fetchDataProductContribution import fetch_data_product_contributions
+from resolvers.query.fetchAgentRunCounts import fetch_agent_run_counts
 
 
 #Mutation
@@ -227,6 +229,7 @@ from resolvers.mutation.addDataProductManifestToObjectStore import AddDataProduc
 from resolvers.mutation.updateDataProductContributionStatus import UpdateDataProductContributionStatusMutation
 from resolvers.mutation.activateDataProductContribution import ActivateDataProductContributionMutation
 from resolvers.mutation.repoDownloadMutation import CloneAndDownloadRepo
+from resolvers.mutation.agentRunCountMutation import IncrementAgentRunCountMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -281,6 +284,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchDataProducts = graphene.Field(FetchDataProductsOutput, asset_id=graphene.String(), asset_ids=graphene.List(graphene.String), lang=graphene.String(), page=graphene.Int(), limit=graphene.Int(), catalog_id=graphene.Int(), catalog_data_id=graphene.Int(), audience=graphene.List(graphene.String), resolver=fetch_data_products_query)
     validateDataSkillsManifest = graphene.Field(ValidateDataSkillsManifestOutput,manifestFile=Upload(required=True),resolver=validate_dataskills_manifest)
     fetchDataProductContribution = graphene.Field(FetchDataProductContributionsOutputSchema,name=graphene.String(),departments=graphene.List(graphene.String),statuses=graphene.List(graphene.String),resolver=fetch_data_product_contributions)
+    fetchAgentRunCounts = graphene.Field(FetchAgentRunCountsResponseType, asset_ids=graphene.List(graphene.String), resolver=fetch_agent_run_counts)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
@@ -350,5 +354,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     updateDataProductContributionStatus = UpdateDataProductContributionStatusMutation.Field()
     activateDataProductContribution = ActivateDataProductContributionMutation.Field()
     cloneAndDownloadRepo = CloneAndDownloadRepo.Field()
+    incrementAgentRunCount = IncrementAgentRunCountMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
