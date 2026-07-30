@@ -4,11 +4,17 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from resolvers.query.fetchIndustry import fetch_industry
 from schemas.graphql.fetchCatalogSchema import CatalogOutputSchema
 from resolvers.query.fetchSolution import fetch_solutions
-async def fetch_catalog(root, info):
+async def fetch_catalog(root, info, **kwargs):
     try:
         db_pool = await get_db_pool()
         if isinstance(db_pool, DBConnectionError):
             raise Exception(str(db_pool.error))
+
+        tenant_id = kwargs.get("tenant_id")
+        try:
+            tenant_id = int(tenant_id) if tenant_id is not None else None
+        except (TypeError, ValueError):
+            tenant_id = None
 
         async with db_pool.acquire() as connection:
 
@@ -45,11 +51,22 @@ async def fetch_catalog(root, info):
 
                     # Fetch assets
                     if table_name == "agent":
-                        asset_query = f"""
-                            SELECT asset_id, name, description, industry_type_id, image, price, agent_protocol, provider
-                            FROM neump.{table_name} WHERE is_active = TRUE AND is_publish = TRUE AND industry_type_id = {industry_id}
-                        """
-                        rows = await connection.fetch(asset_query)
+                        if tenant_id is not None:
+                            asset_query = f"""
+                                SELECT asset_id, name, description, industry_type_id, image, price, agent_protocol, provider
+                                FROM neump.{table_name}
+                                WHERE is_active = TRUE AND is_publish = TRUE AND industry_type_id = {industry_id}
+                                AND tenant_id = $1
+                            """
+                            rows = await connection.fetch(asset_query, tenant_id)
+                        else:
+                            asset_query = f"""
+                                SELECT asset_id, name, description, industry_type_id, image, price, agent_protocol, provider
+                                FROM neump.{table_name}
+                                WHERE is_active = TRUE AND is_publish = TRUE AND industry_type_id = {industry_id}
+                                AND tenant_id IS NULL
+                            """
+                            rows = await connection.fetch(asset_query)
                         records = [dict(r) for r in rows]
                     else:
                         records = [
