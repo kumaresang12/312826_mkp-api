@@ -35,6 +35,7 @@ class Agent(ObjectType):
     created_by = String()
     created_at = DateTime()
     updated_at = DateTime()
+    node_id = List(Int)
     validations = Field(Validation, resolver=fetch_agent_validation_status)
 
 class FetchAgentsOutput(ObjectType):
