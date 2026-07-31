@@ -65,4 +65,4 @@ class AgentCreateInput(graphene.InputObjectType):
     agentasmcp = graphene.Boolean()
     catalog_id = graphene.List(graphene.Int)
     catalog_data_id = graphene.List(graphene.Int)
-    node_id = graphene.List(graphene.Int)
+    node_id = graphene.List(graphene.Int, required=True)
