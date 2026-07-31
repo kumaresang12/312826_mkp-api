@@ -3,10 +3,17 @@ from langchain_mcp_adapters.tools import load_mcp_tools
 import base64
 import io
 import json
+import logging
 import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
 from typing import Dict, Any, Optional
+
+# Quiet the noisy streamable-HTTP transport logger. It emits an INFO line for
+# every "Received session ID" and GET-stream reconnect, which floods the pod
+# logs and makes it look like sessions are leaking. Raising it to WARNING keeps
+# only real problems while our own [MCP] open/close markers remain visible.
+logging.getLogger("mcp.client.streamable_http").setLevel(logging.WARNING)
 
 # Cache of MultiServerMCPClient instances keyed by the mcp_servers config so a
 # single client is reused across function calls instead of creating a new one

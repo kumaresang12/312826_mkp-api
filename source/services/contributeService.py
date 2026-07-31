@@ -3,6 +3,7 @@ from uuid import UUID
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 import re
+import logging
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchObjectStorageConfigSchema import ObjectStorageConfigModel
 from fastmcp import Client
@@ -12,6 +13,12 @@ from typing import Callable
 from dotenv import load_dotenv
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
 from services.appConfigServicegraphql import get_config_by_type_and_name
+
+# Quiet the noisy streamable-HTTP transport logger. It emits an INFO line for
+# every "Received session ID" and GET-stream reconnect, which floods the pod
+# logs and makes it look like sessions are leaking. Raising it to WARNING keeps
+# only real problems while our own [MCP] open/close markers remain visible.
+logging.getLogger("mcp.client.streamable_http").setLevel(logging.WARNING)
 
 if os.path.exists(".env"):
     load_dotenv()
@@ -1302,30 +1309,36 @@ async def upload_to_object_store(content, file_name, file_path, content_type: st
         # Use fastmcp Client so the MCP session is deterministically closed
         # on exit (via the async context manager) rather than leaking a new
         # session per tool discovery / invocation.
+        print("[MCP] Opening fastmcp session (tool='create_file')")
         async with Client(f"{os.getenv('STORAGE_MCP_URL')}") as client:
-            response = await client.call_tool(
-                "create_file",
-                {
-                    "storage_type": storage_type,
-                    "credentials": encoded_creds,
-                    "file_path": file_path,
-                    "file_name": file_name,
-                    "content": normalized_content,
-                    "content_type": content_type,
-                },
-            )
+            print("[MCP] Session OPENED (upload_to_object_store)")
+            try:
+                response = await client.call_tool(
+                    "create_file",
+                    {
+                        "storage_type": storage_type,
+                        "credentials": encoded_creds,
+                        "file_path": file_path,
+                        "file_name": file_name,
+                        "content": normalized_content,
+                        "content_type": content_type,
+                    },
+                )
 
-            # Preserve the original MultiServerMCPClient response shape
-            # (a list of text content blocks) so existing callers that read
-            # tool_response[0]["text"] continue to work.
-            content_blocks = getattr(response, "content", None) or []
-            return [
-                {
-                    "type": getattr(block, "type", "text"),
-                    "text": getattr(block, "text", ""),
-                }
-                for block in content_blocks
-            ]
+                # Preserve the original MultiServerMCPClient response shape
+                # (a list of text content blocks) so existing callers that read
+                # tool_response[0]["text"] continue to work.
+                content_blocks = getattr(response, "content", None) or []
+                return [
+                    {
+                        "type": getattr(block, "type", "text"),
+                        "text": getattr(block, "text", ""),
+                    }
+                    for block in content_blocks
+                ]
+            finally:
+                print("[MCP] Closing fastmcp session (upload_to_object_store)")
+        print("[MCP] Session CLOSED (upload_to_object_store)")
 
     except Exception as e:
         print("Upload error:", str(e))
@@ -1339,18 +1352,24 @@ async def fetch_from_object_store(file_path, file_name):
         encoded_creds = storage_context["encoded_creds"]
 
         # Call read_file tool
+        print("[MCP] Opening fastmcp session (tool='read_file')")
         async with Client(f"{os.getenv('STORAGE_MCP_URL')}") as client:
-            response = await client.call_tool(
-                "read_file",
-                {
-                    "storage_type": storage.storage_type,
-                    "credentials": encoded_creds,
-                    "file_path": file_path,
-                    "file_name": file_name,
-                }
-            )
+            print("[MCP] Session OPENED (fetch_from_object_store)")
+            try:
+                response = await client.call_tool(
+                    "read_file",
+                    {
+                        "storage_type": storage.storage_type,
+                        "credentials": encoded_creds,
+                        "file_path": file_path,
+                        "file_name": file_name,
+                    }
+                )
 
-            return response.structured_content
+                return response.structured_content
+            finally:
+                print("[MCP] Closing fastmcp session (fetch_from_object_store)")
+        print("[MCP] Session CLOSED (fetch_from_object_store)")
 
     except Exception as e:
         print("Fetch document error:", str(e))
