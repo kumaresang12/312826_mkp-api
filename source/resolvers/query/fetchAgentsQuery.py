@@ -22,6 +22,14 @@ async def fetch_agents_query(root, info, **kwargs):
         catalog_id = kwargs.get("catalog_id")
         catalog_data_id = kwargs.get("catalog_data_id")
         audience = kwargs.get("audience")
+        tenant_code = kwargs.get("tenant_code")
+        tenant_id = 0
+
+        if tenant_code:
+            async with db_pool.acquire() as connection:
+                query = "SELECT id FROM hierarchy_app.tenant WHERE code = $1"
+                tenant_id = await connection.fetchval(query, tenant_code)
+                print(f"Tenant ID for tenant_code '{tenant_code}': {tenant_id}")
 
         # Normalize inputs
         asset_id = str(asset_id).strip() if asset_id is not None else None
@@ -101,7 +109,15 @@ async def fetch_agents_query(root, info, **kwargs):
                         WHERE cd.catalog_data_id = ANY(a.catalog_data_id)
                     ),
                     '[]'
-                ) AS catalog_data_names
+                ) AS catalog_data_names,
+                COALESCE(
+                    (
+                        SELECT json_agg(hn.name)
+                        FROM hierarchy_app.hierarchy_node hn
+                        WHERE hn.id = ANY(a.node_id) AND hn.tenant_id = {tenant_id}
+                    ),
+                    '[]'
+                ) AS node_names
             FROM neump.agent a
             WHERE {where_sql}
             ORDER BY a.agent_id ASC
@@ -116,6 +132,7 @@ async def fetch_agents_query(root, info, **kwargs):
 
         # ✅ Convert UUID values to string
         agents = jsonable_encoder([{**dict(r), "catalog_data_names": json.loads(dict(r)["catalog_data_names"]) if isinstance(dict(r).get("catalog_data_names"), str) else dict(r).get("catalog_data_names")} for r in records])
+        agents = jsonable_encoder([{**dict(r), "node_names": json.loads(dict(r)["node_names"]) if isinstance(dict(r).get("node_names"), str) else dict(r).get("node_names")} for r in agents])
 
         # Preserve requested order for asset_ids (e.g. semantic search results ranking)
         if asset_ids:
