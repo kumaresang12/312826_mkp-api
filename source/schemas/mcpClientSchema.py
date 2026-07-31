@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 class MCPConnectRequest(BaseModel):
     server_url: str 
     user_id: str
-    scopes: Optional[Union[str, List[str]]]
+    scopes: Optional[Union[str, List[str]]] = None
 
 
 class ResponseModel(BaseModel):
