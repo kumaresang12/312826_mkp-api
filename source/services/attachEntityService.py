@@ -16,6 +16,20 @@ async def get_active_tenant_by_code(pool: Pool, code: str):
 		return dict(row) if row else None
 
 
+async def get_active_tenant_by_id(pool: Pool, tenant_id: int):
+	"""Return active tenant row (id, code) for the given id, or None."""
+	async with pool.acquire() as conn:
+		row = await conn.fetchrow(
+			"""
+			SELECT id, code, status
+			FROM hierarchy_app.tenant
+			WHERE id = $1 AND status = 'active'
+			""",
+			tenant_id,
+		)
+		return dict(row) if row else None
+
+
 async def get_node_status(pool: Pool, tenant_id: int, node_id: int):
 	"""Return node status ('active'/'archived') scoped by tenant, or None if not found."""
 	async with pool.acquire() as conn:
