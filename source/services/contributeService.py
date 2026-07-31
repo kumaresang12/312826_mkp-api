@@ -5,7 +5,6 @@ from urllib.parse import urlparse
 import re
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.fetchObjectStorageConfigSchema import ObjectStorageConfigModel
-from langchain_mcp_adapters.client import MultiServerMCPClient
 from fastmcp import Client
 import json
 import os
@@ -1300,34 +1299,33 @@ async def upload_to_object_store(content, file_name, file_path, content_type: st
 
         storage_type = storage.storage_type
 
-        mcp_servers = {
-            "MCP_STORE": {
-                "url": f"{os.getenv('STORAGE_MCP_URL')}",
-                "transport": "streamable_http"
-            }
-        }
+        # Use fastmcp Client so the MCP session is deterministically closed
+        # on exit (via the async context manager) rather than leaking a new
+        # session per tool discovery / invocation.
+        async with Client(f"{os.getenv('STORAGE_MCP_URL')}") as client:
+            response = await client.call_tool(
+                "create_file",
+                {
+                    "storage_type": storage_type,
+                    "credentials": encoded_creds,
+                    "file_path": file_path,
+                    "file_name": file_name,
+                    "content": normalized_content,
+                    "content_type": content_type,
+                },
+            )
 
-        client = MultiServerMCPClient(mcp_servers)
-
-        tools_list = await client.get_tools()
-        tools = {tool.name: tool for tool in tools_list}
-
-        if "create_file" not in tools:
-            raise RuntimeError("create_file tool not found")
-
-        create_file_tool = tools["create_file"]
-
-        # Directly call create_file with credentials included
-        return await create_file_tool.ainvoke(
-            {
-                "storage_type": storage_type,
-                "credentials": encoded_creds,
-                "file_path": file_path,
-                "file_name": file_name,
-                "content": normalized_content,
-                "content_type": content_type,
-            }
-        )
+            # Preserve the original MultiServerMCPClient response shape
+            # (a list of text content blocks) so existing callers that read
+            # tool_response[0]["text"] continue to work.
+            content_blocks = getattr(response, "content", None) or []
+            return [
+                {
+                    "type": getattr(block, "type", "text"),
+                    "text": getattr(block, "text", ""),
+                }
+                for block in content_blocks
+            ]
 
     except Exception as e:
         print("Upload error:", str(e))

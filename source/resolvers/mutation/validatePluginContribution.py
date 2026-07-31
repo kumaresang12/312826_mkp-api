@@ -23,8 +23,9 @@ from schemas.graphql.validatePluginSchema import (
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 from services.auth.contribution_authorization import require_roles_with_response
 from services.contributeService import get_scm_config_from_app_config, update_plugin_status, update_data_object_store, fetch_plugin_details, fetch_from_object_store
+from services.mcpService import clone_repo
 
-from resolvers.mutation.validateSkillContribution import clone_repo, _print_validation_error
+from resolvers.mutation.validateSkillContribution import _print_validation_error
 
 
 if os.path.exists(".env"):
