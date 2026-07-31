@@ -6,7 +6,7 @@ from a2a.client import A2ACardResolver
 from a2a.client.client import ClientConfig
 from a2a.client.client_factory import ClientFactory
 # from a2a.types import MessageSendParams, SendMessageRequest,Message
-from a2a.types import (Message,TextPart,TaskStatusUpdateEvent,TaskArtifactUpdateEvent)
+#from a2a.types import (Message,TextPart,TaskStatusUpdateEvent,TaskArtifactUpdateEvent)
 from a2a.utils.constants import AGENT_CARD_WELL_KNOWN_PATH
 from fastmcp.client.transports import StreamableHttpTransport
 from services.encryption.encryptionData import decrypt_key
