@@ -18,6 +18,7 @@ from config.config import (
     KAFKA_SASL_PASSWORD,
     BASE_PATH
 )
+from services.secretStore.secretStoreClient import close_secret_store_client
 
 # Kafka Background Polling
 def poll_loop(stop_event: threading.Event, producer_getter):
@@ -78,6 +79,11 @@ async def lifespan(app: FastAPI):
             producer.flush(timeout=10)
     except Exception as e:
         print(f"Kafka shutdown cleanup failed (ignored): {e}")
+    
+    try:
+        await close_secret_store_client()
+    except Exception as e:
+        print(f"Secret store client cleanup failed (ignored): {e}")
 
 app = FastAPI(root_path=f"/{BASE_PATH}/marketplace-api", lifespan=lifespan)
 
