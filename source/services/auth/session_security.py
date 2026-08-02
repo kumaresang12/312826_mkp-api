@@ -15,15 +15,20 @@ from starlette.responses import JSONResponse
 
 from config.config import (
     AUTH_ALLOW_BEARER_FALLBACK,
+    AUTH_DEBUG_LOG_TOKEN,
+    AUTH_ENABLE_TOKEN_EXCHANGE,
     AUTH_SESSION_ACCESS_TOKEN_PATHS,
     AUTH_SESSION_COOKIE_NAME,
     AUTH_SESSION_USER_ID_PATHS,
+    AUTH_TOKEN_EXCHANGE_REQUIRED,
     KEYCLOAK_BASE_URL,
     KEYCLOAK_CLIENT_ID,
     KEYCLOAK_CLIENT_SECRET,
     KEYCLOAK_REALM,
+    KEYCLOAK_TOKEN_EXCHANGE_AUDIENCE,
     MARKETPLACE_ROLES_CLIENT_ID,
 )
+from services.auth.keycloak_exchange import exchange_token_for_access
 from services.auth.session import get_session, refresh_session_ttl
 
 logger = logging.getLogger(__name__)
@@ -78,16 +83,96 @@ def _normalize_username(value: Optional[str]) -> Optional[str]:
     return value.split("@")[0]
 
 
+# Marketplace RBAC role names used by getcookies / GraphQL gates.
+_MARKETPLACE_ROLE_NAMES = frozenset({"admin", "contributor", "reviewer", "user"})
+
+
+def _normalize_role(value: Any) -> str:
+    text = str(value or "").strip().lstrip("/").lower()
+    # Groups sometimes look like "/marketplace/admin" or "roles/contributor"
+    if "/" in text:
+        text = text.rsplit("/", 1)[-1]
+    return text
+
+
 def _roles_from_claims(claims: dict[str, Any]) -> list[str]:
-    resource_roles = (
-        claims.get("resource_access", {})
-        .get(MARKETPLACE_ROLES_CLIENT_ID, {})
-        .get("roles", [])
+    """Collect marketplace roles from JWT.
+
+    Canvas BFF access tokens often put client roles under a different
+    `resource_access` key than legacy marketplace-backend-core. Scan preferred
+    client(s) first, then every resource_access client, then realm roles and
+    groups that match known marketplace role names.
+    """
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def _add(raw: Any) -> None:
+        role = _normalize_role(raw)
+        if not role or role in seen:
+            return
+        seen.add(role)
+        found.append(role)
+
+    resource_access = claims.get("resource_access") or {}
+    if not isinstance(resource_access, dict):
+        resource_access = {}
+
+    preferred_clients = [
+        c.strip()
+        for c in str(MARKETPLACE_ROLES_CLIENT_ID or "").split(",")
+        if c.strip()
+    ]
+    # Common Canvas / marketplace client ids seen in Redis session tokens.
+    preferred_clients.extend(
+        [
+            KEYCLOAK_CLIENT_ID or "",
+            "marketplace-backend-core",
+            "marketplace-web-core",
+            "canvas-backend",
+            "canvas-web",
+        ]
     )
-    if resource_roles:
-        return list(resource_roles)
-    realm_roles = claims.get("realm_access", {}).get("roles", [])
-    return list(realm_roles) if realm_roles else []
+    # Preserve order, drop empties/dupes
+    ordered_clients: list[str] = []
+    for client_id in preferred_clients:
+        if client_id and client_id not in ordered_clients:
+            ordered_clients.append(client_id)
+    for client_id in resource_access.keys():
+        if client_id not in ordered_clients:
+            ordered_clients.append(str(client_id))
+
+    marketplace_hits: list[str] = []
+    for client_id in ordered_clients:
+        client_roles = (resource_access.get(client_id) or {}).get("roles") or []
+        if not isinstance(client_roles, list):
+            continue
+        for role in client_roles:
+            normalized = _normalize_role(role)
+            if normalized in _MARKETPLACE_ROLE_NAMES:
+                marketplace_hits.append(normalized)
+            _add(role)
+
+    # Prefer returning the marketplace-specific roles when present (keeps
+    # getcookies ALLOWED_ROLES intersection working even if the token also
+    # has many unrelated realm/client roles).
+    if marketplace_hits:
+        deduped: list[str] = []
+        seen_mp: set[str] = set()
+        for role in marketplace_hits:
+            if role not in seen_mp:
+                seen_mp.add(role)
+                deduped.append(role)
+        return deduped
+
+    for role in (claims.get("realm_access") or {}).get("roles") or []:
+        _add(role)
+
+    for group in claims.get("groups") or []:
+        normalized = _normalize_role(group)
+        if normalized in _MARKETPLACE_ROLE_NAMES:
+            _add(normalized)
+
+    return found
 
 
 def _groups_from_claims(claims: dict[str, Any]) -> list[str]:
@@ -143,9 +228,16 @@ def user_from_session(session: dict[str, Any], access_token: Optional[str]) -> d
         if user_id:
             user["user_id"] = str(user_id)
 
-    session_roles = _get_value_by_paths(session, "roles,user.roles")
+    session_roles = _get_value_by_paths(session, "roles,user.roles,groups,user.groups")
     if not user.get("roles") and isinstance(session_roles, list):
-        user["roles"] = [str(r) for r in session_roles]
+        normalized_roles = []
+        seen: set[str] = set()
+        for role in session_roles:
+            value = _normalize_role(role)
+            if value and value not in seen:
+                seen.add(value)
+                normalized_roles.append(value)
+        user["roles"] = normalized_roles
 
     return user
 
@@ -173,26 +265,48 @@ async def authenticate_from_cookie(request: Request) -> tuple[dict[str, Any], st
     session = dict(session)
     session["_session_id"] = session_id
 
-    access_token = _get_value_by_paths(session, AUTH_SESSION_ACCESS_TOKEN_PATHS)
-    access_token_str = str(access_token) if access_token else ""
+    canvas_token = _get_value_by_paths(session, AUTH_SESSION_ACCESS_TOKEN_PATHS)
+    canvas_token_str = str(canvas_token) if canvas_token else ""
+
+    # CP pattern: exchange Canvas JWT → marketplace-scoped JWT (roles audience).
+    access_token_str = canvas_token_str
+    exchanged = False
+    if AUTH_ENABLE_TOKEN_EXCHANGE and canvas_token_str:
+        marketplace_token = exchange_token_for_access(canvas_token_str)
+        if marketplace_token:
+            access_token_str = marketplace_token
+            exchanged = True
+        elif AUTH_TOKEN_EXCHANGE_REQUIRED:
+            raise AuthError("Token exchange failed — please log in again")
+        else:
+            logger.warning(
+                "Token exchange failed; falling back to Canvas access_token "
+                "(audience=%s). Set AUTH_TOKEN_EXCHANGE_REQUIRED=true to reject.",
+                KEYCLOAK_TOKEN_EXCHANGE_AUDIENCE or KEYCLOAK_CLIENT_ID,
+            )
+
     user = user_from_session(session, access_token_str or None)
 
-    # DEBUG: print Canvas Redis access token + roles for cluster/local troubleshooting.
-    # Remove or gate behind env once auth is stable — tokens are secrets.
     claims = _decode_jwt_claims(access_token_str) if access_token_str else None
-    print(
-        "[mkp-api auth] Canvas cookie session resolved "
-        f"session_id={session_id[:8]}… "
-        f"username={user.get('username')!r} "
-        f"user_id={user.get('user_id')!r} "
-        f"roles={user.get('roles')!r} "
-        f"token_present={bool(access_token_str)} "
-        f"token={access_token_str!r} "
-        f"jwt_preferred_username={(claims or {}).get('preferred_username')!r} "
-        f"jwt_aud={(claims or {}).get('aud')!r} "
-        f"jwt_resource_access_keys={list(((claims or {}).get('resource_access') or {}).keys())!r}",
-        flush=True,
+    logger.info(
+        "[mkp-api auth] session ok session_id=%s… username=%r roles=%r "
+        "exchanged=%s aud=%r resource_access_keys=%r",
+        session_id[:8],
+        user.get("username"),
+        user.get("roles"),
+        exchanged,
+        (claims or {}).get("aud"),
+        list(((claims or {}).get("resource_access") or {}).keys()),
     )
+
+    # Opt-in only: paste JWT into jwt.io (decode, not decrypt) to inspect claims.
+    if AUTH_DEBUG_LOG_TOKEN:
+        logger.warning(
+            "[mkp-api auth DEBUG] session_id=%s… canvas_token=%r exchanged_token=%r",
+            session_id[:8],
+            canvas_token_str or None,
+            access_token_str if exchanged else None,
+        )
 
     if not user.get("username") and not user.get("user_id"):
         raise AuthError("User identity not found in session")
@@ -303,7 +417,7 @@ def auth_error_response(exc: AuthError) -> JSONResponse:
 
 
 def is_protected_path(path: str) -> bool:
-    """True for GraphQL and CDN cookie minting (must authenticate first).
+    """True for GraphQL, CDN cookies, and /auth/me (must authenticate first).
 
     After ingress rewrite the path is typically `/graphql` or `/getcookies`.
     Also accept prefixed forms in case root_path is visible on the request.
@@ -312,5 +426,7 @@ def is_protected_path(path: str) -> bool:
     if normalized == "/graphql" or normalized.endswith("/graphql"):
         return True
     if normalized == "/getcookies" or normalized.endswith("/getcookies"):
+        return True
+    if normalized == "/auth/me" or normalized.endswith("/auth/me"):
         return True
     return False

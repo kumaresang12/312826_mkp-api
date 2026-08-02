@@ -80,6 +80,10 @@ jobs:
         KEYCLOAK_CLIENT_SECRET=/riai/marketplace/keycloak/backend_client_secret
         KEYCLOAK_REALM=/riai/keycloak/realm_name
         KEYCLOAK_BASE_URL=/riai/keycloak/external_url
+        # Optional CP-style exchange (add SSM when ready; until then falls back to Canvas token):
+        # KEYCLOAK_EXCHANGE_CLIENT_ID=/riai/canvas/keycloak/backend_client_id
+        # KEYCLOAK_EXCHANGE_CLIENT_SECRET=/riai/canvas/keycloak/backend_client_secret
+        # KEYCLOAK_TOKEN_EXCHANGE_AUDIENCE=/riai/marketplace/keycloak/backend_client_id
         PGSQL_USER=/riai/aurora/master_username
         DATABASE_PASSWORD=/riai/aurora/master_password
         PGSQL_HOST=/riai/aurora/cluster_endpoint

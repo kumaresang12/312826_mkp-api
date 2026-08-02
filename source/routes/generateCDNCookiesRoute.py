@@ -19,13 +19,24 @@ def get_cookies(request: Request):
     """
     user = getattr(request.state, "user", None)
     access_token = getattr(request.state, "access_token", None)
-    # Require Redis-resolved access token (new Canvas session flow).
+    # Require Redis-resolved access token -canvas bff session flow
     if not user or not access_token:
         return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
 
-    user_roles = set(user.get("roles", []) or [])
+    user_roles = {
+        str(role).strip().lstrip("/").lower().rsplit("/", 1)[-1]
+        for role in (user.get("roles", []) or [])
+        if role
+    }
     if not user_roles.intersection(ALLOWED_ROLES):
-        return JSONResponse(status_code=403, content={"detail": "Forbidden: insufficient role"})
+        return JSONResponse(
+            status_code=403,
+            content={
+                "detail": "Forbidden: insufficient role",
+                "roles": sorted(user_roles),
+                "required": sorted(ALLOWED_ROLES),
+            },
+        )
 
     try:
         cookies = generate_cnd_cookies()

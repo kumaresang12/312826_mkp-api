@@ -89,7 +89,12 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"Redis shutdown cleanup failed (ignored): {e}")
 
-app = FastAPI(root_path=f"/{BASE_PATH}/marketplace-api", lifespan=lifespan)
+# redirect_slashes=False avoids POST /graphql → 307 /graphql/ (Apollo then fails).
+app = FastAPI(
+    root_path=f"/{BASE_PATH}/marketplace-api",
+    lifespan=lifespan,
+    redirect_slashes=False,
+)
 
 def _cors_allow_origins() -> list[str]:
     """Canvas shell may call mkp-api cross-origin (cookie session). Ingress paths stay /riai/marketplace-api."""

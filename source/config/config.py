@@ -6,6 +6,25 @@ KEYCLOAK_REALM = os.getenv("KEYCLOAK_REALM")
 KEYCLOAK_CLIENT_ID = os.getenv("KEYCLOAK_CLIENT_ID")
 KEYCLOAK_CLIENT_SECRET = os.getenv("KEYCLOAK_CLIENT_SECRET")
 KEYCLOAK_REDIRECT_URI = os.getenv("KEYCLOAK_REDIRECT_URI")
+KEYCLOAK_EXCHANGE_CLIENT_ID = os.getenv("KEYCLOAK_EXCHANGE_CLIENT_ID") or "canvas-backend-core"
+KEYCLOAK_EXCHANGE_CLIENT_SECRET = os.getenv("KEYCLOAK_EXCHANGE_CLIENT_SECRET") or ""
+KEYCLOAK_TOKEN_EXCHANGE_AUDIENCE = (
+    os.getenv("KEYCLOAK_TOKEN_EXCHANGE_AUDIENCE")
+    or os.getenv("KEYCLOAK_CLIENT_ID")
+    or "marketplace-backend-core"
+)
+AUTH_ENABLE_TOKEN_EXCHANGE = (
+    os.getenv("AUTH_ENABLE_TOKEN_EXCHANGE") or "true"
+).lower() in ("1", "true", "yes")
+
+AUTH_TOKEN_EXCHANGE_REQUIRED = (
+    os.getenv("AUTH_TOKEN_EXCHANGE_REQUIRED") or "false"
+).lower() in ("1", "true", "yes")
+# TEMP debug only: log full JWTs in pod logs so you can jwt.io-decode claims.
+# Keep false in shared/prod environments — tokens are secrets.
+AUTH_DEBUG_LOG_TOKEN = (
+    os.getenv("AUTH_DEBUG_LOG_TOKEN") or "false"
+).lower() in ("1", "true", "yes")
 FERNET_KEY=os.getenv("FERNET_KEY")
 CALLBACK_URL = os.getenv("CALLBACK_URL")
 CLOUDFRONT_PRIV_KEY_PATH = os.getenv("CLOUDFRONT_PRIV_KEY_PATH")
@@ -53,11 +72,11 @@ AUTH_SESSION_USER_ID_PATHS = os.getenv("AUTH_SESSION_USER_ID_PATHS") or (
     "user_id,sub,user.id,profile.sub,auth.user_id,claims.sub,"
     "userinfo.sub,user.sub,userinfo.user_id"
 )
-# Client id used for resource_access roles in Keycloak tokens.
+
 MARKETPLACE_ROLES_CLIENT_ID = (
-    os.getenv("MARKETPLACE_ROLES_CLIENT_ID") or "marketplace-backend-core"
+    os.getenv("MARKETPLACE_ROLES_CLIENT_ID")
+    or "marketplace-backend-core,marketplace-web-core"
 )
-# Temporary migration aid: accept Authorization Bearer when cookie/session is absent.
 AUTH_ALLOW_BEARER_FALLBACK = (
     os.getenv("AUTH_ALLOW_BEARER_FALLBACK") or "true"
 ).lower() in (
