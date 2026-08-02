@@ -151,9 +151,12 @@ async def graphql_context(request: Request):
     }
 
 
-# GraphQL App
+# GraphQL App — use add_route (not mount).
+# With redirect_slashes=False, mount("/graphql") often 404s on POST /graphql
+# (no trailing slash) while auth middleware still runs — exactly the cluster symptom.
 graphql_app = GraphQLApp(schema, context_value=graphql_context)
-app.mount("/graphql", graphql_app)
+app.add_route("/graphql", graphql_app)
+app.add_route("/graphql/", graphql_app)
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8030, reload=True)
