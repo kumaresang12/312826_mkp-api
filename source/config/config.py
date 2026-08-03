@@ -31,3 +31,6 @@ AZURE_CLIENT_ID = os.getenv("AZURE_CLIENT_ID")
 AZURE_CLIENT_SECRET = os.getenv("AZURE_CLIENT_SECRET")
 GCP_CREDENTIALS_JSON = os.getenv("GCP_CREDENTIALS_JSON")
 FOUNDRY_API_KEY = os.getenv("FOUNDRY_API_KEY")
+REDIS_PASSWORD = os.getenv("REDIS_PASSWORD")
+REDIS_URL = os.getenv("REDIS_URL")
+OAUTH_CALLBACK_URL = f"{os.getenv('APP_URL')}/{BASE_PATH}/marketplace-api/mcpclient/callback/"

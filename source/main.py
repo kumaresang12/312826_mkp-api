@@ -10,6 +10,7 @@ from starlette_graphene3 import GraphQLApp
 from routes.router import router
 from graphqlSchema import schema
 from confluent_kafka import Producer
+from connector.database.redisConnector import redis_client
 from config.config import (
     KAFKA_BOOTSTRAP_SERVERS,
     KAFKA_SECURITY_PROTOCOL,
@@ -78,6 +79,9 @@ async def lifespan(app: FastAPI):
             producer.flush(timeout=10)
     except Exception as e:
         print(f"Kafka shutdown cleanup failed (ignored): {e}")
+
+    if redis_client is not None:
+        await redis_client.aclose()
 
 app = FastAPI(root_path=f"/{BASE_PATH}/marketplace-api", lifespan=lifespan)
 
