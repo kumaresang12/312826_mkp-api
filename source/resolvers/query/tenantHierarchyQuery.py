@@ -34,6 +34,12 @@ class TenantHierarchyQuery(graphene.ObjectType):
         include_entities=graphene.Boolean(default_value=False),
     )
 
+    get_tenant_tree_setting = graphene.Field(
+        TenantTreeResponse,
+        tenant_code=graphene.String(required=True),
+        include_entities=graphene.Boolean(default_value=False),
+    )
+
     get_node = graphene.Field(
         HierarchyNodeType,
         tenant_code=graphene.String(required=True),
@@ -139,6 +145,60 @@ class TenantHierarchyQuery(graphene.ObjectType):
             return TenantTreeResponse(
                 status_code=500,
                 status_message=f"Failed to fetch tenant tree: {str(exc)}",
+                tenant=None,
+                tree_json=None,
+            )
+
+    @require_roles_with_response(TenantTreeResponse, ADMIN, CONTRIBUTOR, REVIEWER)
+    async def resolve_get_tenant_tree_setting(self, info, tenant_code, include_entities=False):
+        """
+        Get complete tenant hierarchy tree for settings view with optional attached entities.
+        Filters by is_active = TRUE only (not is_enabled).
+
+        Args:
+            tenant_code: Unique tenant code
+            include_entities: Whether to include attached entities in the response
+
+        Returns:
+            TenantTreeResponse with tenant info and hierarchical tree structure
+        """
+        try:
+            pool = await get_db_pool()
+
+            result = await service.get_tenant_tree_setting(
+                pool,
+                tenant_code,
+                include_entities
+            )
+
+            # Check if tenant was found
+            if result.get("error") == "TENANT_NOT_FOUND":
+                return TenantTreeResponse(
+                    status_code=404,
+                    status_message=f"Tenant with code '{tenant_code}' not found",
+                    tenant=None,
+                    tree_json=None,
+                )
+
+            return TenantTreeResponse(
+                status_code=200,
+                status_message="Success",
+                tenant=result["tenant"],
+                tree_json=result["roots"],  # Complete tree as JSON - no depth limit
+            )
+
+        except ValueError as exc:
+            return TenantTreeResponse(
+                status_code=400,
+                status_message=str(exc),
+                tenant=None,
+                tree_json=None,
+            )
+
+        except Exception as exc:
+            return TenantTreeResponse(
+                status_code=500,
+                status_message=f"Failed to fetch tenant tree setting: {str(exc)}",
                 tenant=None,
                 tree_json=None,
             )

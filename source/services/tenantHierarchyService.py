@@ -116,6 +116,7 @@ async def get_all_tenants(pool, status: Optional[str] = None) -> List[Dict[str, 
 async def get_active_nodes_by_tenant(pool, tenant_id: int) -> List[Dict[str, Any]]:
     """
     Fetch all active nodes for a tenant, ordered for tree building.
+    Filters by is_active = TRUE AND is_enabled = TRUE.
 
     Args:
         pool: Database connection pool
@@ -144,6 +145,66 @@ async def get_active_nodes_by_tenant(pool, tenant_id: int) -> List[Dict[str, Any
             FROM hierarchy_app.hierarchy_node
             WHERE tenant_id = $1
               AND status = 'active'
+              AND is_active = TRUE
+              AND is_enabled = TRUE
+            ORDER BY depth, parent_id NULLS FIRST, sort_order, id
+            """,
+            tenant_id,
+        )
+
+    return [
+        {
+            "id": row["id"],
+            "parent_id": row["parent_id"],
+            "name": row["name"],
+            "slug": row["slug"],
+            "description": row["description"],
+            "depth": row["depth"],
+            "sort_order": row["sort_order"],
+            "status": row["status"],
+            "metadata": row["metadata"],
+            "created_by": row["created_by"],
+            "created_at": str(row["created_at"]) if row["created_at"] else None,
+            "updated_at": str(row["updated_at"]) if row["updated_at"] else None,
+            "archived_at": str(row["archived_at"]) if row["archived_at"] else None,
+        }
+        for row in rows
+    ]
+
+
+async def get_active_nodes_by_tenant_for_settings(pool, tenant_id: int) -> List[Dict[str, Any]]:
+    """
+    Fetch all active nodes for a tenant (for settings view), ordered for tree building.
+    Filters by is_active = TRUE only (not is_enabled).
+
+    Args:
+        pool: Database connection pool
+        tenant_id: Tenant ID
+
+    Returns:
+        List of node dictionaries ordered by depth, parent_id, sort_order, id
+    """
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT 
+                id,
+                parent_id,
+                name,
+                slug,
+                description,
+                depth,
+                sort_order,
+                status,
+                metadata,
+                created_by,
+                created_at,
+                updated_at,
+                archived_at
+            FROM hierarchy_app.hierarchy_node
+            WHERE tenant_id = $1
+              AND status = 'active'
+              AND is_active = TRUE
             ORDER BY depth, parent_id NULLS FIRST, sort_order, id
             """,
             tenant_id,
@@ -327,6 +388,50 @@ async def get_tenant_tree(
 
     # Get all active nodes for the tenant
     nodes = await get_active_nodes_by_tenant(pool, tenant["id"])
+
+    # Get attachments if requested
+    attachments = None
+    if include_entities:
+        attachments = await get_active_attachments_by_tenant(pool, tenant["id"])
+
+    # Build tree structure
+    roots = build_tree_structure(nodes, attachments)
+
+    return {
+        "tenant": tenant,
+        "roots": roots
+    }
+
+
+async def get_tenant_tree_setting(
+    pool,
+    tenant_code: str,
+    include_entities: bool = False
+) -> Dict[str, Any]:
+    """
+    Get complete tenant hierarchy tree for settings view.
+    Filters by is_active = TRUE only (not is_enabled).
+
+    Args:
+        pool: Database connection pool
+        tenant_code: Tenant code to lookup
+        include_entities: Whether to include attached entities
+
+    Returns:
+        Dictionary with tenant info and tree roots
+    """
+    # Get tenant
+    tenant = await get_tenant_by_code(pool, tenant_code)
+
+    if not tenant:
+        return {
+            "tenant": None,
+            "roots": [],
+            "error": "TENANT_NOT_FOUND"
+        }
+
+    # Get all active nodes for the tenant (settings view - only is_active filter)
+    nodes = await get_active_nodes_by_tenant_for_settings(pool, tenant["id"])
 
     # Get attachments if requested
     attachments = None
