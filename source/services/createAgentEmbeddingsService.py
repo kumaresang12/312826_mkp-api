@@ -140,7 +140,7 @@ async def create_agent_embeddings(agent_input: dict):
             "status_message": f"Collection validation failed: {str(e)}",
         }
 
-    collection.insert([
+    collection.upsert([
          [agent_input["asset_id"]],
          [embedding],
      ])
