@@ -226,6 +226,7 @@ from resolvers.mutation.updateDataProductContributionStatus import UpdateDataPro
 from resolvers.mutation.activateDataProductContribution import ActivateDataProductContributionMutation
 from resolvers.mutation.repoDownloadMutation import CloneAndDownloadRepo
 from resolvers.mutation.agentRunCountMutation import IncrementAgentRunCountMutation
+from resolvers.mutation.syncMcpData import SyncMcpDataMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -350,5 +351,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     activateDataProductContribution = ActivateDataProductContributionMutation.Field()
     cloneAndDownloadRepo = CloneAndDownloadRepo.Field()
     incrementAgentRunCount = IncrementAgentRunCountMutation.Field()
+    syncMcpData = SyncMcpDataMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
