@@ -288,6 +288,13 @@ def parse_agent_card_for_sdk(card: Dict[str, Any], protocol_version: str) -> Any
     from google.protobuf.json_format import ParseDict
     from a2a.types import AgentCard
 
+    # v1.0 uses supportedInterfaces for execution URLs; top-level url is a v0.3 concept
+    if not card.get("url"):
+        interfaces = card.get("supportedInterfaces") or card.get("supported_interfaces") or []
+        fallback_url = next((i["url"] for i in interfaces if isinstance(i, dict) and i.get("url")), None)
+        if fallback_url:
+            card = {**card, "url": fallback_url}
+
     return ParseDict(card, AgentCard(), ignore_unknown_fields=True)
 
 
