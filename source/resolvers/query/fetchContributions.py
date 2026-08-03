@@ -58,7 +58,9 @@ async def fetch_contributions(root, info, **kwargs):
                     "runtime": row["runtime"],
                     "enabled_for_user": row["enabled_for_user"],
                     "repo_url": row["repo_url"],
-                    "data": []
+                    "data": [],
+                    "a2a_compliant":row["a2a_compliant"],
+                    "mcp_compliant":row["mcp_compliant"]
                 }
 
             if row["validator_id"] is not None:
@@ -92,9 +94,9 @@ async def fetch_contributions(root, info, **kwargs):
             contributions_dict[i]["name"] = t.get("name", contributions_dict[i]["name"])
             contributions_dict[i]["department_name"] = t.get("department_name", contributions_dict[i]["department_name"])
             contributions_dict[i]["created_by"] = t.get(
-        "created_by",
-        contributions_dict[i]["created_by"]
-    )
+                "created_by",
+                contributions_dict[i]["created_by"]
+            )
 
         validator_payload = []
         index_map = []
@@ -136,6 +138,8 @@ async def fetch_contributions(root, info, **kwargs):
                 runtime=item["runtime"],
                 enabled_for_user=item["enabled_for_user"],
                 repo_url=item["repo_url"],
+                a2a_compliant=item["a2a_compliant"],
+                mcp_compliant=item["mcp_compliant"],
                 data=[
                     ValidationItemModel(
                         id=v["id"],
@@ -162,3 +166,43 @@ async def fetch_contributions(root, info, **kwargs):
             status_message="Failed",
             data=[]
         )
+    
+    
+'''
+query FetchContributions {
+    fetchContributions(
+        agentName: "<agent_name_pattern>"
+        departments: ["<dept_1>", "<dept_2>"]
+        statuses: ["<status_1>", "<status_2>"]
+    ) {
+        statusCode
+        statusMessage
+        data {
+            agentId
+            name
+            agentType
+            version
+            contributionId
+            contributionStatus
+            branch
+            mergeRef
+            duration
+            createdBy
+            departmentName
+            deployed
+            runtime
+            enabledForUser
+            repo_url
+            a2a_compliant
+            mcp_compliant
+            data {
+                id
+                validatorAgentId
+                validatorAgentName
+                validatorAgentStatus
+            }
+        }
+    }
+}
+
+'''
