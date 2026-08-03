@@ -33,7 +33,7 @@ async def fetch_contribution_counts(root, info, **kwargs):
         )
 
     except Exception as e:
-        print(f"ERROR while Fetching Agent Status Counts: {str(e)}")
+        print(f"ERROR while Fetching Status Counts: {str(e)}")
         return FetchContributioCountOutputSchema(
             status_code=500,
             status_message="Failed",

@@ -1,4 +1,5 @@
 import json
+
 from services.mcpAgentValidatorService import validate_mcp_agent_service
 
 
@@ -20,11 +21,12 @@ async def load_json_file(uploaded_file, field_name):
             raise Exception(f"{field_name} is empty")
 
         text = content.decode("utf-8")
-
         parsed_json = json.loads(text)
 
         if not isinstance(parsed_json, dict):
-            raise Exception(f"{field_name} must contain a JSON object")
+            raise Exception(
+                f"{field_name} must contain a JSON object"
+            )
 
         return parsed_json
 
@@ -35,20 +37,52 @@ async def load_json_file(uploaded_file, field_name):
         )
 
     except UnicodeDecodeError:
-        raise Exception(f"Unable to decode {field_name}. File must be UTF-8 JSON")
+        raise Exception(
+            f"Unable to decode {field_name}. "
+            f"File must be UTF-8 JSON"
+        )
 
 
-async def validate_mcp(parent, info, manifestFile, mcpManifestFile):
+async def load_optional_json_file(uploaded_file, field_name):
+    """
+    Load an optional JSON upload.
+
+    Returns None when the file is not supplied.
+    If the file is supplied, it must contain a valid JSON object.
+    """
+    if not uploaded_file:
+        return None
+
+    return await load_json_file(
+        uploaded_file=uploaded_file,
+        field_name=field_name
+    )
+
+
+async def validate_mcp(
+    parent,
+    info,
+    manifestFile,
+    mcpManifestFile=None
+):
     try:
-        manifest = await load_json_file(manifestFile, "manifestFile")
-        mcp_config = await load_json_file(mcpManifestFile, "mcpManifestFile")
+        manifest = await load_json_file(
+            uploaded_file=manifestFile,
+            field_name="manifestFile"
+        )
+
+        mcp_config = await load_optional_json_file(
+            uploaded_file=mcpManifestFile,
+            field_name="mcpManifestFile"
+        )
 
         result = await validate_mcp_agent_service(
             manifest=manifest,
             mcp_config=mcp_config
         )
 
-        status_code = 200 if not result.get("errors") else 400
+        errors = result.get("errors") or []
+        status_code = 200 if not errors else 400
 
         return ValidateMcpResponse(
             status_code=status_code,
@@ -60,9 +94,9 @@ async def validate_mcp(parent, info, manifestFile, mcpManifestFile):
             data={
                 "validManifest": result.get("valid_manifest"),
                 "validMcp": result.get("valid_mcp"),
-                "errors": result.get("errors"),
-                "warnings": result.get("warnings"),
-                "suggestions": result.get("suggestions"),
+                "errors": errors,
+                "warnings": result.get("warnings") or [],
+                "suggestions": result.get("suggestions") or [],
                 "agentName": result.get("agent_name"),
                 "agentMode": result.get("agent_mode"),
                 "chatStatus": result.get("chat_status"),
@@ -82,9 +116,24 @@ async def validate_mcp(parent, info, manifestFile, mcpManifestFile):
                 "errors": [str(e)],
                 "warnings": [],
                 "suggestions": [
-                    "Upload valid JSON files for both manifestFile and mcpManifestFile.",
-                    "Ensure the main manifest has deployment.service_endpoint.base_url and deployment.invocation_endpoint.route.",
-                    "Ensure the MCP manifest has deployment.agentAsMCP.enabled set to true."
+                    "Upload a valid JSON object in manifestFile.",
+                    (
+                        "Ensure the main manifest contains "
+                        "deployment.service_endpoint.base_url."
+                    ),
+                    (
+                        "Ensure the main manifest contains "
+                        "deployment.invocation_endpoint.route."
+                    ),
+                    (
+                        "Ensure deployment.hasUI.config.authentication.type "
+                        "contains the MCP endpoint authentication type when "
+                        "authentication is required."
+                    ),
+                    (
+                        "The optional mcpManifestFile must contain valid JSON "
+                        "when it is supplied."
+                    ),
                 ],
                 "agentName": None,
                 "agentMode": "MCP",

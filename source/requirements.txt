@@ -13,7 +13,7 @@ httpx==0.28.1
 cloudfront-signed-cookies==1.0
 pymilvus==2.6.6
 openai==1.106.1
-litellm==1.80.0
+litellm
 langchain_mcp_adapters==0.2.1
 fastmcp==3.2.0
 confluent-kafka==2.13.0
@@ -26,4 +26,4 @@ google-cloud-aiplatform>=1.74.0
 langchain-openai<1.0.0
 redis==7.3.0
 azure-ai-translation-text==1.0.1
-mcp==1.27.1
+mcp==1.28.1

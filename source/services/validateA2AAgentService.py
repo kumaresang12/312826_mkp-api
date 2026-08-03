@@ -999,19 +999,33 @@ def build_agent_response_summary(
 
 
 async def validate_a2a_agent_service(
-    a2a_config: Dict[str, Any],
+    a2a_config: Optional[Dict[str, Any]],
     agent_name: Optional[str] = None,
     manifest_file: Optional[Any] = None,
 ) -> Dict[str, Any]:
     try:
-        input_data = a2a_config if isinstance(a2a_config, dict) else json.loads(a2a_config)
-        deployment = input_data.get("deployment", {})
-        agent_as_a2a = deployment.get("agentAsA2A", {})
-
         common_response_data = {
             "agentName": agent_name,
             "agentMode": "A2A",
         }
+
+        a2a_config_provided = a2a_config is not None
+        input_data: Dict[str, Any] = {}
+        if a2a_config_provided:
+            input_data = a2a_config if isinstance(a2a_config, dict) else json.loads(a2a_config)
+            if not isinstance(input_data, dict):
+                llm_analysis = await get_llm_analysis_for_failed_response(
+                    {"a2a_config": str(input_data)},
+                    "a2a_config_not_object",
+                )
+                return response_obj(
+                    400,
+                    "a2aConfig must be a JSON object",
+                    {**common_response_data, "field": "a2aConfig", "llm_analysis": llm_analysis},
+                )
+
+        deployment = input_data.get("deployment", {})
+        agent_as_a2a = deployment.get("agentAsA2A", {})
 
         manifest_data = manifest_file if manifest_file is not None else input_data.get("manifestFile")
         if manifest_data is None:
@@ -1058,19 +1072,7 @@ async def validate_a2a_agent_service(
             "agentMode": "A2A",
         }
 
-        if not agent_as_a2a.get("enabled", False):
-            llm_analysis = await get_llm_analysis_for_failed_response(
-                {"deployment": deployment},
-                "a2a_not_enabled",
-            )
-            return response_obj(
-                400,
-                "A2A is not enabled in input JSON",
-                {**common_response_data, "field": "deployment.agentAsA2A.enabled", "llm_analysis": llm_analysis},
-            )
-
         server = agent_as_a2a.get("server", {})
-        agent_card_url = server.get("agent_card_path_url")
 
         manifest_agent_url = build_manifest_url_from_manifest(manifest_data)
         if not manifest_agent_url:
@@ -1084,29 +1086,7 @@ async def validate_a2a_agent_service(
                 {**common_response_data, "manifest_agent_url": manifest_agent_url, "llm_analysis": llm_analysis},
             )
 
-        if not agent_card_url:
-            llm_analysis = await get_llm_analysis_for_failed_response(
-                {"server": server},
-                "missing_agent_card_path_url",
-            )
-            return response_obj(
-                400,
-                "Missing deployment.agentAsA2A.server.agent_card_path_url",
-                {**common_response_data, "llm_analysis": llm_analysis},
-            )
-
         submitted_agent_url = manifest_agent_url
-
-        agent_card_path = None
-        if agent_card_url.startswith(manifest_agent_url):
-            agent_card_path = agent_card_url[len(manifest_agent_url):]
-            if not agent_card_path:
-                agent_card_path = "/"
-            elif not agent_card_path.startswith("/"):
-                agent_card_path = "/" + agent_card_path
-        else:
-            # If the agent card URL is not under the manifest URL, fall back to the standard well-known path.
-            agent_card_path = AGENT_CARD_WELL_KNOWN_PATH
 
         auth = None
         token = None
@@ -1147,6 +1127,53 @@ async def validate_a2a_agent_service(
                 "No auth configuration found for agent",
                 {"agent_name": agent_name, "llm_analysis": llm_analysis},
             )
+
+        if a2a_config_provided:
+            if not agent_as_a2a.get("enabled", False):
+                llm_analysis = await get_llm_analysis_for_failed_response(
+                    {"deployment": deployment},
+                    "a2a_not_enabled",
+                )
+                return response_obj(
+                    400,
+                    "A2A is not enabled in input JSON",
+                    {**common_response_data, "field": "deployment.agentAsA2A.enabled", "llm_analysis": llm_analysis},
+                )
+
+            agent_card_url = server.get("agent_card_path_url")
+            if not agent_card_url:
+                llm_analysis = await get_llm_analysis_for_failed_response(
+                    {"server": server},
+                    "missing_agent_card_path_url",
+                )
+                return response_obj(
+                    400,
+                    "Missing deployment.agentAsA2A.server.agent_card_path_url",
+                    {**common_response_data, "llm_analysis": llm_analysis},
+                )
+        else:
+            agent_card_url = auth_record.get("agentcard_endpoint")
+            if not agent_card_url:
+                llm_analysis = await get_llm_analysis_for_failed_response(
+                    {"agent_name": agent_name},
+                    "missing_agent_card_path_url",
+                )
+                return response_obj(
+                    400,
+                    "Missing agentcard_endpoint in agent_authentication for this agent",
+                    {**common_response_data, "field": "agent_authentication.agentcard_endpoint", "llm_analysis": llm_analysis},
+                )
+
+        agent_card_path = None
+        if agent_card_url.startswith(manifest_agent_url):
+            agent_card_path = agent_card_url[len(manifest_agent_url):]
+            if not agent_card_path:
+                agent_card_path = "/"
+            elif not agent_card_path.startswith("/"):
+                agent_card_path = "/" + agent_card_path
+        else:
+            # If the agent card URL is not under the manifest URL, fall back to the standard well-known path.
+            agent_card_path = AGENT_CARD_WELL_KNOWN_PATH
 
         auth_type = (auth_record.get("auth_type") or "").lower()
 
