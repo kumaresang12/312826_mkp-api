@@ -73,6 +73,7 @@ from schemas.graphql.updateDataProductContributionStatusSchema import UpdateData
 from schemas.graphql.activateDataProductContributionSchema import ActivateDataProductContributionResponseSchema
 from schemas.graphql.fetchmanifestFromObjectStoreSchema import FetchManifestFromObjectStoreResponseType
 from schemas.graphql.agentRunCountSchema import IncrementAgentRunCountResponseType, FetchAgentRunCountsResponseType
+from schemas.graphql.fetchBulkSecretDetailsSchema import BulkSecretOutputSchema
 
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
@@ -137,6 +138,8 @@ from resolvers.query.validateDataSkillsManifestQuery import validate_dataskills_
 from resolvers.query.fetchDataProductContribution import fetch_data_product_contributions
 from resolvers.query.fetchManifestFromObjectStore import fetch_manifest_from_object_store
 from resolvers.query.fetchAgentRunCounts import fetch_agent_run_counts
+from resolvers.query.fetchBulkSecretDetails import fetch_bulk_secret_details
+
 
 
 #Mutation
@@ -280,6 +283,8 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchDataProductContribution = graphene.Field(FetchDataProductContributionsOutputSchema,name=graphene.String(),departments=graphene.List(graphene.String),statuses=graphene.List(graphene.String),resolver=fetch_data_product_contributions)
     fetchManifestFromObjectStore = graphene.Field(FetchManifestFromObjectStoreResponseType, contribution_id=graphene.String(required=True), resolver=fetch_manifest_from_object_store)
     fetchAgentRunCounts = graphene.Field(FetchAgentRunCountsResponseType, asset_ids=graphene.List(graphene.String), resolver=fetch_agent_run_counts)
+    fetchBulkSecretDetails = graphene.Field(BulkSecretOutputSchema, catalogIds=graphene.List(graphene.NonNull(graphene.Int), required=True), federatedTenantIds=graphene.List(graphene.Int), resolver=fetch_bulk_secret_details)
+    
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
