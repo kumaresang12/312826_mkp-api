@@ -757,3 +757,157 @@ async def get_node_attached_entities(pool, tenant_code: str, node_id: int) -> Di
             "attached_entities": attached_entities
         }
 
+
+async def enable_tree_node(pool, tenant_id: int, node_id: int, updated_by: str = None) -> Dict[str, Any]:
+    """
+    Enable a specific node by setting is_enabled to TRUE.
+    Only the specified node is enabled, not its descendants.
+
+    Args:
+        pool: Database connection pool
+        tenant_id: Tenant ID
+        node_id: Node ID to enable
+        updated_by: User who is performing the update
+
+    Returns:
+        Dictionary with enabled node ID or error dictionary
+    """
+    async with pool.acquire() as conn:
+        # Check if node exists
+        node_check = await conn.fetchrow(
+            """
+            SELECT id, is_enabled 
+            FROM hierarchy_app.hierarchy_node
+            WHERE tenant_id = $1 AND id = $2 AND status = 'active'
+            """,
+            tenant_id, node_id
+        )
+
+        if not node_check:
+            return {
+                "error": "NODE_NOT_FOUND",
+                "message": f"Node {node_id} not found or not active in tenant {tenant_id}"
+            }
+
+        # Update the node
+        row = await conn.fetchrow(
+            """
+            UPDATE hierarchy_app.hierarchy_node
+            SET is_enabled = TRUE,
+                updated_by = $3,
+                updated_at = NOW()
+            WHERE tenant_id = $1 AND id = $2
+            RETURNING id
+            """,
+            tenant_id, node_id, updated_by
+        )
+
+        if not row:
+            return {
+                "error": "UPDATE_FAILED",
+                "message": "Failed to enable node"
+            }
+
+        return {
+            "enabled_node_id": row["id"]
+        }
+
+
+async def disable_tree_node(pool, tenant_id: int, node_id: int, updated_by: str = None) -> Dict[str, Any]:
+    """
+    Disable a specific node and all its descendants by setting is_enabled to FALSE.
+
+    Args:
+        pool: Database connection pool
+        tenant_id: Tenant ID
+        node_id: Node ID to disable (along with all its children)
+        updated_by: User who is performing the update
+
+    Returns:
+        Dictionary with updated node and count of disabled descendants, or error dictionary
+    """
+    async with pool.acquire() as conn:
+        # Check if node exists
+        node_check = await conn.fetchrow(
+            """
+            SELECT id, is_enabled 
+            FROM hierarchy_app.hierarchy_node
+            WHERE tenant_id = $1 AND id = $2 AND status = 'active'
+            """,
+            tenant_id, node_id
+        )
+
+        if not node_check:
+            return {
+                "error": "NODE_NOT_FOUND",
+                "message": f"Node {node_id} not found or not active in tenant {tenant_id}"
+            }
+
+        # Get all descendant IDs using recursive CTE
+        descendant_rows = await conn.fetch(
+            """
+            WITH RECURSIVE descendants AS (
+                SELECT id, parent_id, name
+                FROM hierarchy_app.hierarchy_node
+                WHERE tenant_id = $1 AND parent_id = $2 AND status = 'active'
+
+                UNION ALL
+
+                SELECT n.id, n.parent_id, n.name
+                FROM hierarchy_app.hierarchy_node n
+                INNER JOIN descendants d ON n.parent_id = d.id
+                WHERE n.tenant_id = $1 AND n.status = 'active'
+            )
+            SELECT id FROM descendants
+            """,
+            tenant_id, node_id
+        )
+
+        descendant_ids = [row["id"] for row in descendant_rows]
+
+        # Update the specified node
+        updated_node = await conn.fetchrow(
+            """
+            UPDATE hierarchy_app.hierarchy_node
+            SET is_enabled = FALSE,
+                updated_by = $3,
+                updated_at = NOW()
+            WHERE tenant_id = $1 AND id = $2
+            RETURNING id, tenant_id, parent_id, name, slug, description, depth,
+                      sort_order, status, metadata, is_active, is_enabled, 
+                      created_by, updated_by, created_at, updated_at, archived_at
+            """,
+            tenant_id, node_id, updated_by
+        )
+
+        if not updated_node:
+            return {
+                "error": "UPDATE_FAILED",
+                "message": "Failed to disable node"
+            }
+
+        # Update all descendants if any exist
+        children_updated_count = 0
+        if descendant_ids:
+            children_updated_count = await conn.execute(
+                """
+                UPDATE hierarchy_app.hierarchy_node
+                SET is_enabled = FALSE,
+                    updated_by = $3,
+                    updated_at = NOW()
+                WHERE tenant_id = $1 AND id = ANY($2::int[])
+                """,
+                tenant_id, descendant_ids, updated_by
+            )
+            # Extract the count from the result string "UPDATE N"
+            if children_updated_count:
+                children_updated_count = int(children_updated_count.split()[-1])
+
+        # Build list of all disabled node IDs (main node + descendants)
+        all_disabled_ids = [node_id] + descendant_ids
+
+        return {
+            "disabled_node_ids": all_disabled_ids,
+            "descendants_disabled_count": children_updated_count
+        }
+
