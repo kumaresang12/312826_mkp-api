@@ -74,6 +74,7 @@ from schemas.graphql.activateDataProductContributionSchema import ActivateDataPr
 from schemas.graphql.fetchmanifestFromObjectStoreSchema import FetchManifestFromObjectStoreResponseType
 from schemas.graphql.agentRunCountSchema import IncrementAgentRunCountResponseType, FetchAgentRunCountsResponseType
 from schemas.graphql.fetchBulkSecretDetailsSchema import BulkSecretOutputSchema
+from schemas.graphql.fetchTenantAssetCountSchema import FetchTenantAssetCountOutputSchema
 
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
@@ -139,6 +140,7 @@ from resolvers.query.fetchDataProductContribution import fetch_data_product_cont
 from resolvers.query.fetchManifestFromObjectStore import fetch_manifest_from_object_store
 from resolvers.query.fetchAgentRunCounts import fetch_agent_run_counts
 from resolvers.query.fetchBulkSecretDetails import fetch_bulk_secret_details
+from resolvers.query.fetchTenantAssetCountQuery import fetch_tenant_asset_count
 
 
 
@@ -284,6 +286,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchManifestFromObjectStore = graphene.Field(FetchManifestFromObjectStoreResponseType, contribution_id=graphene.String(required=True), resolver=fetch_manifest_from_object_store)
     fetchAgentRunCounts = graphene.Field(FetchAgentRunCountsResponseType, asset_ids=graphene.List(graphene.String), resolver=fetch_agent_run_counts)
     fetchBulkSecretDetails = graphene.Field(BulkSecretOutputSchema, catalogIds=graphene.List(graphene.NonNull(graphene.Int), required=True), federatedTenantIds=graphene.List(graphene.Int), resolver=fetch_bulk_secret_details)
+    fetchTenantAssetCount = graphene.Field(FetchTenantAssetCountOutputSchema, tenant_id=graphene.Int(), resolver=fetch_tenant_asset_count)
     
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
