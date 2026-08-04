@@ -75,6 +75,7 @@ from schemas.graphql.fetchmanifestFromObjectStoreSchema import FetchManifestFrom
 from schemas.graphql.agentRunCountSchema import IncrementAgentRunCountResponseType, FetchAgentRunCountsResponseType
 from schemas.graphql.fetchBulkSecretDetailsSchema import BulkSecretOutputSchema
 from schemas.graphql.fetchTenantAssetCountSchema import FetchTenantAssetCountOutputSchema
+from schemas.graphql.fetchFederatedTenantAssetDetailsSchema import FetchFederatedTenantAssetDetailsOutputSchema
 
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
@@ -141,6 +142,8 @@ from resolvers.query.fetchManifestFromObjectStore import fetch_manifest_from_obj
 from resolvers.query.fetchAgentRunCounts import fetch_agent_run_counts
 from resolvers.query.fetchBulkSecretDetails import fetch_bulk_secret_details
 from resolvers.query.fetchTenantAssetCountQuery import fetch_tenant_asset_count
+from resolvers.query.fetchFederatedTenantAssetCountQuery import fetch_federated_tenant_asset_count
+from resolvers.query.fetchFederatedTenantAssetDetailsQuery import fetch_federated_tenant_asset_details
 
 
 
@@ -288,6 +291,8 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchAgentRunCounts = graphene.Field(FetchAgentRunCountsResponseType, asset_ids=graphene.List(graphene.String), resolver=fetch_agent_run_counts)
     fetchBulkSecretDetails = graphene.Field(BulkSecretOutputSchema, catalogIds=graphene.List(graphene.NonNull(graphene.Int), required=True), federatedTenantIds=graphene.List(graphene.Int), resolver=fetch_bulk_secret_details)
     fetchTenantAssetCount = graphene.Field(FetchTenantAssetCountOutputSchema, tenant_id=graphene.Int(), resolver=fetch_tenant_asset_count)
+    fetchFederatedTenantAssetCount = graphene.Field(FetchTenantAssetCountOutputSchema, server_url=graphene.String(required=True), user_id=graphene.String(), resolver=fetch_federated_tenant_asset_count)
+    fetchFederatedTenantAssetDetails = graphene.Field(FetchFederatedTenantAssetDetailsOutputSchema, server_url=graphene.String(required=True), user_id=graphene.String(), resolver=fetch_federated_tenant_asset_details)
     
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
