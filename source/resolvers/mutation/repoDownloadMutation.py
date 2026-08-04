@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 from graphene import Mutation, String
 from schemas.graphql.repoDownloadSchema import RepoDownloadOutput
 from connector.database.postgresConnector import get_db_pool
-from services.contributeService import build_skill_repo_name, build_contribution_repo_name
+from services.contributeService import build_contribution_repo_name
 from services.appConfigServicegraphql import get_config_by_type_and_name
 
 BASE_DOWNLOAD_DIR = Path("/app/downloads")
@@ -56,9 +56,9 @@ class CloneAndDownloadRepo(Mutation):
             if asset_type and asset_type.strip().lower() == "plugin":
                 repo = build_contribution_repo_name(skill_name, "plugin")
             else:
-                repo = build_skill_repo_name(skill_name)
+                repo = build_contribution_repo_name(skill_name, "skill")
             if not repo:
-                return RepoDownloadOutput(success=False, error="Invalid skill name")
+                return RepoDownloadOutput(success=False, error="Invalid skill or plugin name")
 
             base = repo_url.rstrip("/")
             org = data["config_data"]["organization"].strip("/")
