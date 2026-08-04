@@ -1,4 +1,3 @@
-
 import json
 import uuid
 import re
@@ -468,6 +467,7 @@ async def fetch_llm_config():
 async def get_llm_analysis_for_failed_response(
     response: Dict[str, Any],
     failure_context: str,
+    protocol_version: Optional[str] = None,
 ) -> Optional[str]:
     """
     Get LLM analysis of why the validation failed with context-aware remediation steps.
@@ -480,6 +480,45 @@ async def get_llm_analysis_for_failed_response(
         # Scrub the response before sending to LLM
         scrubbed_response = scrub_sensitive_data(response)
 
+        # v1.0 uses proto enum names; v0.3 uses lowercase-hyphenated strings — keep them distinct in guidance
+        if protocol_version == "1.0":
+            task_state_remediation = (
+                "For A2A v1.0, task.status.state must be a valid lf.a2a.v1.TaskState proto enum name: "
+                "TASK_STATE_SUBMITTED, TASK_STATE_WORKING, TASK_STATE_COMPLETED, TASK_STATE_INPUT_REQUIRED, "
+                "TASK_STATE_AUTH_REQUIRED, TASK_STATE_FAILED, TASK_STATE_CANCELED, TASK_STATE_REJECTED. "
+                "Do NOT use v0.3-style lowercase-hyphenated strings such as 'completed' or 'working' — "
+                "those are invalid for v1.0 proto deserialization and will cause a hard SDK parse failure."
+            )
+            sdk_failed_remediation = (
+                "The A2A v1.0 SDK failed while sending or parsing the validation message. "
+                "The most common cause is task.status.state being set to a v0.3-style lowercase string "
+                "(e.g. 'completed') instead of the required lf.a2a.v1.TaskState proto enum name "
+                "(TASK_STATE_COMPLETED, TASK_STATE_WORKING, TASK_STATE_SUBMITTED, etc.). "
+                "Also verify the agent's supportedInterfaces entry has a valid url and protocolBinding set to JSONRPC."
+            )
+        elif protocol_version == "0.3":
+            task_state_remediation = (
+                "For A2A v0.3, task.status.state must be a lowercase-hyphenated string: "
+                "submitted, working, completed, input-required, auth-required, failed, canceled, rejected. "
+                "Do NOT use v1.0 proto enum names such as TASK_STATE_COMPLETED — those are invalid for v0.3."
+            )
+            sdk_failed_remediation = (
+                "The A2A v0.3 SDK failed while sending the validation message. "
+                "Verify the agent returns a valid JSON-RPC 2.0 response with jsonrpc, id, and result fields. "
+                "Ensure task.status.state uses lowercase-hyphenated strings: submitted, working, completed, etc."
+            )
+        else:
+            task_state_remediation = (
+                "The agent returned an unrecognized task state. "
+                "For v1.0 agents use proto enum names: TASK_STATE_SUBMITTED, TASK_STATE_WORKING, TASK_STATE_COMPLETED, etc. "
+                "For v0.3 agents use lowercase-hyphenated strings: submitted, working, completed, etc. "
+                "Do not mix the two formats."
+            )
+            sdk_failed_remediation = (
+                "The A2A SDK failed while sending the validation message. "
+                "Please verify the agent endpoint, network connectivity, and agent card configuration."
+            )
+
         # Build context-aware remediation guidance
         remediation_guidance = {
             "agent_card_unreachable": "The agent card endpoint is not reachable. Please validate the agent card URL is correct and the agent service is running. If the endpoint requires authentication, confirm that the configured auth credentials are valid.",
@@ -487,7 +526,7 @@ async def get_llm_analysis_for_failed_response(
             "invalid_agent_card": "The agent card failed validation against the A2A SDK. Please review the agent card structure and ensure it complies with A2A protocol specifications.",
             "missing_request_body": "The manifest file is missing a request body in the fallback configuration. Please provide a valid JSON-RPC request body in the manifest's input_output.input.input_prompt.json_rpc_send_message.request_body field.",
             "invalid_fallback_response": "The agent response does not conform to JSON-RPC 2.0 format or is missing required fields (jsonrpc, id, result). Please verify the agent is returning valid JSON-RPC responses.",
-            "invalid_task_state": "The agent returned a task state that is not recognized by the A2A protocol. Valid states are: submitted, working, completed, input-required, failed (or their TASK_STATE_ prefixed variants). Please verify the agent is implementing the A2A protocol correctly.",
+            "invalid_task_state": task_state_remediation,
             "url_mismatch": "The agent execution URL from the agent card does not match the invocation URL from the manifest. Please ensure both point to the same endpoint.",
             "health_check_failed": "Agent health checks (readiness/liveness) failed. Please verify the agent endpoints are correctly configured in the manifest and are responding with expected status codes.",
             "missing_manifest_file": "The manifest file is missing from validation input. Please provide the manifest via manifestFile or in the request payload.",
@@ -503,16 +542,18 @@ async def get_llm_analysis_for_failed_response(
             "oauth_token_fetch_failed": "Failed to fetch an OAuth token for the agent auth record. Please verify OAuth client credentials and token endpoint configuration.",
             "missing_agent_execution_url": "The agent card does not contain an execution URL. Please ensure the agent card includes a valid execution URL for the agent.",
             "fallback_not_configured": "The manifest does not configure a fallback JSON-RPC request body. Please add input_output.input.input_prompt.json_rpc_send_message.request_body to the manifest.",
-            "sdk_send_failed": "The A2A SDK failed while sending the validation message. Please verify the agent endpoint, network connectivity, and agent card configuration.",
+            "sdk_send_failed": sdk_failed_remediation,
             "unexpected_error": "An unexpected internal error occurred during validation. Please review the error details and check the validation flow.",
         }
 
         remediation = remediation_guidance.get(failure_context, "Please review the agent implementation and validation errors above.")
 
+        # protocol_version line ensures the LLM tailors its fix to the correct A2A wire format
         prompt = f"""
 You are an expert at helping users fix A2A (Agent-to-Agent) protocol validation failures.
 
 A validation check failed: {failure_context}
+Agent Protocol Version: {protocol_version or "unknown (not yet detected)"}
 
 Here is the response/data that was returned (sensitive data redacted):
 {json.dumps(scrubbed_response, indent=2)}
@@ -520,10 +561,10 @@ Here is the response/data that was returned (sensitive data redacted):
 Remediation guidance for this type of failure:
 {remediation}
 
-Based on the failure type and response data above, provide a concise, actionable message (2-3 sentences) that:
+Based on the failure type, protocol version, and response data above, provide a concise, actionable message (2-3 sentences) that:
 1. Clearly states what the user needs to fix
 2. Explains WHY it's causing the validation to fail
-3. Gives specific next steps to resolve it
+3. Gives specific next steps to resolve it (tailored to the protocol version)
 
 Be direct and technical but focus on practical fixes the user can implement.
 """
@@ -801,12 +842,14 @@ async def call_agent_with_manifest_fallback(
     token: Optional[str],
     agent_url: str,
     agent_card_path: Optional[str] = None,
+    protocol_version: Optional[str] = None,
 ) -> Dict[str, Any]:
     fallback = get_manifest_fallback_request(manifest)
     if not fallback:
         llm_analysis = await get_llm_analysis_for_failed_response(
             {"manifest": manifest},
             "fallback_not_configured",
+            protocol_version=protocol_version,
         )
         return {"valid": False, "reason": "Manifest fallback request is not configured", "events": None, "llm_analysis": llm_analysis}
 
@@ -814,6 +857,7 @@ async def call_agent_with_manifest_fallback(
         llm_analysis = await get_llm_analysis_for_failed_response(
             {"manifest": manifest},
             "missing_agent_execution_url",
+            protocol_version=protocol_version,
         )
         return {"valid": False, "reason": "Agent URL is required for fallback request", "events": None, "llm_analysis": llm_analysis}
 
@@ -838,6 +882,7 @@ async def call_agent_with_manifest_fallback(
             llm_analysis = await get_llm_analysis_for_failed_response(
                 resp_json or {},
                 "invalid_fallback_response",
+                protocol_version=protocol_version,
             )
             return {
                 "valid": False,
@@ -863,6 +908,7 @@ async def call_agent_with_manifest_fallback(
         llm_analysis = await get_llm_analysis_for_failed_response(
             {"error": str(exc)},
             "sdk_send_failed",
+            protocol_version=protocol_version,
         )
         return {
             "valid": False,
@@ -1375,6 +1421,9 @@ async def validate_a2a_agent_service(
     }
 
     try:
+        # initialized early so the outer except block can always reference it safely
+        detected_protocol_version: Optional[str] = None
+
         a2a_config_provided = a2a_config is not None
         input_data: Dict[str, Any] = {}
 
@@ -1604,6 +1653,7 @@ async def validate_a2a_agent_service(
                     "supported_versions": sorted(SUPPORTED_A2A_PROTOCOL_VERSIONS),
                 },
                 "invalid_agent_card",
+                protocol_version=detected_protocol_version,
             )
             return response_obj(
                 400,
@@ -1638,6 +1688,7 @@ async def validate_a2a_agent_service(
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"sdk_error": sdk_error},
                 "invalid_agent_card",
+                protocol_version=detected_protocol_version,
             )
             return response_obj(
                 400,
@@ -1652,6 +1703,7 @@ async def validate_a2a_agent_service(
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"missing_fields": required_field_errors},
                 "missing_required_fields",
+                protocol_version=detected_protocol_version,
             )
             return response_obj(
                 400,
@@ -1664,6 +1716,7 @@ async def validate_a2a_agent_service(
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"agent_card": agent_card},
                 "missing_agent_execution_url",
+                protocol_version=detected_protocol_version,
             )
             return response_obj(
                 400,
@@ -1682,6 +1735,7 @@ async def validate_a2a_agent_service(
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"agent_card_url": agent_url, "manifest_url": manifest_agent_url},
                 "url_mismatch",
+                protocol_version=detected_protocol_version,
             )
             return response_obj(
                 422,
@@ -1711,6 +1765,7 @@ async def validate_a2a_agent_service(
             llm_analysis = await get_llm_analysis_for_failed_response(
                 manifest_health_result,
                 "health_check_failed",
+                protocol_version=detected_protocol_version,
             )
             return response_obj(
                 422,
@@ -1742,7 +1797,10 @@ async def validate_a2a_agent_service(
             )
         except Exception as exc:
             if fallback_available:
-                fallback_result = await call_agent_with_manifest_fallback(manifest_data, auth, token, agent_url, agent_card_path)
+                fallback_result = await call_agent_with_manifest_fallback(
+                    manifest_data, auth, token, agent_url, agent_card_path,
+                    protocol_version=detected_protocol_version,
+                )
                 if fallback_result.get("valid"):
                     return response_obj(
                         200,
@@ -1776,6 +1834,7 @@ async def validate_a2a_agent_service(
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"error": str(exc), "fallback_result": fallback_result},
                 "sdk_send_failed",
+                protocol_version=detected_protocol_version,
             )
             return response_obj(
                 400,
@@ -1809,7 +1868,10 @@ async def validate_a2a_agent_service(
 
         if task_state not in VALID_TASK_STATES and not is_valid_message:
             if fallback_available:
-                fallback_result = await call_agent_with_manifest_fallback(manifest_data, auth, token, agent_url, agent_card_path)
+                fallback_result = await call_agent_with_manifest_fallback(
+                    manifest_data, auth, token, agent_url, agent_card_path,
+                    protocol_version=detected_protocol_version,
+                )
                 if fallback_result.get("valid"):
                     return response_obj(
                         200,
@@ -1845,10 +1907,10 @@ async def validate_a2a_agent_service(
                     "events": None,
                 }
 
-            # Get LLM analysis for the invalid response
             llm_analysis = await get_llm_analysis_for_failed_response(
                 agent_response,
                 "invalid_task_state",
+                protocol_version=detected_protocol_version,
             )
 
             return response_obj(
@@ -1912,6 +1974,7 @@ async def validate_a2a_agent_service(
             llm_analysis = await get_llm_analysis_for_failed_response(
                 {"error": str(exc)},
                 "unexpected_error",
+                protocol_version=detected_protocol_version,
             )
         except Exception:
             llm_analysis = None
