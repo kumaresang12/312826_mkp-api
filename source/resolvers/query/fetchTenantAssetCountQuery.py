@@ -42,18 +42,7 @@ async def fetch_tenant_asset_count(root, info, tenant_id=None):
                               ($1::int IS NULL AND m.federated_tenant_id IS NULL)
                               OR ($1::int IS NOT NULL AND m.federated_tenant_id = $1::int)
                           )
-                    ) AS mcp_count,
-                    (
-                        SELECT COUNT(DISTINCT s.asset_id)
-                        FROM neump.skill s
-                        WHERE cd.catalog_data_id = ANY(s.catalog_data)
-                          AND s.active = TRUE
-                          AND s.published = TRUE
-                          AND (
-                              ($1::int IS NULL AND s.federated_tenant_id IS NULL)
-                              OR ($1::int IS NOT NULL AND s.federated_tenant_id = $1::int)
-                          )
-                    ) AS skill_count
+                    ) AS mcp_count
                 FROM neump.catalog c
                 INNER JOIN neump.catalog_data cd
                     ON cd.catalog_id = c.catalog_id AND cd.is_active = TRUE
@@ -69,8 +58,7 @@ async def fetch_tenant_asset_count(root, info, tenant_id=None):
             catalog_id = item["catalog_id"]
             agent_count = int(item["agent_count"] or 0)
             mcp_count = int(item["mcp_count"] or 0)
-            skill_count = int(item["skill_count"] or 0)
-            sub_total = agent_count + mcp_count + skill_count
+            sub_total = agent_count + mcp_count
 
             if catalog_id not in catalog_map:
                 catalog_map[catalog_id] = {
@@ -78,7 +66,6 @@ async def fetch_tenant_asset_count(root, info, tenant_id=None):
                     "name": item["catalog_name"],
                     "_agent": 0,
                     "_mcp": 0,
-                    "_skill": 0,
                     "total_count": 0,
                     "subcatalogs": [],
                 }
@@ -92,13 +79,11 @@ async def fetch_tenant_asset_count(root, info, tenant_id=None):
             )
             catalog_map[catalog_id]["_agent"] += agent_count
             catalog_map[catalog_id]["_mcp"] += mcp_count
-            catalog_map[catalog_id]["_skill"] += skill_count
             catalog_map[catalog_id]["total_count"] += sub_total
 
         grand_total = {
             "agent_count": 0,
             "mcp_count": 0,
-            "skill_count": 0,
             "total_count": 0,
         }
         catalogs = []
@@ -106,7 +91,6 @@ async def fetch_tenant_asset_count(root, info, tenant_id=None):
         for entry in catalog_map.values():
             grand_total["agent_count"] += entry.pop("_agent")
             grand_total["mcp_count"] += entry.pop("_mcp")
-            grand_total["skill_count"] += entry.pop("_skill")
             grand_total["total_count"] += entry["total_count"]
             catalogs.append(entry)
 
