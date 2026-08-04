@@ -17,7 +17,13 @@ async def fetch_catalog_data_resolver(root, info, **kwargs):
     try:
         pool = await get_db_pool()
 
-        result = await service.fetch_catalog_data(pool)
+        federated_tenant_id = kwargs.get("federated_tenant_id")
+        try:
+            federated_tenant_id = int(federated_tenant_id) if federated_tenant_id is not None else None
+        except (TypeError, ValueError):
+            federated_tenant_id = None
+
+        result = await service.fetch_catalog_data(pool, federated_tenant_id)
         if result is None:
             return FetchCatalogDataResponseType(
                 status_code=500,
