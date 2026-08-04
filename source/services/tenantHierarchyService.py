@@ -116,6 +116,7 @@ async def get_all_tenants(pool, status: Optional[str] = None) -> List[Dict[str, 
 async def get_active_nodes_by_tenant(pool, tenant_id: int) -> List[Dict[str, Any]]:
     """
     Fetch all active nodes for a tenant, ordered for tree building.
+    Filters by is_active = TRUE AND is_enabled = TRUE.
 
     Args:
         pool: Database connection pool
@@ -137,6 +138,8 @@ async def get_active_nodes_by_tenant(pool, tenant_id: int) -> List[Dict[str, Any
                 sort_order,
                 status,
                 metadata,
+                is_active,
+                is_enabled,
                 created_by,
                 created_at,
                 updated_at,
@@ -144,6 +147,8 @@ async def get_active_nodes_by_tenant(pool, tenant_id: int) -> List[Dict[str, Any
             FROM hierarchy_app.hierarchy_node
             WHERE tenant_id = $1
               AND status = 'active'
+              AND is_active = TRUE
+              AND is_enabled = TRUE
             ORDER BY depth, parent_id NULLS FIRST, sort_order, id
             """,
             tenant_id,
@@ -160,6 +165,70 @@ async def get_active_nodes_by_tenant(pool, tenant_id: int) -> List[Dict[str, Any
             "sort_order": row["sort_order"],
             "status": row["status"],
             "metadata": row["metadata"],
+            "is_active": row["is_active"],
+            "is_enabled": row["is_enabled"],
+            "created_by": row["created_by"],
+            "created_at": str(row["created_at"]) if row["created_at"] else None,
+            "updated_at": str(row["updated_at"]) if row["updated_at"] else None,
+            "archived_at": str(row["archived_at"]) if row["archived_at"] else None,
+        }
+        for row in rows
+    ]
+
+
+async def get_active_nodes_by_tenant_for_settings(pool, tenant_id: int) -> List[Dict[str, Any]]:
+    """
+    Fetch all active nodes for a tenant (for settings view), ordered for tree building.
+    Filters by is_active = TRUE only (not is_enabled).
+
+    Args:
+        pool: Database connection pool
+        tenant_id: Tenant ID
+
+    Returns:
+        List of node dictionaries ordered by depth, parent_id, sort_order, id
+    """
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT 
+                id,
+                parent_id,
+                name,
+                slug,
+                description,
+                depth,
+                sort_order,
+                status,
+                metadata,
+                is_active,
+                is_enabled,
+                created_by,
+                created_at,
+                updated_at,
+                archived_at
+            FROM hierarchy_app.hierarchy_node
+            WHERE tenant_id = $1
+              AND status = 'active'
+              AND is_active = TRUE
+            ORDER BY depth, parent_id NULLS FIRST, sort_order, id
+            """,
+            tenant_id,
+        )
+
+    return [
+        {
+            "id": row["id"],
+            "parent_id": row["parent_id"],
+            "name": row["name"],
+            "slug": row["slug"],
+            "description": row["description"],
+            "depth": row["depth"],
+            "sort_order": row["sort_order"],
+            "status": row["status"],
+            "metadata": row["metadata"],
+            "is_active": row["is_active"],
+            "is_enabled": row["is_enabled"],
             "created_by": row["created_by"],
             "created_at": str(row["created_at"]) if row["created_at"] else None,
             "updated_at": str(row["updated_at"]) if row["updated_at"] else None,
@@ -342,6 +411,50 @@ async def get_tenant_tree(
     }
 
 
+async def get_tenant_tree_setting(
+    pool,
+    tenant_code: str,
+    include_entities: bool = False
+) -> Dict[str, Any]:
+    """
+    Get complete tenant hierarchy tree for settings view.
+    Filters by is_active = TRUE only (not is_enabled).
+
+    Args:
+        pool: Database connection pool
+        tenant_code: Tenant code to lookup
+        include_entities: Whether to include attached entities
+
+    Returns:
+        Dictionary with tenant info and tree roots
+    """
+    # Get tenant
+    tenant = await get_tenant_by_code(pool, tenant_code)
+
+    if not tenant:
+        return {
+            "tenant": None,
+            "roots": [],
+            "error": "TENANT_NOT_FOUND"
+        }
+
+    # Get all active nodes for the tenant (settings view - only is_active filter)
+    nodes = await get_active_nodes_by_tenant_for_settings(pool, tenant["id"])
+
+    # Get attachments if requested
+    attachments = None
+    if include_entities:
+        attachments = await get_active_attachments_by_tenant(pool, tenant["id"])
+
+    # Build tree structure
+    roots = build_tree_structure(nodes, attachments)
+
+    return {
+        "tenant": tenant,
+        "roots": roots
+    }
+
+
 async def get_node_by_id(pool, tenant_code: str, node_id: int) -> Dict[str, Any]:
     """
     Get a single hierarchy node by ID.
@@ -382,6 +495,8 @@ async def get_node_by_id(pool, tenant_code: str, node_id: int) -> Dict[str, Any]
                 sort_order,
                 status,
                 metadata,
+                is_active,
+                is_enabled,
                 created_by,
                 created_at,
                 updated_at,
@@ -409,6 +524,8 @@ async def get_node_by_id(pool, tenant_code: str, node_id: int) -> Dict[str, Any]
                 "sort_order": row["sort_order"],
                 "status": row["status"],
                 "metadata": row["metadata"],
+                "is_active": row["is_active"],
+                "is_enabled": row["is_enabled"],
                 "created_by": row["created_by"],
                 "created_at": str(row["created_at"]) if row["created_at"] else None,
                 "updated_at": str(row["updated_at"]) if row["updated_at"] else None,
@@ -450,7 +567,7 @@ async def get_node_children(pool, tenant_code: str, node_id: int, include_entiti
             """
             SELECT 
                 id, parent_id, name, slug, description, depth, sort_order,
-                status, metadata, created_by, created_at, updated_at, archived_at
+                status, metadata, is_active, is_enabled, created_by, created_at, updated_at, archived_at
             FROM hierarchy_app.hierarchy_node
             WHERE tenant_id = $1 AND id = $2
             """,
@@ -468,7 +585,7 @@ async def get_node_children(pool, tenant_code: str, node_id: int, include_entiti
             """
             SELECT 
                 id, parent_id, name, slug, description, depth, sort_order,
-                status, metadata, created_by, created_at, updated_at, archived_at
+                status, metadata, is_active, is_enabled, created_by, created_at, updated_at, archived_at
             FROM hierarchy_app.hierarchy_node
             WHERE tenant_id = $1 AND parent_id = $2
             ORDER BY sort_order, id
@@ -488,6 +605,8 @@ async def get_node_children(pool, tenant_code: str, node_id: int, include_entiti
                 "sort_order": row["sort_order"],
                 "status": row["status"],
                 "metadata": row["metadata"],
+                "is_active": row["is_active"],
+                "is_enabled": row["is_enabled"],
                 "created_by": row["created_by"],
                 "created_at": str(row["created_at"]) if row["created_at"] else None,
                 "updated_at": str(row["updated_at"]) if row["updated_at"] else None,
@@ -535,6 +654,8 @@ async def get_node_children(pool, tenant_code: str, node_id: int, include_entiti
                 "sort_order": parent_row["sort_order"],
                 "status": parent_row["status"],
                 "metadata": parent_row["metadata"],
+                "is_active": parent_row["is_active"],
+                "is_enabled": parent_row["is_enabled"],
                 "created_by": parent_row["created_by"],
                 "created_at": str(parent_row["created_at"]) if parent_row["created_at"] else None,
                 "updated_at": str(parent_row["updated_at"]) if parent_row["updated_at"] else None,
@@ -576,7 +697,7 @@ async def get_node_attached_entities(pool, tenant_code: str, node_id: int) -> Di
             """
             SELECT 
                 id, parent_id, name, slug, description, depth, sort_order,
-                status, metadata, created_by, created_at, updated_at, archived_at
+                status, metadata, is_active, is_enabled, created_by, created_at, updated_at, archived_at
             FROM hierarchy_app.hierarchy_node
             WHERE tenant_id = $1 AND id = $2
             """,
@@ -626,6 +747,8 @@ async def get_node_attached_entities(pool, tenant_code: str, node_id: int) -> Di
                 "sort_order": node_row["sort_order"],
                 "status": node_row["status"],
                 "metadata": node_row["metadata"],
+                "is_active": node_row["is_active"],
+                "is_enabled": node_row["is_enabled"],
                 "created_by": node_row["created_by"],
                 "created_at": str(node_row["created_at"]) if node_row["created_at"] else None,
                 "updated_at": str(node_row["updated_at"]) if node_row["updated_at"] else None,
@@ -633,3 +756,158 @@ async def get_node_attached_entities(pool, tenant_code: str, node_id: int) -> Di
             },
             "attached_entities": attached_entities
         }
+
+
+async def enable_tree_node(pool, tenant_id: int, node_id: int, updated_by: str = None) -> Dict[str, Any]:
+    """
+    Enable a specific node by setting is_enabled to TRUE.
+    Only the specified node is enabled, not its descendants.
+
+    Args:
+        pool: Database connection pool
+        tenant_id: Tenant ID
+        node_id: Node ID to enable
+        updated_by: User who is performing the update
+
+    Returns:
+        Dictionary with enabled node ID or error dictionary
+    """
+    async with pool.acquire() as conn:
+        # Check if node exists
+        node_check = await conn.fetchrow(
+            """
+            SELECT id, is_enabled 
+            FROM hierarchy_app.hierarchy_node
+            WHERE tenant_id = $1 AND id = $2 AND status = 'active'
+            """,
+            tenant_id, node_id
+        )
+
+        if not node_check:
+            return {
+                "error": "NODE_NOT_FOUND",
+                "message": f"Node {node_id} not found or not active in tenant {tenant_id}"
+            }
+
+        # Update the node
+        row = await conn.fetchrow(
+            """
+            UPDATE hierarchy_app.hierarchy_node
+            SET is_enabled = TRUE,
+                updated_by = $3,
+                updated_at = NOW()
+            WHERE tenant_id = $1 AND id = $2
+            RETURNING id
+            """,
+            tenant_id, node_id, updated_by
+        )
+
+        if not row:
+            return {
+                "error": "UPDATE_FAILED",
+                "message": "Failed to enable node"
+            }
+
+        return {
+            "enabled_node_id": row["id"]
+        }
+
+
+async def disable_tree_node(pool, tenant_id: int, node_id: int, updated_by: str = None) -> Dict[str, Any]:
+    """
+    Disable a specific node and all its descendants by setting is_enabled to FALSE.
+
+    Args:
+        pool: Database connection pool
+        tenant_id: Tenant ID
+        node_id: Node ID to disable (along with all its children)
+        updated_by: User who is performing the update
+
+    Returns:
+        Dictionary with updated node and count of disabled descendants, or error dictionary
+    """
+    async with pool.acquire() as conn:
+        # Check if node exists
+        node_check = await conn.fetchrow(
+            """
+            SELECT id, is_enabled 
+            FROM hierarchy_app.hierarchy_node
+            WHERE tenant_id = $1 AND id = $2 AND status = 'active'
+            """,
+            tenant_id, node_id
+        )
+
+        if not node_check:
+            return {
+                "error": "NODE_NOT_FOUND",
+                "message": f"Node {node_id} not found or not active in tenant {tenant_id}"
+            }
+
+        # Get all descendant IDs using recursive CTE
+        descendant_rows = await conn.fetch(
+            """
+            WITH RECURSIVE descendants AS (
+                SELECT id, parent_id, name
+                FROM hierarchy_app.hierarchy_node
+                WHERE tenant_id = $1 AND parent_id = $2 AND status = 'active'
+
+                UNION ALL
+
+                SELECT n.id, n.parent_id, n.name
+                FROM hierarchy_app.hierarchy_node n
+                INNER JOIN descendants d ON n.parent_id = d.id
+                WHERE n.tenant_id = $1 AND n.status = 'active'
+            )
+            SELECT id FROM descendants
+            """,
+            tenant_id, node_id
+        )
+
+        descendant_ids = [row["id"] for row in descendant_rows]
+
+        # Update the specified node
+        updated_node = await conn.fetchrow(
+            """
+            UPDATE hierarchy_app.hierarchy_node
+            SET is_enabled = FALSE,
+                updated_by = $3,
+                updated_at = NOW()
+            WHERE tenant_id = $1 AND id = $2
+            RETURNING id, tenant_id, parent_id, name, slug, description, depth,
+                      sort_order, status, metadata, is_active, is_enabled, 
+                      created_by, updated_by, created_at, updated_at, archived_at
+            """,
+            tenant_id, node_id, updated_by
+        )
+
+        if not updated_node:
+            return {
+                "error": "UPDATE_FAILED",
+                "message": "Failed to disable node"
+            }
+
+        # Update all descendants if any exist
+        children_updated_count = 0
+        if descendant_ids:
+            children_updated_count = await conn.execute(
+                """
+                UPDATE hierarchy_app.hierarchy_node
+                SET is_enabled = FALSE,
+                    updated_by = $3,
+                    updated_at = NOW()
+                WHERE tenant_id = $1 AND id = ANY($2::int[])
+                """,
+                tenant_id, descendant_ids, updated_by
+            )
+            # Extract the count from the result string "UPDATE N"
+            if children_updated_count:
+                children_updated_count = int(children_updated_count.split()[-1])
+
+        # Build list of all disabled node IDs (main node + descendants)
+        all_disabled_ids = [node_id] + descendant_ids
+
+        return {
+            "disabled_node_ids": all_disabled_ids,
+            "descendants_disabled_count": children_updated_count
+        }
+

@@ -40,6 +40,8 @@ class HierarchyNodeType(graphene.ObjectType):
     sort_order = graphene.Int()
     status = graphene.String()
     metadata = GenericScalar()
+    is_active = graphene.Boolean()
+    is_enabled = graphene.Boolean()
     created_by = graphene.String()
     created_at = graphene.String()
     updated_at = graphene.String()
@@ -82,3 +84,4 @@ class NodeAttachedEntitiesResponse(graphene.ObjectType):
     status_message = graphene.String()
     node = graphene.Field(HierarchyNodeType)
     attached_entities = graphene.List(AttachedEntityType)
+
