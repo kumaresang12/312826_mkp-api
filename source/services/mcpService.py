@@ -276,7 +276,7 @@ def extract_zip_base64(response: Any) -> str:
     return zip_base64
 
 
-async def clone_repo( repo_url: str, token: str, agent_name: str, base_dir: Path, contribution_id: str, branch: str = "master", scm_type: str = "gitlab", mcp_servers: Optional[Dict] = None, ) -> Path:
+async def clone_repo( repo_url: str, token: str, name: str, base_dir: Path, contribution_id: str, branch: str = "master", scm_type: str = "gitlab", mcp_servers: Optional[Dict] = None, ) -> Path:
     base_url, repo = None, None
     if scm_type == "ado":
         base_url, repo = "", ""
@@ -285,8 +285,8 @@ async def clone_repo( repo_url: str, token: str, agent_name: str, base_dir: Path
     elif scm_type == "github":
         base_url, repo = _parse_github_repo_url(repo_url)
 
-    safe_agent_name = agent_name.replace(" ", "")
-    workspace = base_dir / f"{contribution_id}_{safe_agent_name}"
+    safe_name = name.replace(" ", "")
+    workspace = base_dir / f"{contribution_id}_{safe_name}"
     workspace.mkdir(parents=True, exist_ok=True)
 
     response = await _invoke_tool(
