@@ -32,7 +32,10 @@ def decrypt_data(data):
         raise Exception(f"Error decrypting agent authentication data: {str(e)}") from e
     
 class AuthAgentQuery(graphene.ObjectType):
-    agent_authentications = graphene.Field(AgentAuthenticationListResponseType)
+    agent_authentications = graphene.Field(
+        AgentAuthenticationListResponseType,
+        agent_ids=graphene.List(graphene.Int)
+    )
     agent_authentication = graphene.Field(
         AgentAuthenticationResponseType,
         agent_authentication_id=graphene.Int(required=True)
@@ -43,10 +46,13 @@ class AuthAgentQuery(graphene.ObjectType):
     )
 
     @check_roles_with_response(AgentAuthenticationListResponseType, ADMIN, CONTRIBUTOR, unauthorized_kwargs={"data":[]})
-    async def resolve_agent_authentications(self, info):
+    async def resolve_agent_authentications(self, info, agent_ids=None):
         pool = await get_db_pool()
         try:
-            encrypted_data = await service.get_all_agent_authentications(pool)
+            if agent_ids:
+                encrypted_data = await service.get_agent_authentications_by_agent_ids(pool, agent_ids)
+            else:
+                encrypted_data = await service.get_all_agent_authentications(pool)
             decrypted_data = decrypt_data(encrypted_data) 
             return AgentAuthenticationListResponseType(
                 status_code=200,

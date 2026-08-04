@@ -6,6 +6,23 @@ from services.auth.check_kcrole_settings import check_roles_data_none
 from services.auth.contibution_roles import ADMIN
 
 
+async def _resolve_tenant_name(conn, tenant_id):
+    if tenant_id is None:
+        return ""
+
+    return await conn.fetchval(
+        """
+        SELECT federated_tenant_name
+        FROM neump.federated_tenant
+        WHERE federated_tenant_id = $1
+          AND is_active = TRUE
+        LIMIT 1
+        """
+        ,
+        tenant_id,
+    )
+
+
 @check_roles_data_none(FetchTenantAssetCountOutputSchema, ADMIN)
 async def fetch_tenant_asset_count(root, info, tenant_id=None):
     try:
@@ -14,6 +31,7 @@ async def fetch_tenant_asset_count(root, info, tenant_id=None):
             raise Exception(str(db_pool.error))
 
         async with db_pool.acquire() as conn:
+            tenant_name = await _resolve_tenant_name(conn, tenant_id)
             rows = await conn.fetch(
                 """
                 SELECT
@@ -62,6 +80,7 @@ async def fetch_tenant_asset_count(root, info, tenant_id=None):
 
             if catalog_id not in catalog_map:
                 catalog_map[catalog_id] = {
+                    "id": catalog_id,
                     "level": "L1",
                     "name": item["catalog_name"],
                     "_agent": 0,
@@ -72,6 +91,7 @@ async def fetch_tenant_asset_count(root, info, tenant_id=None):
 
             catalog_map[catalog_id]["subcatalogs"].append(
                 {
+                    "id": item["catalog_data_id"],
                     "level": "L2",
                     "name": item["catalog_data_name"],
                     "total_count": sub_total,
@@ -97,6 +117,7 @@ async def fetch_tenant_asset_count(root, info, tenant_id=None):
         return FetchTenantAssetCountOutputSchema(
             status_code=200,
             status_message="Success",
+            tenant_name=tenant_name,
             grand_total=grand_total,
             catalogs=catalogs,
         )
@@ -105,6 +126,7 @@ async def fetch_tenant_asset_count(root, info, tenant_id=None):
         return FetchTenantAssetCountOutputSchema(
             status_code=500,
             status_message=str(exc),
+            tenant_name=None,
             grand_total=None,
             catalogs=[],
         )

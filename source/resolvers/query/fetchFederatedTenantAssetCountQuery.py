@@ -27,6 +27,7 @@ async def fetch_federated_tenant_asset_count(root, info, server_url, user_id=Non
         return FetchTenantAssetCountOutputSchema(
             status_code=payload.get("status_code", 500),
             status_message=payload.get("status_message", "Failed"),
+            tenant_name=payload.get("tenant_name"),
             grand_total=payload.get("grand_total"),
             catalogs=payload.get("catalogs") or [],
         )
@@ -34,6 +35,7 @@ async def fetch_federated_tenant_asset_count(root, info, server_url, user_id=Non
         return FetchTenantAssetCountOutputSchema(
             status_code=401,
             status_message=str(exc),
+            tenant_name=None,
             grand_total=None,
             catalogs=[],
         )
@@ -41,6 +43,7 @@ async def fetch_federated_tenant_asset_count(root, info, server_url, user_id=Non
         return FetchTenantAssetCountOutputSchema(
             status_code=500,
             status_message=str(exc),
+            tenant_name=None,
             grand_total=None,
             catalogs=[],
         )
