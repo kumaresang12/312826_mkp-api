@@ -5,12 +5,12 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-async def fetch_catalog_data(pool: Pool, tenant_id: Optional[int] = None):
+async def fetch_catalog_data(pool: Pool, federated_tenant_id: Optional[int] = None):
 
     async with pool.acquire() as conn:
 
         try:
-            if tenant_id is not None:
+            if federated_tenant_id is not None:
                 rows = await conn.fetch("""
                     SELECT
                         c.catalog_id,
@@ -24,10 +24,10 @@ async def fetch_catalog_data(pool: Pool, tenant_id: Optional[int] = None):
                     FROM neump.catalog c
                     LEFT JOIN neump.catalog_data cd
                     ON c.catalog_id = cd.catalog_id
-                    AND cd.tenant_id = $1
-                    WHERE c.tenant_id = $1
+                    AND cd.federated_tenant_id = $1
+                    WHERE c.federated_tenant_id = $1
                     ORDER BY c.catalog_id, cd.display_order
-                """, tenant_id)
+                """, federated_tenant_id)
             else:
                 rows = await conn.fetch("""
                     SELECT
@@ -42,8 +42,8 @@ async def fetch_catalog_data(pool: Pool, tenant_id: Optional[int] = None):
                     FROM neump.catalog c
                     LEFT JOIN neump.catalog_data cd
                     ON c.catalog_id = cd.catalog_id
-                    AND cd.tenant_id IS NULL
-                    WHERE c.tenant_id IS NULL
+                    AND cd.federated_tenant_id IS NULL
+                    WHERE c.federated_tenant_id IS NULL
                     ORDER BY c.catalog_id, cd.display_order
                 """)
 
