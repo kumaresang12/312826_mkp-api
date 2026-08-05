@@ -1,7 +1,7 @@
 apiVersion: {{ include "deployment.apiVersion" . }}
 kind: Deployment
 metadata:
-  name: {{ include "common.fullname" . }}
+  name: {{ include "common.name" . }}
   labels:
     {{- include "common.labels" . | nindent 4 }}
   {{- with .Values.deployment.annotations }}
@@ -27,6 +27,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       labels:
+        app.kubernetes.io/name: mkp-api
         {{- include "common.appLabels" . | nindent 8 }}
         {{- include "common.selectorLabels" . | nindent 8 }}
     spec:
@@ -36,10 +37,6 @@ spec:
           {{- tpl (toYaml . | nindent 6) $ }}
         {{- end }}
       {{- end }}
-      {{- with .Values.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
       {{- if and .Values.serviceAccount.create .Values.serviceAccount.name }}
       serviceAccountName: {{ .Values.serviceAccount.name }}
       {{- end }}
@@ -48,25 +45,24 @@ spec:
       {{- end }}
       containers:
         - name: {{ .Chart.Name }}
-          image: "{{ default .Values.global.neumpapi.image }}"
+          {{- if and .Values.image.repository .Values.image.tag }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          {{- else if .Values.global.neumpapi.image }}
+          image: "{{ .Values.global.neumpapi.image }}"
+          {{- else }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          {{- end }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}  
           ports:
           {{- with .Values.Ports }}
               {{- toYaml . | nindent 10 }}
           {{- end }}
           env: []
-            {{- /*
-             Mention the Mandatory Default ENV Values(Don't Remove the values added below)
-            */}}
           envFrom:
-            {{- if .Values.configmapEnvFrom.enabled }}
-              {{- range $value := .Values.configmapEnvFromField }}
-          - configMapRef:
-              name: {{ $value.configMapName }}
-              {{- end }}
-            {{- end }}
-          - secretRef:
-              name: neumpapi-secrets
+            - configMapRef:
+                name: {{ include "common.configmapName" . }}
+            - secretRef:
+                name: {{ include "common.name" . }}-secrets
           volumeMounts:
           {{- /* 
              Mention the required default volume mounts here,please refer to the below snippet 
@@ -79,6 +75,14 @@ spec:
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+          {{- if .Values.livenessProbe.enabled }}
+          livenessProbe:
+            {{- toYaml .Values.livenessProbe | nindent 12 }}
+          {{- end }}
+          {{- if .Values.readinessProbe.enabled }}
+          readinessProbe:
+            {{- toYaml .Values.readinessProbe | nindent 12 }}
+          {{- end }}
       volumes:
       {{- /*
           Mention the required default volumes here, please refer to the below snippet 
