@@ -2,13 +2,14 @@ import graphene
 from graphene.types.generic import GenericScalar
 
 
-class HierarchyNodeType(graphene.ObjectType):
+class HierarchyNodeCreateType(graphene.ObjectType):
 	id = graphene.ID()
 	tenant_id = graphene.ID()
 	parent_id = graphene.ID()
 	name = graphene.String()
 	slug = graphene.String()
 	description = graphene.String()
+	icon = graphene.String()
 	depth = graphene.Int()
 	sort_order = graphene.Int()
 	status = graphene.String()
@@ -26,4 +27,8 @@ class BaseResponse(graphene.ObjectType):
 
 
 class HierarchyNodeMutationResponseType(BaseResponse):
-	data = graphene.Field(HierarchyNodeType)
+	data = graphene.Field(HierarchyNodeCreateType)
+
+
+class HierarchyNodeCreateMutationResponseType(BaseResponse):
+	data = graphene.Field(HierarchyNodeCreateType)

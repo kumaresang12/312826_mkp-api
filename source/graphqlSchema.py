@@ -67,7 +67,7 @@ from schemas.graphql.validateMcpSchema import ValidateMcpOutput
 from schemas.graphql.tenantTypeSchema import TenantType, TenantMutationResponseType
 from schemas.graphql.tenantInputSchema import CreateTenantInput
 from schemas.graphql.hierarchyNodeInputSchema import CreateNodeInput
-from schemas.graphql.hierarchyNodeTypeSchema import HierarchyNodeType, HierarchyNodeMutationResponseType
+from schemas.graphql.hierarchyNodeTypeSchema import HierarchyNodeCreateType, HierarchyNodeMutationResponseType, HierarchyNodeCreateMutationResponseType
 from schemas.graphql.updateTenantInputSchema import UpdateTenantInput
 from schemas.graphql.updateTenantTypeSchema import UpdateTenantResponseType
 from schemas.graphql.updateNodeInputSchema import UpdateNodeInput

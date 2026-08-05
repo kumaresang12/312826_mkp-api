@@ -42,6 +42,7 @@ class HierarchyNodeType(graphene.ObjectType):
     metadata = GenericScalar()
     is_active = graphene.Boolean()
     is_enabled = graphene.Boolean()
+    icon = graphene.String()
     created_by = graphene.String()
     created_at = graphene.String()
     updated_at = graphene.String()
