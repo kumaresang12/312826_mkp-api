@@ -18,10 +18,11 @@ class CloneAndDownloadRepo(Mutation):
         branch = String()
         skill_name = String(required=True)   # the skill/plugin to download
         asset_type = String()   # "plugin" to download a plugin repo, defaults to skill
+        asset_id = String()  # optional, for future use if needed
 
     Output = RepoDownloadOutput
 
-    async def mutate(self, info, skill_name, branch=None, asset_type=None):
+    async def mutate(self, info, skill_name, branch=None, asset_type=None, asset_id=None):
         job_id = str(uuid.uuid4())
         clone_dir = BASE_DOWNLOAD_DIR / job_id
 
@@ -87,6 +88,17 @@ class CloneAndDownloadRepo(Mutation):
 
             with open(zip_path, "rb") as f:
                 encoded = base64.b64encode(f.read()).decode("utf-8")
+
+            if asset_id:
+                table = "neump.plugin" if (asset_type or "").strip().lower() == "plugin" else "neump.skill"
+                try:
+                    async with pool.acquire() as conn:
+                        await conn.execute(
+                            f"UPDATE {table} SET download_count = COALESCE(download_count, 0) + 1 WHERE asset_id = $1",
+                            asset_id
+                        )
+                except Exception as inc_err:
+                    print(f"WARNING: failed to increment download_count: {inc_err}")
 
             return RepoDownloadOutput(success=True, file_content=encoded, filename="repository.zip")
 

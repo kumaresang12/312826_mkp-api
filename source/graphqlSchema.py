@@ -75,6 +75,7 @@ from schemas.graphql.updateDataProductContributionStatusSchema import UpdateData
 from schemas.graphql.activateDataProductContributionSchema import ActivateDataProductContributionResponseSchema
 from schemas.graphql.fetchmanifestFromObjectStoreSchema import FetchManifestFromObjectStoreResponseType
 from schemas.graphql.agentRunCountSchema import IncrementAgentRunCountResponseType, FetchAgentRunCountsResponseType
+from schemas.graphql.downloadCountSchema import IncrementDownloadCountResponseType
 
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
@@ -238,6 +239,7 @@ from resolvers.mutation.updateDataProductContributionStatus import UpdateDataPro
 from resolvers.mutation.activateDataProductContribution import ActivateDataProductContributionMutation
 from resolvers.mutation.repoDownloadMutation import CloneAndDownloadRepo
 from resolvers.mutation.agentRunCountMutation import IncrementAgentRunCountMutation
+from resolvers.mutation.downloadCountMutation import IncrementDownloadCountMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -372,5 +374,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     activateDataProductContribution = ActivateDataProductContributionMutation.Field()
     cloneAndDownloadRepo = CloneAndDownloadRepo.Field()
     incrementAgentRunCount = IncrementAgentRunCountMutation.Field()
+    incrementDownloadCount = IncrementDownloadCountMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
