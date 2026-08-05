@@ -79,6 +79,7 @@ from schemas.graphql.createRepositorySchema import CreateRepositoryOutputSchema
 from schemas.graphql.deleteRepositorySchema import DeleteRepositoryOutputSchema
 from schemas.graphql.pushCodeSchema import PushCodeOutputSchema
 from schemas.graphql.validateAdoRepoSchema import ValidateAdoRepoOutputSchema
+from schemas.graphql.validateGitlabRepoSchema import ValidateGitlabRepoOutputSchema
 
 
 #Query
@@ -146,6 +147,7 @@ from resolvers.query.fetchDataProductContribution import fetch_data_product_cont
 from resolvers.query.fetchManifestFromObjectStore import fetch_manifest_from_object_store
 from resolvers.query.fetchAgentRunCounts import fetch_agent_run_counts
 from resolvers.query.adoConnectionCheck import ado_connection_check
+from resolvers.query.gitlabConnectionCheck import gitlab_connection_check
 
 
 #Mutation
@@ -247,7 +249,7 @@ from resolvers.mutation.createRepositoryMutation import CreateRepositoryMutation
 from resolvers.mutation.deleteRepositoryMutation import DeleteRepositoryMutation
 from resolvers.mutation.pushCodeMutation import PushCodeMutation
 from resolvers.mutation.validateAdoRepoMutation import ValidateAdoRepoMutation
-
+from resolvers.mutation.validateGitlabRepoMutation import ValidateGitlabRepoMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -304,6 +306,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchManifestFromObjectStore = graphene.Field(FetchManifestFromObjectStoreResponseType, contribution_id=graphene.String(required=True), resolver=fetch_manifest_from_object_store)
     fetchAgentRunCounts = graphene.Field(FetchAgentRunCountsResponseType, asset_ids=graphene.List(graphene.String), resolver=fetch_agent_run_counts)
     adoConnectionCheck = graphene.Field(AdoConnectionCheckOutputSchema, token=graphene.String(required=True), namespace=graphene.String(required=True), workspace=graphene.String(required=True), base_url=graphene.String(), scmType=graphene.String(), resolver=ado_connection_check)
+    gitlabConnectionCheck = graphene.Field(AdoConnectionCheckOutputSchema, token=graphene.String(required=True), namespace=graphene.String(required=True), base_url=graphene.String(), scmType=graphene.String(), resolver=gitlab_connection_check)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
@@ -386,5 +389,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     deleteRepository = DeleteRepositoryMutation.Field()
     pushCode = PushCodeMutation.Field()
     validateAdoRepo = ValidateAdoRepoMutation.Field()
+    validateGitlabRepo = ValidateGitlabRepoMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
