@@ -229,11 +229,23 @@ def extract_zip_base64(response: Any) -> str:
             return _walk(obj["text"])
 
         if isinstance(obj, dict):
-            zip_section = obj.get("zip_base64")
-            if isinstance(zip_section, dict):
-                data = zip_section.get("data")
-                if isinstance(data, dict):
-                    zip_base64 = data.get("zip_base64")
+            # New SCM MCP shape: {"status": "...", "data": {"zip_base64": "..."}}
+            data = obj.get("data")
+            if isinstance(data, dict):
+                zip_base64 = data.get("zip_base64")
+                if zip_base64:
+                    return zip_base64
+
+            # Direct shape: {"zip_base64": "..."}
+            direct = obj.get("zip_base64")
+            if isinstance(direct, str) and direct:
+                return direct
+
+            # Legacy nested shape: {"zip_base64": {"data": {"zip_base64": "..."}}}
+            if isinstance(direct, dict):
+                nested = direct.get("data")
+                if isinstance(nested, dict):
+                    zip_base64 = nested.get("zip_base64")
                     if zip_base64:
                         return zip_base64
 
