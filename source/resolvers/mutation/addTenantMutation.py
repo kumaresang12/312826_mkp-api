@@ -58,7 +58,7 @@ class AddTenantMutation(Mutation):
                 return AddTenantOutput(
                     status_code="200",
                     status_message="Federated tenant added successfully",
-                    data=new_tenant
+                    data=dict(new_tenant)
                 )
 
         except Exception as e:
