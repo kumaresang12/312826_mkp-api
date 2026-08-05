@@ -18,7 +18,8 @@ class CloneAndDownloadRepo(Mutation):
         branch = String()
         skill_name = String(required=True)   # the skill/plugin to download
         asset_type = String()   # "plugin" to download a plugin repo, defaults to skill
-        asset_id = String()  # optional, for future use if needed
+        asset_id = String()
+        repository_url = String()  # accepted but unused; URL is built from skill_name + SCM config
 
     Output = RepoDownloadOutput
 
