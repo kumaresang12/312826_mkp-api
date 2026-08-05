@@ -54,21 +54,30 @@ class CloneAndDownloadRepo(Mutation):
         try:
             clone_dir.mkdir(parents=True, exist_ok=True)
 
-            # Generate the GitLab project name using the same transform used at creation
-            if asset_type and asset_type.strip().lower() == "plugin":
-                repo = build_contribution_repo_name(skill_name, "plugin")
-            else:
-                repo = build_contribution_repo_name(skill_name, "skill")
-            if not repo:
-                return RepoDownloadOutput(success=False, error="Invalid skill or plugin name")
+            # Use the repo_url stored at contribution time; fall back to name construction
+            stored_repo_url = None
+            if asset_id:
+                db_table = "neump.plugin" if (asset_type or "skill").strip().lower() == "plugin" else "neump.skill"
+                async with pool.acquire() as conn:
+                    stored_repo_url = await conn.fetchval(
+                        f"SELECT repo_url FROM {db_table} WHERE asset_id = $1", asset_id
+                    )
 
-            base = repo_url.rstrip("/")
-            org = data["config_data"]["organization"].strip("/")
-            repo_name = repo.strip("/")
-            
-            full_url = f"{base}/{org}/{repo_name}.git"
+            if stored_repo_url:
+                full_url = stored_repo_url.rstrip("/").removesuffix(".git") + ".git"
+            else:
+                if asset_type and asset_type.strip().lower() == "plugin":
+                    repo = build_contribution_repo_name(skill_name, "plugin")
+                else:
+                    repo = build_contribution_repo_name(skill_name, "skill")
+                if not repo:
+                    return RepoDownloadOutput(success=False, error="Invalid skill or plugin name")
+                base = repo_url.rstrip("/")
+                org = data["config_data"]["organization"].strip("/")
+                full_url = f"{base}/{org}/{repo.strip('/')}.git"
+
             print(f"Cloning from URL: {full_url}")
-            
+
             if token:
                 parsed = urlparse(full_url)
                 
