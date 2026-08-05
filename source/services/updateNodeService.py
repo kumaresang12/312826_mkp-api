@@ -9,6 +9,7 @@ _NODE_RETURNING = """
 			  name,
 			  slug,
 			  description,
+			  icon,
 			  depth,
 			  sort_order,
 			  status,
@@ -48,7 +49,7 @@ async def update_active_node(pool: Pool, tenant_id: int, node_id: int, data: dic
 	values = []
 	idx = 1
 
-	for column in ("name", "slug", "description", "sort_order", "updated_by"):
+	for column in ("name", "slug", "description", "icon", "sort_order", "updated_by"):
 		if column in data:
 			set_clauses.append(f"{column} = ${idx}")
 			values.append(data[column])

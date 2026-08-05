@@ -9,6 +9,7 @@ class HierarchyNodeCreateType(graphene.ObjectType):
 	name = graphene.String()
 	slug = graphene.String()
 	description = graphene.String()
+	icon = graphene.String()
 	depth = graphene.Int()
 	sort_order = graphene.Int()
 	status = graphene.String()
@@ -26,4 +27,8 @@ class BaseResponse(graphene.ObjectType):
 
 
 class HierarchyNodeMutationResponseType(BaseResponse):
+	data = graphene.Field(HierarchyNodeCreateType)
+
+
+class HierarchyNodeCreateMutationResponseType(BaseResponse):
 	data = graphene.Field(HierarchyNodeCreateType)

@@ -5,7 +5,7 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 import services.updateNodeService as service
 from schemas.graphql.updateNodeInputSchema import UpdateNodeInput
 from schemas.graphql.updateNodeTypeSchema import UpdateNodeResponseType
-from schemas.graphql.hierarchyNodeTypeSchema import HierarchyNodeType
+from schemas.graphql.hierarchyNodeTypeSchema import HierarchyNodeCreateType
 
 
 class UpdateNodeMutation(graphene.Mutation):
@@ -60,6 +60,9 @@ class UpdateNodeMutation(graphene.Mutation):
 
 		if "description" in input:
 			payload["description"] = input.get("description")
+
+		if "icon" in input:
+			payload["icon"] = input.get("icon")
 
 		if "sort_order" in input:
 			sort_order = input.get("sort_order")
@@ -126,5 +129,5 @@ class UpdateNodeMutation(graphene.Mutation):
 		return UpdateNodeResponseType(
 			status_code=200,
 			status_message="Success",
-			data=HierarchyNodeType(**row),
+			data=HierarchyNodeCreateType(**row),
 		)

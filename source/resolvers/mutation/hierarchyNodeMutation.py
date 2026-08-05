@@ -86,6 +86,7 @@ class CreateNode(graphene.Mutation):
 				"name": name,
 				"slug": slug,
 				"description": input.get("description"),
+				"icon": input.get("icon"),
 				"depth": depth,
 				"sort_order": input.get("sort_order", 0) or 0,
 				"metadata": input.get("metadata"),
@@ -123,7 +124,7 @@ class CreateNode(graphene.Mutation):
 		return HierarchyNodeCreateMutationResponseType(
 			status_code=200,
 			status_message="Success",
-			data=HierarchyNodeType(**row) if row else None,
+			data=HierarchyNodeCreateType(**row) if row else None,
 		)
 
 
