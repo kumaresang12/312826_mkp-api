@@ -13,6 +13,8 @@ class AgentAuthenticationType(graphene.ObjectType):
     client_scope = graphene.String()
     token_endpoint = graphene.String()
     token = graphene.String()
+    headers = graphene.String()
+    agentcard_endpoint = graphene.String()
     created_at = graphene.DateTime()
     updated_at = graphene.DateTime()
 

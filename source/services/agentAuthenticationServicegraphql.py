@@ -46,10 +46,7 @@ async def get_agent_authentications_by_agent_ids(pool: Pool, agent_ids):
 
     async with pool.acquire() as conn:
         rows = await conn.fetch("""
-            SELECT agent_authentication_id, agent_type, agent_id, agent_name, auth_type,
-                   username, password, client_id, client_secret, token_endpoint, token,
-                   client_scope, headers, agentcard_endpoint, created_at, updated_at
-            FROM neump.agent_authentication
+            SELECT * FROM neump.agent_authentication
             WHERE agent_id = ANY($1::int[])
             ORDER BY updated_at DESC, agent_authentication_id DESC
         """, agent_ids)
