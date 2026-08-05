@@ -32,6 +32,7 @@ from schemas.graphql.catalogueSchemas import (
     FetchSkillOutput,
     FeaturedAssetsOutput,
     FetchDataProductsOutput,
+    FetchPluginOutput, 
 )
 from schemas.graphql.fetchDomainSchema import DomainOutputSchema
 from schemas.graphql.fetchDepartmentSchema import DepartmentOutputSchema
@@ -139,6 +140,7 @@ from resolvers.query.validateDataSkillsManifestQuery import validate_dataskills_
 from resolvers.query.fetchDataProductContribution import fetch_data_product_contributions
 from resolvers.query.fetchManifestFromObjectStore import fetch_manifest_from_object_store
 from resolvers.query.fetchAgentRunCounts import fetch_agent_run_counts
+from resolvers.query.fetchPluginsQuery import fetch_plugins_query
 
 
 #Mutation
@@ -266,6 +268,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchSecretStoreConfiguration = graphene.Field(FetchPrefixSecretsResponse, resolver=fetchSecretStoreConfig)
     fetchAgents = graphene.Field(FetchAgentsOutput, asset_id=graphene.String(), asset_ids=graphene.List(graphene.String), lang=graphene.String(), page=graphene.Int(), limit=graphene.Int(), catalog_id=graphene.Int(), catalog_data_id=graphene.Int(), audience=graphene.List(graphene.String), resolver=fetch_agents_query)
     fetchMCPs = graphene.Field(FetchMCPOutput, asset_id=graphene.String(), asset_ids=graphene.List(graphene.String), lang=graphene.String(), page=graphene.Int(), limit=graphene.Int(), catalog_id=graphene.Int(), catalog_data_id=graphene.Int(), resolver=fetch_mcps_query)
+    fetchPlugins = graphene.Field(FetchPluginOutput, asset_id=graphene.String(), asset_ids=graphene.List(graphene.String), lang=graphene.String(), page=graphene.Int(), limit=graphene.Int(), catalog_id=graphene.Int(), catalog_data_id=graphene.Int(), resolver=fetch_plugins_query)
     fetchMethods = graphene.Field(FetchMethodOutput, asset_id=graphene.String(), resolver=fetch_methods_query)
     fetchProducts = graphene.Field(FetchProductOutput, asset_id=graphene.String(), resolver=fetch_products_query)
     fetchSkills = graphene.Field(FetchSkillOutput, asset_id=graphene.String(), asset_ids=graphene.List(graphene.String), lang=graphene.String(), page=graphene.Int(), limit=graphene.Int(), catalog_id=graphene.Int(), catalog_data_id=graphene.Int(), audience=graphene.List(graphene.String), resolver=fetch_skills_query)
