@@ -1631,18 +1631,22 @@ async def get_contribution_id_by_agent_id(db_pool, agent_id: int):
 
 
 async def get_scm_config_from_app_config(pool):
-    # Look up the active SCM config. Supports AZURE (ADO) and GITLAB.
+    # Look up the active SCM config. Supports ADO and GITLAB.
     scm = (
-        await get_config_by_type_and_name(pool, "SCM", "AZURE")
+        await get_config_by_type_and_name(pool, "SCM", "ADO")
         or await get_config_by_type_and_name(pool, "SCM", "GITLAB")
     )
 
     if not scm:
         raise ValueError("SCM config not found")
 
-    # config_data values are already decrypted by _row_to_dict.
-    # ADO example:    repo_url -> https://dev.azure.com/aidteur001, organization -> ReinventionAI
-    # GitLab example: repo_url -> https://gitlab.com,               organization -> my-group
+    # config_data / secret_data values are already decrypted by _row_to_dict.
+    # ADO example:
+    #   config_data -> repo_url: "https://dev.azure.com", organization: "contribution", workspace: ""
+    #   secret_data -> service_account_name: "...", token: "..."
+    # GitLab example:
+    #   config_data -> repo_url: "https://gitlab.com", organization: "my-group"
+    #   secret_data -> token: "..."
     scm_config_data = scm.get("config_data") or {}
     scm_secret_data = scm.get("secret_data") or {}
 
@@ -1656,7 +1660,7 @@ async def get_scm_config_from_app_config(pool):
         scm_type = "gitlab"
     elif scm_name == "GITHUB_ENTERPRISE":
         scm_type = "github"
-    elif scm_name == "AZURE":
+    elif scm_name == "ADO":
         scm_type = "ado"
 
     if not token:
@@ -1667,17 +1671,16 @@ async def get_scm_config_from_app_config(pool):
     #   workspace                -> "" for GitLab, ADO project for ADO
     #   service_account_username -> "" for GitLab, service account for ADO
     if scm_type == "ado":
-        # repo_url in DB -> https://dev.azure.com/aidteur001
-        #   base_url  = https://dev.azure.com (org segment removed)
-        #   namespace = aidteur001 (last path segment = ADO organization)
-        #   workspace = organization (ADO project, e.g. ReinventionAI)
-        stripped = (repo_url or "").rstrip("/")
-        namespace = stripped.split("/")[-1] if stripped else None
-        base_url = stripped.rsplit("/", 1)[0] if "/" in stripped.split("://")[-1] else stripped
-        workspace = organization
+        # New DB shape maps directly (no URL parsing needed):
+        #   base_url  = repo_url            (e.g. https://dev.azure.com)
+        #   namespace = organization       (ADO organization, e.g. contribution)
+        #   workspace = workspace          (ADO project)
+        base_url = repo_url
+        namespace = organization
+        workspace = scm_config_data.get("workspace") or ""
         service_account_username = (
-            scm_config_data.get("service_account_username")
-            or scm_secret_data.get("service_account_username")
+            scm_secret_data.get("service_account_name")
+            or scm_config_data.get("service_account_name")
             or os.getenv("SCM_SERVICE_ACCOUNT_USERNAME")
             or ""
         )
