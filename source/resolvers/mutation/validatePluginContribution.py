@@ -948,10 +948,10 @@ class ValidatePluginContributionMutation(Mutation):
                 )
 
             scm = await get_scm_config_from_app_config(db_pool)
-            token_name = (scm.get("token") or "").strip()
+            token = (scm.get("token") or "").strip()
             scm_type = scm.get("scm_type")
 
-            if not token_name or not scm_type:
+            if not token or not scm_type:
                 return ValidatePluginOutputSchema(
                     status_code=500,
                     status_message="SCM configuration not found",
@@ -976,7 +976,7 @@ class ValidatePluginContributionMutation(Mutation):
 
             workspace = await clone_repo(
                 repo_url=repository_url,
-                token=token_name,
+                token=token,
                 name=plugin_name,
                 base_dir=temp_dir,
                 contribution_id=plugin_contribution_id,

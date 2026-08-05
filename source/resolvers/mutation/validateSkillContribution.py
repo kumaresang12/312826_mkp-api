@@ -1024,7 +1024,7 @@ class ValidateSkillContributionMutation(Mutation):
                 )
 
             scm = await get_scm_config_from_app_config(db_pool)
-            token_name = scm["token"]
+            token = scm["token"]
             scm_type = scm.get("scm_type")
 
             mcp_servers = {
@@ -1051,7 +1051,7 @@ class ValidateSkillContributionMutation(Mutation):
                 try:
                     workspace = await clone_repo(
                         repo_url=repo_url,
-                        token=token_name.strip(),
+                        token=token.strip(),
                         agent_name=skill_name,
                         base_dir=temp_dir,
                         contribution_id=contribution_id,

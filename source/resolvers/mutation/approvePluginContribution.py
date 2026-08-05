@@ -50,7 +50,7 @@ class ApprovePluginContributionMutation(Mutation):
 
             base_url = scm["repo_url"]
             organization = scm["namespace"]
-            token_name = scm["token"]
+            token = scm["token"]
 
             MCP_SERVERS = {
                 "MCP_STORE": {
@@ -90,7 +90,7 @@ class ApprovePluginContributionMutation(Mutation):
             merge_details = await merge_repo_pr(
                 base_url=base_url,
                 repo=repo_identifier,
-                token=token_name.strip(),
+                token=token.strip(),
                 merge_ref=merge_ref,
                 mcp_servers=MCP_SERVERS,
                 scm_type=scm_type,

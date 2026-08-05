@@ -50,7 +50,7 @@ class ReviewPluginContributionMutation(Mutation):
 
             base_url = scm["repo_url"]
             organization = scm["namespace"]
-            token_name = scm["token"]
+            token = scm["token"]
 
             MCP_SERVERS = {
                 "MCP_STORE": {
@@ -90,7 +90,7 @@ class ReviewPluginContributionMutation(Mutation):
             pr_details = await create_repo_pr(
                 base_url=base_url,
                 repo=repo_identifier,
-                token=token_name.strip(),
+                token=token.strip(),
                 branch=plugin_branch,
                 title=f"{plugin_name} plugin contribution",
                 description="",

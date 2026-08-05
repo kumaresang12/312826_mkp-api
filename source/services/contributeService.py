@@ -1693,7 +1693,6 @@ async def get_scm_config_from_app_config(pool):
 
     return {
         "repo_url": base_url,
-        "base_url": base_url,
         "token": token,
         "scm_name": scm_name,
         "scm_type": scm_type,

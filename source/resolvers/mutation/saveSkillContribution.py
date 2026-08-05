@@ -312,7 +312,7 @@ class SaveSkillContributionMutation(Mutation):
                 scm = await get_scm_config_from_app_config(db_pool)
                 
                 base_url = scm["repo_url"]
-                token_name = scm["token"]
+                token = scm["token"]
 
                 mcp_servers = {
                     "MCP_STORE": {
@@ -330,7 +330,7 @@ class SaveSkillContributionMutation(Mutation):
                     base_url=base_url,
                     org_name=scm.get("namespace"),
                     repo_name=build_contribution_repo_name(kwargs.get("name"), "skill"),
-                    admin_token=token_name.strip(),
+                    admin_token=token.strip(),
                     collaborator_username=collaborator,
                     visibility="private",
                     description="Initial commit",
