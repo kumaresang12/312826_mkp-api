@@ -1,4 +1,4 @@
-from graphene import String, ObjectType, Int
+from graphene import String, ObjectType, Int, Field
 
 class TenantDetails(ObjectType):
     federated_tenant_id = Int()
@@ -8,6 +8,6 @@ class TenantDetails(ObjectType):
 class AddTenantOutput(ObjectType):
     status_code = String()
     status_message = String()
-    data = TenantDetails()
+    data = Field(TenantDetails)
 
  
