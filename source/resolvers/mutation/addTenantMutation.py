@@ -10,7 +10,7 @@ class AddTenantMutation(Mutation):
         description = String()
         mcp_endpoint = String(required=True)
 
-    output = AddTenantOutput
+    Output = AddTenantOutput
 
     @check_roles_data_none(AddTenantOutput, ADMIN)
     async def mutate(self, info, **kwargs):
