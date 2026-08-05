@@ -895,7 +895,7 @@ class ValidateSkillContributionMutation(Mutation):
                     workspace = await clone_repo(
                         repo_url=repo_url,
                         token=token_name.strip(),
-                        agent_name=skill_name,
+                        name=skill_name,
                         base_dir=temp_dir,
                         contribution_id=contribution_id,
                         branch=branch,
