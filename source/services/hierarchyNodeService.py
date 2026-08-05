@@ -43,14 +43,14 @@ async def create_hierarchy_node(pool: Pool, data: dict):
 			INSERT INTO hierarchy_app.hierarchy_node
 				(tenant_id, parent_id, name, slug, description, icon, depth,
 				 sort_order, metadata, created_by, updated_by)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $10)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $10)
 			RETURNING id,
 					  tenant_id,
 					  parent_id,
 					  name,
 					  slug,
 					  description,
-                      icon,
+					  icon,
 					  depth,
 					  sort_order,
 					  status,
@@ -66,6 +66,7 @@ async def create_hierarchy_node(pool: Pool, data: dict):
 			data["name"],
 			data["slug"],
 			data.get("description"),
+			data.get("icon"),
 			data["depth"],
 			data.get("sort_order", 0),
 			metadata,
