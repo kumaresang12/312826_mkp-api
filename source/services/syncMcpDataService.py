@@ -59,7 +59,7 @@ def _extract_list_payload(payload: Any) -> list[dict]:
         return [item for item in parsed if isinstance(item, dict)]
 
     if isinstance(parsed, dict):
-        for key in ("data", "result", "items", "mcps"):
+        for key in ("data", "result", "items", "mcps", "catalogs", "catalog"):
             value = parsed.get(key)
             if isinstance(value, list):
                 return [item for item in value if isinstance(item, dict)]
@@ -72,17 +72,21 @@ async def _call_remote_tool(
     server_url: str,
     tool_name: str,
     catalog_id: list[int] | None,
+    include_catalog_filter: bool = True,
 ) -> list[dict]:
+    arguments = {"catalog_id": catalog_id} if include_catalog_filter else {}
+
     result = await call_mcp_tool(
         user_id=user_id,
         server_url=server_url,
         tool_name=tool_name,
-        arguments={
-            "catalog_id": catalog_id,
-        },
+        arguments=arguments,
     )
 
-    return _extract_list_payload(_parse_mcp_result(result))
+    print(f"[DEBUG] tool={tool_name} raw_result={result}")
+    parsed = _extract_list_payload(_parse_mcp_result(result))
+    print(f"[DEBUG] tool={tool_name} parsed_rows={parsed}")
+    return parsed
 
 
 def _normalize_int_list(value: Any) -> list[int]:
@@ -97,6 +101,210 @@ def _normalize_int_list(value: Any) -> list[int]:
             continue
 
     return normalized
+
+
+def _normalize_name(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    return value.strip().lower()
+
+
+def _is_deployed_mcp(mcp_row: dict) -> bool:
+    mcp_type = mcp_row.get("type")
+    if not isinstance(mcp_type, str):
+        return False
+    return mcp_type.strip().lower() == "deployed"
+
+
+def _extract_name_list(value: Any) -> list[str]:
+    if isinstance(value, str):
+        name = value.strip()
+        return [name] if name else []
+
+    if isinstance(value, list):
+        names: list[str] = []
+        for item in value:
+            if isinstance(item, str):
+                stripped = item.strip()
+                if stripped:
+                    names.append(stripped)
+            elif isinstance(item, dict):
+                for key in ("catalog_name", "catalog_data_name", "name"):
+                    candidate = item.get(key)
+                    if isinstance(candidate, str) and candidate.strip():
+                        names.append(candidate.strip())
+                        break
+        return names
+
+    return []
+
+
+def _extract_remote_catalog_maps(payload: Any) -> tuple[dict[int, str], dict[int, tuple[str, str]]]:
+    parsed = _parse_json_like(payload)
+
+    roots: list[dict] = []
+    if isinstance(parsed, list):
+        roots.extend([item for item in parsed if isinstance(item, dict)])
+    elif isinstance(parsed, dict):
+        for key in ("data", "result", "items", "catalogs", "catalog"):
+            value = parsed.get(key)
+            if isinstance(value, list):
+                roots.extend([item for item in value if isinstance(item, dict)])
+
+    catalog_name_by_id: dict[int, str] = {}
+    catalog_data_meta_by_id: dict[int, tuple[str, str]] = {}
+
+    for item in roots:
+        catalog_id_raw = item.get("catalog_id", item.get("id"))
+        catalog_name = (item.get("catalog_name") or item.get("name") or "").strip()
+
+        try:
+            catalog_id = int(catalog_id_raw)
+        except (TypeError, ValueError):
+            catalog_id = None
+
+        if catalog_id is not None and catalog_name:
+            catalog_name_by_id[catalog_id] = catalog_name
+
+        catalog_items = item.get("catalog_items")
+        if not isinstance(catalog_items, list):
+            catalog_items = item.get("catalog_data") if isinstance(item.get("catalog_data"), list) else []
+        if not isinstance(catalog_items, list):
+            catalog_items = item.get("subcatalogs") if isinstance(item.get("subcatalogs"), list) else []
+
+        for data_item in catalog_items:
+            if not isinstance(data_item, dict):
+                continue
+
+            catalog_data_id_raw = data_item.get("catalog_data_id", data_item.get("id"))
+            catalog_data_name = (data_item.get("catalog_data_name") or data_item.get("name") or "").strip()
+            if not catalog_data_name:
+                continue
+
+            try:
+                catalog_data_id = int(catalog_data_id_raw)
+            except (TypeError, ValueError):
+                continue
+
+            if catalog_name:
+                catalog_data_meta_by_id[catalog_data_id] = (catalog_name, catalog_data_name)
+
+    return catalog_name_by_id, catalog_data_meta_by_id
+
+
+async def _load_local_catalog_maps(
+    connection,
+    federated_tenant_id: int,
+) -> tuple[dict[str, int], dict[tuple[str, str], int], dict[str, list[int]]]:
+    catalog_name_to_id: dict[str, int] = {}
+    catalog_rows = await connection.fetch(
+        """
+        SELECT catalog_id, catalog_name
+        FROM neump.catalog
+        WHERE federated_tenant_id = $1
+        ORDER BY catalog_id DESC
+        """,
+        federated_tenant_id,
+    )
+    for row in catalog_rows:
+        key = _normalize_name(row.get("catalog_name"))
+        if key and key not in catalog_name_to_id:
+            catalog_name_to_id[key] = int(row["catalog_id"])
+
+    catalog_data_pair_to_id: dict[tuple[str, str], int] = {}
+    catalog_data_name_to_ids: dict[str, list[int]] = {}
+    catalog_data_rows = await connection.fetch(
+        """
+        SELECT
+            cd.catalog_data_id,
+            cd.catalog_data_name,
+            c.catalog_name
+        FROM neump.catalog_data cd
+        JOIN neump.catalog c ON c.catalog_id = cd.catalog_id
+        WHERE cd.federated_tenant_id = $1
+          AND c.federated_tenant_id = $1
+        ORDER BY cd.catalog_data_id DESC
+        """,
+        federated_tenant_id,
+    )
+
+    for row in catalog_data_rows:
+        data_name_key = _normalize_name(row.get("catalog_data_name"))
+        catalog_name_key = _normalize_name(row.get("catalog_name"))
+        if not data_name_key:
+            continue
+
+        pair_key = (catalog_name_key, data_name_key)
+        if catalog_name_key and pair_key not in catalog_data_pair_to_id:
+            catalog_data_pair_to_id[pair_key] = int(row["catalog_data_id"])
+
+        if data_name_key not in catalog_data_name_to_ids:
+            catalog_data_name_to_ids[data_name_key] = []
+
+        data_id = int(row["catalog_data_id"])
+        if data_id not in catalog_data_name_to_ids[data_name_key]:
+            catalog_data_name_to_ids[data_name_key].append(data_id)
+
+    return catalog_name_to_id, catalog_data_pair_to_id, catalog_data_name_to_ids
+
+
+def _map_catalog_ids_for_mcp(
+    mcp_row: dict,
+    source_catalog_name_by_id: dict[int, str],
+    source_catalog_data_meta_by_id: dict[int, tuple[str, str]],
+    local_catalog_name_to_id: dict[str, int],
+    local_catalog_data_pair_to_id: dict[tuple[str, str], int],
+    local_catalog_data_name_to_ids: dict[str, list[int]],
+) -> tuple[list[int], list[int]]:
+    source_catalog_ids = _normalize_int_list(mcp_row.get("catalog"))
+    source_catalog_data_ids = _normalize_int_list(mcp_row.get("catalog_data"))
+
+    catalog_name_candidates = set(_extract_name_list(mcp_row.get("catalog_name")))
+    catalog_name_candidates.update(_extract_name_list(mcp_row.get("catalog_names")))
+    for source_catalog_id in source_catalog_ids:
+        source_catalog_name = source_catalog_name_by_id.get(source_catalog_id)
+        if source_catalog_name:
+            catalog_name_candidates.add(source_catalog_name)
+
+    mapped_catalog_ids: list[int] = []
+    for catalog_name in catalog_name_candidates:
+        target_catalog_id = local_catalog_name_to_id.get(_normalize_name(catalog_name))
+        if target_catalog_id and target_catalog_id not in mapped_catalog_ids:
+            mapped_catalog_ids.append(target_catalog_id)
+
+    catalog_data_name_candidates = set(_extract_name_list(mcp_row.get("catalog_data_name")))
+    catalog_data_name_candidates.update(_extract_name_list(mcp_row.get("catalog_data_names")))
+    catalog_data_pair_candidates: set[tuple[str, str]] = set()
+
+    for source_catalog_data_id in source_catalog_data_ids:
+        source_meta = source_catalog_data_meta_by_id.get(source_catalog_data_id)
+        if not source_meta:
+            continue
+
+        source_catalog_name, source_catalog_data_name = source_meta
+        if source_catalog_name and source_catalog_data_name:
+            catalog_data_pair_candidates.add((
+                _normalize_name(source_catalog_name),
+                _normalize_name(source_catalog_data_name),
+            ))
+            catalog_data_name_candidates.add(source_catalog_data_name)
+
+    mapped_catalog_data_ids: list[int] = []
+    for pair_key in catalog_data_pair_candidates:
+        target_catalog_data_id = local_catalog_data_pair_to_id.get(pair_key)
+        if target_catalog_data_id and target_catalog_data_id not in mapped_catalog_data_ids:
+            mapped_catalog_data_ids.append(target_catalog_data_id)
+
+    for catalog_data_name in catalog_data_name_candidates:
+        name_key = _normalize_name(catalog_data_name)
+        if not name_key:
+            continue
+        target_ids = local_catalog_data_name_to_ids.get(name_key, [])
+        for target_id in target_ids:
+            if target_id not in mapped_catalog_data_ids:
+                mapped_catalog_data_ids.append(target_id)
+
+    return mapped_catalog_ids, mapped_catalog_data_ids
 
 
 def _normalize_uuid(value: Any) -> UUID:
@@ -208,7 +416,7 @@ async def _resolve_catalog_context(
         return None, None
 
 
-async def _insert_or_fetch_mcp(
+async def _insert_mcp(
     connection,
     mcp_row: dict,
     default_catalog: list[int] | None,
@@ -218,18 +426,6 @@ async def _insert_or_fetch_mcp(
     name = (mcp_row.get("name") or "").strip()
     if not name:
         raise ValueError("MCP name is required")
-
-    existing = await connection.fetchrow(
-        """
-        SELECT id, contribution_id, asset_id, name
-        FROM neump.mcp
-        WHERE LOWER(name) = LOWER($1)
-        LIMIT 1
-        """,
-        name,
-    )
-    if existing:
-        return dict(existing), False
 
     catalog = default_catalog if default_catalog is not None else _normalize_int_list(mcp_row.get("catalog"))
     catalog_data = (
@@ -316,11 +512,31 @@ async def sync_mcp_data_service(
     normalized_catalog_ids = _normalize_int_list(catalog_id)
     catalog_ids_for_remote = normalized_catalog_ids if normalized_catalog_ids else None
 
+    print(f"[DEBUG] catalog_ids_for_remote={catalog_ids_for_remote}")
     catalog_rows = await _call_remote_tool(
         user_id=user_id,
         server_url=server_url,
         tool_name="get_mcp_catalog_data",
         catalog_id=catalog_ids_for_remote,
+    )
+    print(f"[DEBUG] catalog_rows count={len(catalog_rows)}, data={catalog_rows}")
+
+    deployed_catalog_rows = [row for row in catalog_rows if _is_deployed_mcp(row)]
+    print(
+        "[DEBUG] deployed_catalog_rows count="
+        f"{len(deployed_catalog_rows)} skipped_non_deployed={len(catalog_rows) - len(deployed_catalog_rows)}"
+    )
+
+    source_catalog_rows = await _call_remote_tool(
+        user_id=user_id,
+        server_url=server_url,
+        tool_name="get_federated_tenant_asset_count",
+        catalog_id=None,
+        include_catalog_filter=False,
+    )
+
+    source_catalog_name_by_id, source_catalog_data_meta_by_id = _extract_remote_catalog_maps(
+        source_catalog_rows
     )
 
     db_pool = await get_db_pool()
@@ -338,17 +554,43 @@ async def sync_mcp_data_service(
             catalog_ids_for_remote,
         )
 
+        local_catalog_name_to_id: dict[str, int] = {}
+        local_catalog_data_pair_to_id: dict[tuple[str, str], int] = {}
+        local_catalog_data_name_to_ids: dict[str, list[int]] = {}
+        if federated_tenant_id is not None:
+            (
+                local_catalog_name_to_id,
+                local_catalog_data_pair_to_id,
+                local_catalog_data_name_to_ids,
+            ) = await _load_local_catalog_maps(connection, federated_tenant_id)
+
         async with connection.transaction():
-            for row in catalog_rows:
+            for row in deployed_catalog_rows:
                 name = (row.get("name") or "").strip()
                 if not name:
                     continue
 
-                created_row, inserted = await _insert_or_fetch_mcp(
+                target_catalog = resolved_catalog
+                target_catalog_data = resolved_catalog_data
+
+                if federated_tenant_id is not None:
+                    (
+                        target_catalog,
+                        target_catalog_data,
+                    ) = _map_catalog_ids_for_mcp(
+                        mcp_row=row,
+                        source_catalog_name_by_id=source_catalog_name_by_id,
+                        source_catalog_data_meta_by_id=source_catalog_data_meta_by_id,
+                        local_catalog_name_to_id=local_catalog_name_to_id,
+                        local_catalog_data_pair_to_id=local_catalog_data_pair_to_id,
+                        local_catalog_data_name_to_ids=local_catalog_data_name_to_ids,
+                    )
+
+                created_row, inserted = await _insert_mcp(
                     connection=connection,
                     mcp_row=row,
-                    default_catalog=resolved_catalog,
-                    default_catalog_data=resolved_catalog_data,
+                    default_catalog=target_catalog,
+                    default_catalog_data=target_catalog_data,
                     federated_tenant_id=federated_tenant_id,
                 )
 
@@ -386,11 +628,18 @@ async def sync_mcp_data_service(
 
     for wiki_row in wiki_rows:
         mcp_name = (wiki_row.get("mcpname") or "").strip()
+        contribution_id = str(wiki_row.get("contributionid") or "")
+
+        if (
+            _normalize_name(mcp_name) not in mcp_records_by_name
+            and contribution_id not in mcp_records_by_contribution
+        ):
+            continue
+
         wiki_content = wiki_row.get("wiki") or ""
         if not mcp_name or not str(wiki_content).strip():
             continue
 
-        contribution_id = str(wiki_row.get("contributionid") or "")
         if not contribution_id:
             mapped = mcp_records_by_name.get(mcp_name.lower())
             contribution_id = str(mapped.get("contribution_id")) if mapped else ""
@@ -421,6 +670,14 @@ async def sync_mcp_data_service(
     async with db_pool.acquire() as connection:
         for secret_row in secret_rows:
             mcp_name = (secret_row.get("mcpname") or "").strip()
+            contribution_id = str(secret_row.get("contributionid") or "")
+
+            if (
+                _normalize_name(mcp_name) not in mcp_records_by_name
+                and contribution_id not in mcp_records_by_contribution
+            ):
+                continue
+
             secret_name = (secret_row.get("secretname") or "").strip()
             secret_values = secret_row.get("secretvalues")
 
@@ -467,7 +724,6 @@ async def sync_mcp_data_service(
 
             await create_secret_in_store(target_secret_name, normalized_secret_values)
 
-            contribution_id = str(secret_row.get("contributionid") or "")
             if not contribution_id:
                 mapped = mcp_records_by_name.get(mcp_name.lower())
                 contribution_id = str(mapped.get("contribution_id")) if mapped else ""
@@ -489,6 +745,14 @@ async def sync_mcp_data_service(
 
     for manifest_row in manifest_rows:
         mcp_name = (manifest_row.get("mcpname") or manifest_row.get("mcname") or "").strip()
+        contribution_id = str(manifest_row.get("contributionid") or "")
+
+        if (
+            _normalize_name(mcp_name) not in mcp_records_by_name
+            and contribution_id not in mcp_records_by_contribution
+        ):
+            continue
+
         manifest_content = manifest_row.get("manifest")
 
         if isinstance(manifest_content, str):
@@ -500,7 +764,6 @@ async def sync_mcp_data_service(
         if not mcp_name or not isinstance(manifest_content, dict):
             continue
 
-        contribution_id = str(manifest_row.get("contributionid") or "")
         if not contribution_id:
             mapped = mcp_records_by_name.get(mcp_name.lower())
             contribution_id = str(mapped.get("contribution_id")) if mapped else ""
