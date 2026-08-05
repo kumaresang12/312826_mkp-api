@@ -74,6 +74,12 @@ from schemas.graphql.updateDataProductContributionStatusSchema import UpdateData
 from schemas.graphql.activateDataProductContributionSchema import ActivateDataProductContributionResponseSchema
 from schemas.graphql.fetchmanifestFromObjectStoreSchema import FetchManifestFromObjectStoreResponseType
 from schemas.graphql.agentRunCountSchema import IncrementAgentRunCountResponseType, FetchAgentRunCountsResponseType
+from schemas.graphql.adoConnectionCheckSchema import AdoConnectionCheckOutputSchema
+from schemas.graphql.createRepositorySchema import CreateRepositoryOutputSchema
+from schemas.graphql.deleteRepositorySchema import DeleteRepositoryOutputSchema
+from schemas.graphql.pushCodeSchema import PushCodeOutputSchema
+from schemas.graphql.validateAdoRepoSchema import ValidateAdoRepoOutputSchema
+
 
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
@@ -139,6 +145,7 @@ from resolvers.query.validateDataSkillsManifestQuery import validate_dataskills_
 from resolvers.query.fetchDataProductContribution import fetch_data_product_contributions
 from resolvers.query.fetchManifestFromObjectStore import fetch_manifest_from_object_store
 from resolvers.query.fetchAgentRunCounts import fetch_agent_run_counts
+from resolvers.query.adoConnectionCheck import ado_connection_check
 
 
 #Mutation
@@ -236,6 +243,11 @@ from resolvers.mutation.updateDataProductContributionStatus import UpdateDataPro
 from resolvers.mutation.activateDataProductContribution import ActivateDataProductContributionMutation
 from resolvers.mutation.repoDownloadMutation import CloneAndDownloadRepo
 from resolvers.mutation.agentRunCountMutation import IncrementAgentRunCountMutation
+from resolvers.mutation.createRepositoryMutation import CreateRepositoryMutation
+from resolvers.mutation.deleteRepositoryMutation import DeleteRepositoryMutation
+from resolvers.mutation.pushCodeMutation import PushCodeMutation
+from resolvers.mutation.validateAdoRepoMutation import ValidateAdoRepoMutation
+
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -291,6 +303,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchDataProductContribution = graphene.Field(FetchDataProductContributionsOutputSchema,name=graphene.String(),departments=graphene.List(graphene.String),statuses=graphene.List(graphene.String),resolver=fetch_data_product_contributions)
     fetchManifestFromObjectStore = graphene.Field(FetchManifestFromObjectStoreResponseType, contribution_id=graphene.String(required=True), resolver=fetch_manifest_from_object_store)
     fetchAgentRunCounts = graphene.Field(FetchAgentRunCountsResponseType, asset_ids=graphene.List(graphene.String), resolver=fetch_agent_run_counts)
+    adoConnectionCheck = graphene.Field(AdoConnectionCheckOutputSchema, token=graphene.String(required=True), namespace=graphene.String(required=True), workspace=graphene.String(required=True), base_url=graphene.String(), scmType=graphene.String(), resolver=ado_connection_check)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
@@ -369,5 +382,9 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     activateDataProductContribution = ActivateDataProductContributionMutation.Field()
     cloneAndDownloadRepo = CloneAndDownloadRepo.Field()
     incrementAgentRunCount = IncrementAgentRunCountMutation.Field()
+    createRepository = CreateRepositoryMutation.Field()
+    deleteRepository = DeleteRepositoryMutation.Field()
+    pushCode = PushCodeMutation.Field()
+    validateAdoRepo = ValidateAdoRepoMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
