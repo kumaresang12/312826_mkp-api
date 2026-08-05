@@ -948,7 +948,7 @@ class ValidatePluginContributionMutation(Mutation):
                 )
 
             scm = await get_scm_config_from_app_config(db_pool)
-            token_name = (scm.get("token_name") or "").strip()
+            token_name = (scm.get("token") or "").strip()
             scm_type = scm.get("scm_type")
 
             if not token_name or not scm_type:
@@ -967,7 +967,7 @@ class ValidatePluginContributionMutation(Mutation):
             mcp_servers = {
                 "MCP_STORE": {
                     "url": f"{os.getenv('SCM_MCP_URL')}",
-                    "transport": "streamable_http",
+                    "transport": "http",
                 }
             }
 

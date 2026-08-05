@@ -1,7 +1,7 @@
 from graphene import Mutation, Int, NonNull
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.approveContributionSchema import ApproveContributionOutputSchema
-from services.contributeService import update_skill_approve_status, fetch_skill_details, build_skill_repo_identifier, get_scm_config_from_app_config
+from services.contributeService import update_skill_approve_status, fetch_skill_details, build_skill_repo_identifier, build_contribution_repo_name, get_scm_config_from_app_config
 from services.mcpService import merge_repo_pr
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, REVIEWER
@@ -64,13 +64,13 @@ class ApproveSkillContributionMutation(Mutation):
             scm = await get_scm_config_from_app_config(db_pool)
 
             base_url = scm["repo_url"]
-            organization = scm["organization"]
-            token_name = scm["token_name"]
+            organization = scm["namespace"]
+            token_name = scm["token"]
 
             MCP_SERVERS = {
                 "MCP_STORE": {
                     "url": f"{os.getenv('SCM_MCP_URL')}",
-                    "transport": "streamable_http"
+                    "transport": "http"
                 }
             }
 
@@ -108,7 +108,10 @@ class ApproveSkillContributionMutation(Mutation):
                 token=token_name.strip(),
                 merge_ref=merge_ref,
                 mcp_servers=MCP_SERVERS,
-                scm_type=scm_type
+                scm_type=scm_type,
+                repository=build_contribution_repo_name(skill_name, "skill"),
+                namespace=scm.get("namespace"),
+                workspace=scm.get("workspace"),
             )
 
             merged_default_branch = (

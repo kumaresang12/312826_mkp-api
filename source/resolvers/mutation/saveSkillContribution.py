@@ -280,6 +280,7 @@ class SaveSkillContributionMutation(Mutation):
                 user.get("username")
                 or ((user.get("email") or "").split("@")[0] if isinstance(user, dict) else None)
             ) if isinstance(user, dict) else None
+            context_email = user.get("email") if isinstance(user, dict) else None
 
             if not context_user:
                 return SaveSkillContributionOutputSchema(
@@ -309,30 +310,34 @@ class SaveSkillContributionMutation(Mutation):
 
             if skill_type != "deployed":
                 scm = await get_scm_config_from_app_config(db_pool)
-
+                
                 base_url = scm["repo_url"]
-                organization = scm["organization"]
-                token_name = scm["token_name"]
+                token_name = scm["token"]
 
                 mcp_servers = {
                     "MCP_STORE": {
                         "url": f"{os.getenv('SCM_MCP_URL')}",
-                        "transport": "streamable_http",
+                        "transport": "http",
                     }
                 }
 
                 scm_type = scm.get("scm_type")
 
+                # ADO requires the collaborator to be identified by email.
+                collaborator = context_email if scm_type == "ado" else kwargs["created_by"]
+
                 repo_details = await create_repo(
                     base_url=base_url,
-                    org_name=organization,
+                    org_name=scm.get("namespace"),
                     repo_name=build_contribution_repo_name(kwargs.get("name"), "skill"),
                     admin_token=token_name.strip(),
-                    collaborator_username=kwargs["created_by"],
+                    collaborator_username=collaborator,
                     visibility="private",
                     description="Initial commit",
                     mcp_servers=mcp_servers,
                     scm_type=scm_type,
+                    workspace=scm.get("workspace"),
+                    service_account_username=scm.get("service_account_username"),
                 )
 
                 if (

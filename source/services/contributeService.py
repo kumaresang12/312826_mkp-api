@@ -1631,17 +1631,24 @@ async def get_contribution_id_by_agent_id(db_pool, agent_id: int):
 
 
 async def get_scm_config_from_app_config(pool):
-    scm = await get_config_by_type_and_name(pool, "SCM", "GITLAB")
+    # Look up the active SCM config. Supports AZURE (ADO) and GITLAB.
+    scm = (
+        await get_config_by_type_and_name(pool, "SCM", "AZURE")
+        or await get_config_by_type_and_name(pool, "SCM", "GITLAB")
+    )
 
     if not scm:
         raise ValueError("SCM config not found")
 
+    # config_data values are already decrypted by _row_to_dict.
+    # ADO example:    repo_url -> https://dev.azure.com/aidteur001, organization -> ReinventionAI
+    # GitLab example: repo_url -> https://gitlab.com,               organization -> my-group
     scm_config_data = scm.get("config_data") or {}
     scm_secret_data = scm.get("secret_data") or {}
 
     repo_url = scm_config_data.get("repo_url")
     organization = scm_config_data.get("organization")
-    token_name = scm_secret_data.get("token")
+    token = scm_secret_data.get("token")
     scm_name = scm.get("config_name")
     scm_type = None
 
@@ -1649,14 +1656,45 @@ async def get_scm_config_from_app_config(pool):
         scm_type = "gitlab"
     elif scm_name == "GITHUB_ENTERPRISE":
         scm_type = "github"
+    elif scm_name == "AZURE":
+        scm_type = "ado"
 
-    if not token_name:
+    if not token:
         raise ValueError("Invalid SCM config")
 
+    # Generic SCM shape for both GitLab and ADO:
+    #   namespace                -> organization (GitLab group) / ADO organization
+    #   workspace                -> "" for GitLab, ADO project for ADO
+    #   service_account_username -> "" for GitLab, service account for ADO
+    if scm_type == "ado":
+        # repo_url in DB -> https://dev.azure.com/aidteur001
+        #   base_url  = https://dev.azure.com (org segment removed)
+        #   namespace = aidteur001 (last path segment = ADO organization)
+        #   workspace = organization (ADO project, e.g. ReinventionAI)
+        stripped = (repo_url or "").rstrip("/")
+        namespace = stripped.split("/")[-1] if stripped else None
+        base_url = stripped.rsplit("/", 1)[0] if "/" in stripped.split("://")[-1] else stripped
+        workspace = organization
+        service_account_username = (
+            scm_config_data.get("service_account_username")
+            or scm_secret_data.get("service_account_username")
+            or os.getenv("SCM_SERVICE_ACCOUNT_USERNAME")
+            or ""
+        )
+    else:
+        # GitLab (and other non-ADO) types.
+        base_url = repo_url
+        namespace = organization
+        workspace = ""
+        service_account_username = ""
+
     return {
-        "repo_url": repo_url,
-        "organization": organization,
-        "token_name": token_name,
+        "repo_url": base_url,
+        "base_url": base_url,
+        "token": token,
         "scm_name": scm_name,
         "scm_type": scm_type,
+        "namespace": namespace,
+        "workspace": workspace,
+        "service_account_username": service_account_username,
     }

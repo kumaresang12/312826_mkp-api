@@ -1,10 +1,12 @@
 import base64
+import io
 import json
 import os
 import re
 import shutil
 import tempfile
 import time
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -14,13 +16,13 @@ from urllib.request import Request, urlopen
 
 from dotenv import load_dotenv
 from graphene import Mutation, Int, NonNull
+from langchain_mcp_adapters.client import MultiServerMCPClient
 
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.validateSkillContributionSchema import (
     ValidateSkillContributionOutputSchema,
     SkillValidationViolation,
 )
-from services.mcpService import clone_repo
 from services.contributeService import (
     update_skill_status,
     fetch_skill_details,
@@ -147,6 +149,102 @@ def validate_skill_markdown(md_text: str) -> tuple[bool, Dict[str, Dict[str, Any
 
     overall = all(section["valid"] for section in results.values())
     return overall, results
+
+
+def _parse_ado_repo_url(repo_url: str) -> tuple[str, str]:
+    """
+    Parse an Azure DevOps repository URL of the form
+    https://dev.azure.com/{organization}/{project}/_git/{repo}
+
+    Returns (base_url, repo) where:
+      - base_url = scheme://host (e.g. https://dev.azure.com)
+      - repo     = the full repository URL (the ADO adapter parses
+                   organization/project/repo from it)
+    """
+    parsed = urlparse(repo_url)
+
+    if not parsed.scheme or not parsed.netloc:
+        raise ValueError("Invalid Azure DevOps repo URL")
+
+    base_url = f"{parsed.scheme}://{parsed.netloc}"
+    repo = repo_url
+
+    return base_url, repo
+
+
+def _parse_github_repo_url(repo_url: str) -> tuple[str, str]:
+    parsed = urlparse(repo_url)
+
+    if not parsed.scheme or not parsed.netloc:
+        raise ValueError("Invalid GitHub repo URL")
+
+    path = parsed.path.strip("/")
+
+    if path.count("/") != 1:
+        raise ValueError("Invalid GitHub repo URL format (expected owner/repo)")
+
+    base_url = f"{parsed.scheme}://{parsed.netloc}"
+    repo = path
+
+    return base_url, repo
+
+
+def _parse_gitlab_repo_url(repo_url: str) -> tuple[str, str]:
+    parsed = urlparse(repo_url)
+
+    if not parsed.scheme or not parsed.netloc:
+        raise ValueError("Invalid GitLab repo URL")
+
+    path_parts = [p for p in parsed.path.split("/") if p]
+
+    if len(path_parts) < 2:
+        raise ValueError("Invalid GitLab repo URL format")
+
+    if path_parts[0].lower() == "gitlab":
+        base_url = f"{parsed.scheme}://{parsed.netloc}/gitlab"
+        repo = "/".join(path_parts[1:])
+    else:
+        base_url = f"{parsed.scheme}://{parsed.netloc}"
+        repo = "/".join(path_parts)
+
+    return base_url, repo
+
+
+def extract_zip_base64(response: Any) -> str:
+    def _walk(obj: Any) -> str | None:
+        if isinstance(obj, str):
+            try:
+                obj = json.loads(obj)
+            except json.JSONDecodeError:
+                return None
+
+        if isinstance(obj, list):
+            for item in obj:
+                result = _walk(item)
+                if result:
+                    return result
+            return None
+
+        if isinstance(obj, dict) and obj.get("type") == "text" and "text" in obj:
+            return _walk(obj["text"])
+
+        if isinstance(obj, dict):
+            zip_section = obj.get("zip_base64")
+            if isinstance(zip_section, dict):
+                data = zip_section.get("data")
+                if isinstance(data, dict):
+                    zip_base64 = data.get("zip_base64")
+                    if zip_base64:
+                        return zip_base64
+
+        return None
+
+    zip_base64 = _walk(response)
+
+    if not zip_base64:
+        raise RuntimeError("ZIP base64 data not found in MCP response")
+
+    return zip_base64
 
 
 def _parse_manifest_payload(payload: Any) -> Dict[str, Any]:
@@ -811,6 +909,65 @@ def _validate_deployed_manifest(
     return violations, manifest
 
 
+async def clone_repo(
+    repo_url: str,
+    token: str,
+    agent_name: str,
+    base_dir: Path,
+    contribution_id: str,
+    branch: str = "master",
+    scm_type: str = "gitlab",
+    mcp_servers: Optional[Dict] = None,
+) -> Path:
+    base_url, repo = None, None
+    if scm_type == "ado":
+        base_url, repo = _parse_ado_repo_url(repo_url)
+    elif scm_type == "gitlab":
+        base_url, repo = _parse_gitlab_repo_url(repo_url)
+    elif scm_type == "github":
+        base_url, repo = _parse_github_repo_url(repo_url)
+
+    safe_agent_name = agent_name.replace(" ", "")
+    workspace = base_dir / f"{contribution_id}_{safe_agent_name}"
+    workspace.mkdir(parents=True, exist_ok=True)
+
+    client = MultiServerMCPClient(mcp_servers or {})
+    tools_list = await client.get_tools()
+    tools = {tool.name: tool for tool in tools_list}
+
+    if "download_repo_zip" not in tools:
+        raise RuntimeError("download_repo_zip tool not found")
+
+    download_zip_tool = tools["download_repo_zip"]
+    response = await download_zip_tool.ainvoke(
+        {
+            "scm_type": scm_type,
+            "base_url": base_url,
+            "repo": repo,
+            "branch": branch,
+            "token": token,
+        }
+    )
+
+    zip_base64 = extract_zip_base64(response)
+
+    if not zip_base64:
+        raise RuntimeError("ZIP base64 data not returned by download_repo_zip")
+
+    try:
+        zip_bytes = base64.b64decode(zip_base64)
+    except Exception as e:
+        raise RuntimeError("Failed to decode base64 ZIP") from e
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
+            z.extractall(workspace)
+    except zipfile.BadZipFile:
+        raise RuntimeError("Decoded content is not a valid ZIP archive")
+
+    return workspace
+
+
 class ValidateSkillContributionMutation(Mutation):
     class Arguments:
         skill_id = NonNull(Int)
@@ -867,13 +1024,13 @@ class ValidateSkillContributionMutation(Mutation):
                 )
 
             scm = await get_scm_config_from_app_config(db_pool)
-            token_name = scm["token_name"]
+            token_name = scm["token"]
             scm_type = scm.get("scm_type")
 
             mcp_servers = {
                 "MCP_STORE": {
                     "url": f"{os.getenv('SCM_MCP_URL')}",
-                    "transport": "streamable_http",
+                    "transport": "http",
                 }
             }
 
@@ -895,7 +1052,7 @@ class ValidateSkillContributionMutation(Mutation):
                     workspace = await clone_repo(
                         repo_url=repo_url,
                         token=token_name.strip(),
-                        name=skill_name,
+                        agent_name=skill_name,
                         base_dir=temp_dir,
                         contribution_id=contribution_id,
                         branch=branch,
