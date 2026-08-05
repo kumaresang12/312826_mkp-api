@@ -5,8 +5,8 @@ from connector.database.postgresConnector import get_db_pool, DBConnectionError
 import services.hierarchyNodeService as service
 from schemas.graphql.hierarchyNodeInputSchema import CreateNodeInput
 from schemas.graphql.hierarchyNodeTypeSchema import (
-	HierarchyNodeMutationResponseType,
-	HierarchyNodeType,
+	HierarchyNodeCreateMutationResponseType,
+	HierarchyNodeCreateType,
 )
 
 
@@ -15,7 +15,7 @@ class CreateNode(graphene.Mutation):
 		tenant_code = graphene.String(required=True)
 		input = CreateNodeInput(required=True)
 
-	Output = HierarchyNodeMutationResponseType
+	Output = HierarchyNodeCreateMutationResponseType
 
 	async def mutate(self, info, tenant_code, input):
 		# Validate required inputs
@@ -23,7 +23,7 @@ class CreateNode(graphene.Mutation):
 		name = (input.get("name") or "").strip()
 		slug = (input.get("slug") or "").strip()
 		if not tenant_code or not name or not slug:
-			return HierarchyNodeMutationResponseType(
+			return HierarchyNodeCreateMutationResponseType(
 				status_code=400,
 				status_message="Failed: tenantCode, name and slug are required",
 				data=None,
@@ -35,7 +35,7 @@ class CreateNode(graphene.Mutation):
 			try:
 				parent_id = int(parent_id_raw)
 			except (TypeError, ValueError):
-				return HierarchyNodeMutationResponseType(
+				return HierarchyNodeCreateMutationResponseType(
 					status_code=400,
 					status_message="Failed: parentId must be a numeric id",
 					data=None,
@@ -43,7 +43,7 @@ class CreateNode(graphene.Mutation):
 
 		pool = await get_db_pool()
 		if isinstance(pool, DBConnectionError):
-			return HierarchyNodeMutationResponseType(
+			return HierarchyNodeCreateMutationResponseType(
 				status_code=500,
 				status_message=f"Failed: {pool.error}",
 				data=None,
@@ -53,7 +53,7 @@ class CreateNode(graphene.Mutation):
 			# 1. Resolve active tenant by code
 			tenant = await service.get_active_tenant_by_code(pool, tenant_code)
 			if not tenant:
-				return HierarchyNodeMutationResponseType(
+				return HierarchyNodeCreateMutationResponseType(
 					status_code=404,
 					status_message="Failed: TENANT_NOT_FOUND",
 					data=None,
@@ -65,7 +65,7 @@ class CreateNode(graphene.Mutation):
 			else:
 				parent = await service.get_active_node(pool, tenant["id"], parent_id)
 				if not parent:
-					return HierarchyNodeMutationResponseType(
+					return HierarchyNodeCreateMutationResponseType(
 						status_code=404,
 						status_message="Failed: PARENT_NODE_NOT_FOUND",
 						data=None,
@@ -74,7 +74,7 @@ class CreateNode(graphene.Mutation):
 
 			# 3. Enforce tenant max_depth
 			if depth > tenant["max_depth"]:
-				return HierarchyNodeMutationResponseType(
+				return HierarchyNodeCreateMutationResponseType(
 					status_code=400,
 					status_message="Failed: MAX_DEPTH_EXCEEDED",
 					data=None,
@@ -96,31 +96,31 @@ class CreateNode(graphene.Mutation):
 
 		except asyncpg.exceptions.UniqueViolationError:
 			# Triggered by uq_active_root_slug / uq_active_sibling_slug partial indexes
-			return HierarchyNodeMutationResponseType(
+			return HierarchyNodeCreateMutationResponseType(
 				status_code=409,
 				status_message="Failed: DUPLICATE_SIBLING_SLUG",
 				data=None,
 			)
 		except asyncpg.exceptions.CheckViolationError as e:
-			return HierarchyNodeMutationResponseType(
+			return HierarchyNodeCreateMutationResponseType(
 				status_code=400,
 				status_message=f"Failed: constraint violation ({e.constraint_name})",
 				data=None,
 			)
 		except asyncpg.exceptions.ForeignKeyViolationError as e:
-			return HierarchyNodeMutationResponseType(
+			return HierarchyNodeCreateMutationResponseType(
 				status_code=400,
 				status_message=f"Failed: foreign key violation ({e.constraint_name})",
 				data=None,
 			)
 		except Exception as e:
-			return HierarchyNodeMutationResponseType(
+			return HierarchyNodeCreateMutationResponseType(
 				status_code=500,
 				status_message=f"Failed: {str(e)}",
 				data=None,
 			)
 
-		return HierarchyNodeMutationResponseType(
+		return HierarchyNodeCreateMutationResponseType(
 			status_code=200,
 			status_message="Success",
 			data=HierarchyNodeType(**row) if row else None,

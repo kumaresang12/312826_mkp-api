@@ -140,6 +140,7 @@ async def get_active_nodes_by_tenant(pool, tenant_id: int) -> List[Dict[str, Any
                 metadata,
                 is_active,
                 is_enabled,
+                icon,
                 created_by,
                 created_at,
                 updated_at,
@@ -167,6 +168,7 @@ async def get_active_nodes_by_tenant(pool, tenant_id: int) -> List[Dict[str, Any
             "metadata": row["metadata"],
             "is_active": row["is_active"],
             "is_enabled": row["is_enabled"],
+            "icon": row["icon"],
             "created_by": row["created_by"],
             "created_at": str(row["created_at"]) if row["created_at"] else None,
             "updated_at": str(row["updated_at"]) if row["updated_at"] else None,
@@ -203,6 +205,7 @@ async def get_active_nodes_by_tenant_for_settings(pool, tenant_id: int) -> List[
                 metadata,
                 is_active,
                 is_enabled,
+                icon,
                 created_by,
                 created_at,
                 updated_at,
@@ -229,6 +232,7 @@ async def get_active_nodes_by_tenant_for_settings(pool, tenant_id: int) -> List[
             "metadata": row["metadata"],
             "is_active": row["is_active"],
             "is_enabled": row["is_enabled"],
+            "icon": row["icon"],
             "created_by": row["created_by"],
             "created_at": str(row["created_at"]) if row["created_at"] else None,
             "updated_at": str(row["updated_at"]) if row["updated_at"] else None,
@@ -497,6 +501,7 @@ async def get_node_by_id(pool, tenant_code: str, node_id: int) -> Dict[str, Any]
                 metadata,
                 is_active,
                 is_enabled,
+                icon,
                 created_by,
                 created_at,
                 updated_at,
@@ -526,6 +531,7 @@ async def get_node_by_id(pool, tenant_code: str, node_id: int) -> Dict[str, Any]
                 "metadata": row["metadata"],
                 "is_active": row["is_active"],
                 "is_enabled": row["is_enabled"],
+                "icon": row["icon"],
                 "created_by": row["created_by"],
                 "created_at": str(row["created_at"]) if row["created_at"] else None,
                 "updated_at": str(row["updated_at"]) if row["updated_at"] else None,
@@ -567,7 +573,7 @@ async def get_node_children(pool, tenant_code: str, node_id: int, include_entiti
             """
             SELECT 
                 id, parent_id, name, slug, description, depth, sort_order,
-                status, metadata, is_active, is_enabled, created_by, created_at, updated_at, archived_at
+                status, metadata, is_active, is_enabled, icon, created_by, created_at, updated_at, archived_at
             FROM hierarchy_app.hierarchy_node
             WHERE tenant_id = $1 AND id = $2
             """,
@@ -585,7 +591,7 @@ async def get_node_children(pool, tenant_code: str, node_id: int, include_entiti
             """
             SELECT 
                 id, parent_id, name, slug, description, depth, sort_order,
-                status, metadata, is_active, is_enabled, created_by, created_at, updated_at, archived_at
+                status, metadata, is_active, is_enabled, icon, created_by, created_at, updated_at, archived_at
             FROM hierarchy_app.hierarchy_node
             WHERE tenant_id = $1 AND parent_id = $2
             ORDER BY sort_order, id
@@ -607,6 +613,7 @@ async def get_node_children(pool, tenant_code: str, node_id: int, include_entiti
                 "metadata": row["metadata"],
                 "is_active": row["is_active"],
                 "is_enabled": row["is_enabled"],
+                "icon": row["icon"],
                 "created_by": row["created_by"],
                 "created_at": str(row["created_at"]) if row["created_at"] else None,
                 "updated_at": str(row["updated_at"]) if row["updated_at"] else None,
@@ -656,6 +663,7 @@ async def get_node_children(pool, tenant_code: str, node_id: int, include_entiti
                 "metadata": parent_row["metadata"],
                 "is_active": parent_row["is_active"],
                 "is_enabled": parent_row["is_enabled"],
+                "icon": parent_row["icon"],
                 "created_by": parent_row["created_by"],
                 "created_at": str(parent_row["created_at"]) if parent_row["created_at"] else None,
                 "updated_at": str(parent_row["updated_at"]) if parent_row["updated_at"] else None,
@@ -697,7 +705,7 @@ async def get_node_attached_entities(pool, tenant_code: str, node_id: int) -> Di
             """
             SELECT 
                 id, parent_id, name, slug, description, depth, sort_order,
-                status, metadata, is_active, is_enabled, created_by, created_at, updated_at, archived_at
+                status, metadata, is_active, is_enabled, icon, created_by, created_at, updated_at, archived_at
             FROM hierarchy_app.hierarchy_node
             WHERE tenant_id = $1 AND id = $2
             """,
@@ -749,6 +757,7 @@ async def get_node_attached_entities(pool, tenant_code: str, node_id: int) -> Di
                 "metadata": node_row["metadata"],
                 "is_active": node_row["is_active"],
                 "is_enabled": node_row["is_enabled"],
+                "icon": node_row["icon"],
                 "created_by": node_row["created_by"],
                 "created_at": str(node_row["created_at"]) if node_row["created_at"] else None,
                 "updated_at": str(node_row["updated_at"]) if node_row["updated_at"] else None,
