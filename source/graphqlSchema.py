@@ -76,6 +76,8 @@ from schemas.graphql.fetchmanifestFromObjectStoreSchema import FetchManifestFrom
 from schemas.graphql.agentRunCountSchema import IncrementAgentRunCountResponseType, FetchAgentRunCountsResponseType
 from schemas.graphql.validateTenantDetailsSchema import ValidateTenantDetailsOutputSchema
 from schemas.graphql.addTenantSchema import AddTenantOutput
+from schemas.graphql.fetchBulkSecretDetailsSchema import BulkSecretOutputSchema
+
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
 from resolvers.query.fetchAssetTypeQuery import fetch_asset_types
@@ -141,6 +143,9 @@ from resolvers.query.fetchManifestFromObjectStore import fetch_manifest_from_obj
 from resolvers.query.fetchAgentRunCounts import fetch_agent_run_counts
 from resolvers.query.fetchFederatedTenants import fetch_federated_tenants_query
 from resolvers.query.validateTenantDetails import validate_tenant_details_query
+from resolvers.query.fetchBulkSecretDetails import fetch_bulk_secret_details
+
+
 
 #Mutation
 from resolvers.mutation.addCartMutation import AddCartMutation
@@ -230,6 +235,7 @@ from resolvers.mutation.activateDataProductContribution import ActivateDataProdu
 from resolvers.mutation.repoDownloadMutation import CloneAndDownloadRepo
 from resolvers.mutation.agentRunCountMutation import IncrementAgentRunCountMutation
 from resolvers.mutation.addTenantMutation import AddTenantMutation
+from resolvers.mutation.syncMcpData import SyncMcpDataMutation
 
 class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
@@ -286,6 +292,8 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchAgentRunCounts = graphene.Field(FetchAgentRunCountsResponseType, asset_ids=graphene.List(graphene.String), resolver=fetch_agent_run_counts)
     fetchFederatedTenants = graphene.Field(FetchFederatedTenantsOutputSchema, resolver=fetch_federated_tenants_query)
     validateTenantDetails = graphene.Field(ValidateTenantDetailsOutputSchema, tenant_name=graphene.String(required=True), mcp_endpoint=graphene.String(required=True), resolver=validate_tenant_details_query)
+    fetchBulkSecretDetails = graphene.Field(BulkSecretOutputSchema, catalogIds=graphene.List(graphene.NonNull(graphene.Int), required=True), federatedTenantIds=graphene.List(graphene.Int), resolver=fetch_bulk_secret_details)
+    
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()
@@ -357,5 +365,6 @@ class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnection
     cloneAndDownloadRepo = CloneAndDownloadRepo.Field()
     incrementAgentRunCount = IncrementAgentRunCountMutation.Field()
     addTenant = AddTenantMutation.Field()
+    syncMcpData = SyncMcpDataMutation.Field()
 
 schema = graphene.Schema(query=Query, mutation=Mutation) 
