@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 from graphene import Mutation, String
 from schemas.graphql.repoDownloadSchema import RepoDownloadOutput
 from connector.database.postgresConnector import get_db_pool
-from services.contributeService import build_skill_repo_name
+from services.contributeService import build_contribution_repo_name
 from services.appConfigServicegraphql import get_config_by_type_and_name
 
 BASE_DOWNLOAD_DIR = Path("/app/downloads")
@@ -16,11 +16,12 @@ BASE_DOWNLOAD_DIR = Path("/app/downloads")
 class CloneAndDownloadRepo(Mutation):
     class Arguments:
         branch = String()
-        skill_name = String(required=True)   # the skill to download
+        skill_name = String(required=True)   # the skill/plugin to download
+        asset_type = String()   # "plugin" to download a plugin repo, defaults to skill
 
     Output = RepoDownloadOutput
 
-    async def mutate(self, info, skill_name, branch=None):
+    async def mutate(self, info, skill_name, branch=None, asset_type=None):
         job_id = str(uuid.uuid4())
         clone_dir = BASE_DOWNLOAD_DIR / job_id
 
@@ -52,9 +53,12 @@ class CloneAndDownloadRepo(Mutation):
             clone_dir.mkdir(parents=True, exist_ok=True)
 
             # Generate the GitLab project name using the same transform used at creation
-            repo = build_skill_repo_name(skill_name)
+            if asset_type and asset_type.strip().lower() == "plugin":
+                repo = build_contribution_repo_name(skill_name, "plugin")
+            else:
+                repo = build_contribution_repo_name(skill_name, "skill")
             if not repo:
-                return RepoDownloadOutput(success=False, error="Invalid skill name")
+                return RepoDownloadOutput(success=False, error="Invalid skill or plugin name")
 
             base = repo_url.rstrip("/")
             org = data["config_data"]["organization"].strip("/")
