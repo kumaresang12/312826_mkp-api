@@ -39,6 +39,26 @@ async def get_all_agent_authentications(pool: Pool):
 
         return results
 
+
+async def get_agent_authentications_by_agent_ids(pool: Pool, agent_ids):
+    if not agent_ids:
+        return []
+
+    async with pool.acquire() as conn:
+        rows = await conn.fetch("""
+            SELECT * FROM neump.agent_authentication
+            WHERE agent_id = ANY($1::int[])
+            ORDER BY updated_at DESC, agent_authentication_id DESC
+        """, agent_ids)
+
+        results = []
+        for row in rows:
+            result = dict(row)
+            result = await _hydrate_secret_fields(pool, result)
+            results.append(result)
+
+        return results
+
 async def get_agent_authentication_by_id(pool: Pool, agent_authentication_id: int):
     async with pool.acquire() as conn:
         row = await conn.fetchrow("""

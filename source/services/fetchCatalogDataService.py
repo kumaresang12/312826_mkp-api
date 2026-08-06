@@ -1,29 +1,51 @@
 from asyncpg import Pool
+from typing import Optional
 import logging
 
 logger = logging.getLogger(__name__)
 
 
-async def fetch_catalog_data(pool: Pool):
+async def fetch_catalog_data(pool: Pool, federated_tenant_id: Optional[int] = None):
 
     async with pool.acquire() as conn:
 
         try:
-            rows = await conn.fetch("""
-                SELECT
-                    c.catalog_id,
-                    c.catalog_name,
-                    c.catalog_description,
-                    c.is_active AS catalog_active,
-                    cd.catalog_data_id,
-                    cd.catalog_data_name,
-                    cd.is_active AS data_active,
-                    cd.icon
-                FROM neump.catalog c
-                LEFT JOIN neump.catalog_data cd
-                ON c.catalog_id = cd.catalog_id
-                ORDER BY c.catalog_id, cd.display_order
-            """)
+            if federated_tenant_id is not None:
+                rows = await conn.fetch("""
+                    SELECT
+                        c.catalog_id,
+                        c.catalog_name,
+                        c.catalog_description,
+                        c.is_active AS catalog_active,
+                        cd.catalog_data_id,
+                        cd.catalog_data_name,
+                        cd.is_active AS data_active,
+                        cd.icon
+                    FROM neump.catalog c
+                    LEFT JOIN neump.catalog_data cd
+                    ON c.catalog_id = cd.catalog_id
+                    AND cd.federated_tenant_id = $1
+                    WHERE c.federated_tenant_id = $1
+                    ORDER BY c.catalog_id, cd.display_order
+                """, federated_tenant_id)
+            else:
+                rows = await conn.fetch("""
+                    SELECT
+                        c.catalog_id,
+                        c.catalog_name,
+                        c.catalog_description,
+                        c.is_active AS catalog_active,
+                        cd.catalog_data_id,
+                        cd.catalog_data_name,
+                        cd.is_active AS data_active,
+                        cd.icon
+                    FROM neump.catalog c
+                    LEFT JOIN neump.catalog_data cd
+                    ON c.catalog_id = cd.catalog_id
+                    AND cd.federated_tenant_id IS NULL
+                    WHERE c.federated_tenant_id IS NULL
+                    ORDER BY c.catalog_id, cd.display_order
+                """)
 
             catalogs = {}
 
