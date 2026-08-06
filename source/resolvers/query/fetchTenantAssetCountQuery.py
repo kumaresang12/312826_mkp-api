@@ -83,8 +83,8 @@ async def fetch_tenant_asset_count(root, info, tenant_id=None):
                     "id": catalog_id,
                     "level": "L1",
                     "name": item["catalog_name"],
-                    "_agent": 0,
-                    "_mcp": 0,
+                    "Agents": 0,
+                    "MCPs": 0,
                     "total_count": 0,
                     "subcatalogs": [],
                 }
@@ -94,23 +94,25 @@ async def fetch_tenant_asset_count(root, info, tenant_id=None):
                     "id": item["catalog_data_id"],
                     "level": "L2",
                     "name": item["catalog_data_name"],
+                    "Agents": agent_count,
+                    "MCPs": mcp_count,
                     "total_count": sub_total,
                 }
             )
-            catalog_map[catalog_id]["_agent"] += agent_count
-            catalog_map[catalog_id]["_mcp"] += mcp_count
+            catalog_map[catalog_id]["Agents"] += agent_count
+            catalog_map[catalog_id]["MCPs"] += mcp_count
             catalog_map[catalog_id]["total_count"] += sub_total
 
         grand_total = {
-            "agent_count": 0,
-            "mcp_count": 0,
+            "Agents": 0,
+            "MCPs": 0,
             "total_count": 0,
         }
         catalogs = []
 
         for entry in catalog_map.values():
-            grand_total["agent_count"] += entry.pop("_agent")
-            grand_total["mcp_count"] += entry.pop("_mcp")
+            grand_total["Agents"] += entry["Agents"]
+            grand_total["MCPs"] += entry["MCPs"]
             grand_total["total_count"] += entry["total_count"]
             catalogs.append(entry)
 

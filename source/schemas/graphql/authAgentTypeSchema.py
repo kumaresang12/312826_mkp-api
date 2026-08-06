@@ -1,4 +1,5 @@
 import graphene
+from graphene.types.generic import GenericScalar
 
 class AgentAuthenticationType(graphene.ObjectType):
     agent_authentication_id = graphene.Int()
@@ -13,6 +14,8 @@ class AgentAuthenticationType(graphene.ObjectType):
     client_scope = graphene.String()
     token_endpoint = graphene.String()
     token = graphene.String()
+    headers = GenericScalar()
+    agentcard_endpoint = graphene.String()
     created_at = graphene.DateTime()
     updated_at = graphene.DateTime()
 

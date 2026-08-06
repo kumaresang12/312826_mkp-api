@@ -29,17 +29,23 @@ async def fetch_federated_tenant_asset_details(root, info, server_url, user_id=N
         return FetchFederatedTenantAssetDetailsOutputSchema(
             status_code=payload.get("status_code", 500),
             status_message=payload.get("status_message", "Failed"),
-            data=payload.get("data") or [],
+            catalogdata=payload.get("catalogdata") or [],
+            subcatalogdata=payload.get("subcatalogdata") or [],
+            Agentdata=payload.get("Agentdata") or [],
         )
     except ReauthRequiredError as exc:
         return FetchFederatedTenantAssetDetailsOutputSchema(
             status_code=401,
             status_message=str(exc),
-            data=[],
+            catalogdata=[],
+            subcatalogdata=[],
+            Agentdata=[],
         )
     except Exception as exc:
         return FetchFederatedTenantAssetDetailsOutputSchema(
             status_code=500,
             status_message=str(exc),
-            data=[],
+            catalogdata=[],
+            subcatalogdata=[],
+            Agentdata=[],
         )
