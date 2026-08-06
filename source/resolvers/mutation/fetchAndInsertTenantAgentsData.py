@@ -538,7 +538,7 @@ class FetchAndInsertTenantAgentsData(Mutation):
                 user_id=resolved_user_id,
                 server_url=server_url,
                 tool_name=GET_FEDERATED_TENANT_ASSET_DETAILS_TOOL,
-                arguments={"catalog_ids": catalog_ids, "federated_tenant_id": None},
+                arguments={"catalog_ids": catalog_ids},
             )
             processed_assets = await _process_federated_tenant_assets(
                 pool, asset_details_result.data, federated_tenant_id
@@ -577,7 +577,7 @@ class FetchAndInsertTenantAgentsData(Mutation):
                     user_id=resolved_user_id,
                     server_url=server_url,
                     tool_name=FETCH_FEDERATED_AGENT_SECRETS_TOOL,
-                    arguments={"catalog_ids": catalog_ids, "federated_tenant_ids": None},
+                    arguments={"catalog_ids": catalog_ids, "federated_tenant_ids": [None]},
                 )
                 secrets_payload = secrets_result.data
                 if isinstance(secrets_payload, dict):
