@@ -19,7 +19,7 @@ async def fetch_agents_query(root, info, **kwargs):
         lang = kwargs.get("lang", "en-English")
         page = kwargs.get("page")
         limit = kwargs.get("limit")
-        catalog_id = kwargs.get("catalog_id")
+        catalog_ids = kwargs.get("catalog_ids")
         catalog_data_id = kwargs.get("catalog_data_id")
         audience = kwargs.get("audience")
         federated_tenant_id = kwargs.get("federated_tenant_id")
@@ -47,10 +47,16 @@ async def fetch_agents_query(root, info, **kwargs):
         except (TypeError, ValueError):
             limit = None
 
-        try:
-            catalog_id = int(catalog_id) if catalog_id is not None else None
-        except (TypeError, ValueError):
-            catalog_id = None
+        if isinstance(catalog_ids, (list, tuple)):
+            normalized_catalog_ids = []
+            for value in catalog_ids:
+                try:
+                    normalized_catalog_ids.append(int(value))
+                except (TypeError, ValueError):
+                    continue
+            catalog_ids = normalized_catalog_ids or None
+        else:
+            catalog_ids = None
 
         try:
             catalog_data_id = int(catalog_data_id) if catalog_data_id is not None else None
@@ -88,9 +94,9 @@ async def fetch_agents_query(root, info, **kwargs):
                 where_clauses.append(f"a.audience && ${len(params) + 1}::varchar[]")
                 params.append(audience)
 
-            if catalog_id is not None:
-                where_clauses.append(f"${len(params) + 1} = ANY(a.catalog_id)")
-                params.append(catalog_id)
+            if catalog_ids:
+                where_clauses.append(f"a.catalog_id && ${len(params) + 1}::int[]")
+                params.append(catalog_ids)
 
             if catalog_data_id is not None:
                 where_clauses.append(f"${len(params) + 1} = ANY(a.catalog_data_id)")
