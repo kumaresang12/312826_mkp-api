@@ -20,6 +20,7 @@ async def fetch_mcps_query(root, info, **kwargs):
         limit = kwargs.get("limit")
         catalog_id = kwargs.get("catalog_id")
         catalog_data_id = kwargs.get("catalog_data_id")
+        federated_tenant_id = kwargs.get("federated_tenant_id")
 
         # Normalize inputs
         asset_id = str(asset_id).strip() if asset_id is not None else None
@@ -49,6 +50,11 @@ async def fetch_mcps_query(root, info, **kwargs):
         except (TypeError, ValueError):
             catalog_data_id = None
 
+        try:
+            federated_tenant_id = int(federated_tenant_id) if federated_tenant_id is not None else None
+        except (TypeError, ValueError):
+            federated_tenant_id = None
+
         if page < 1:
             page = 1
         if limit is not None and limit < 1:
@@ -56,6 +62,12 @@ async def fetch_mcps_query(root, info, **kwargs):
 
         where_clauses = ["a.active = TRUE", "a.published = TRUE"]
         params = []
+
+        if federated_tenant_id is not None:
+            where_clauses.append(f"a.federated_tenant_id = ${len(params) + 1}")
+            params.append(federated_tenant_id)
+        else:
+            where_clauses.append("a.federated_tenant_id IS NULL")
 
         if asset_id:
             where_clauses.append(f"a.asset_id::text = ${len(params) + 1}")
