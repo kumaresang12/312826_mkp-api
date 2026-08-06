@@ -7,6 +7,15 @@ class AssetCountSummaryType(graphene.ObjectType):
     total_count = graphene.Int()
 
 
+class AssetCountSubcatalogType(graphene.ObjectType):
+    id = graphene.Int()
+    level = graphene.String()
+    name = graphene.String()
+    Agents = graphene.Int()
+    MCPs = graphene.Int()
+    total_count = graphene.Int()
+
+
 class AssetCountCatalogType(graphene.ObjectType):
     id = graphene.Int()
     level = graphene.String()
@@ -14,7 +23,7 @@ class AssetCountCatalogType(graphene.ObjectType):
     Agents = graphene.Int()
     MCPs = graphene.Int()
     total_count = graphene.Int()
-    subcatalogs = graphene.List(lambda: AssetCountCatalogType)
+    subcatalogs = graphene.List(AssetCountSubcatalogType)
 
 
 class FetchTenantAssetCountOutputSchema(graphene.ObjectType):
