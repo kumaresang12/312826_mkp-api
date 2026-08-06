@@ -5,6 +5,7 @@ from services.contributeService import (
     update_plugin_reject_status,
     fetch_plugin_details,
     build_contribution_repo_identifier,
+    build_contribution_repo_name,
     get_scm_config_from_app_config,
 )
 from services.mcpService import reject_repo_pr
@@ -48,13 +49,13 @@ class RejectPluginContributionMutation(Mutation):
             scm = await get_scm_config_from_app_config(db_pool)
 
             base_url = scm["repo_url"]
-            organization = scm["organization"]
-            token_name = scm["token_name"]
+            organization = scm["namespace"]
+            token = scm["token"]
 
             MCP_SERVERS = {
                 "MCP_STORE": {
                     "url": f"{os.getenv('SCM_MCP_URL')}",
-                    "transport": "streamable_http"
+                    "transport": "http"
                 }
             }
 
@@ -89,10 +90,13 @@ class RejectPluginContributionMutation(Mutation):
             reject_details = await reject_repo_pr(
                 base_url=base_url,
                 repo=repo_identifier,
-                token=token_name.strip(),
+                token=token.strip(),
                 merge_ref=merge_ref,
                 mcp_servers=MCP_SERVERS,
-                scm_type=scm_type
+                scm_type=scm_type,
+                repository=build_contribution_repo_name(plugin_name, "plugin"),
+                namespace=scm.get("namespace"),
+                workspace=scm.get("workspace"),
             )
 
             if not reject_details or reject_details.get("status") == "error":

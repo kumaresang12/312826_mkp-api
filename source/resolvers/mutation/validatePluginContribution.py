@@ -71,6 +71,23 @@ def _resolve_plugin_root(workspace: Path) -> Path:
     return workspace_entries[0] if len(workspace_entries) == 1 and workspace_entries[0].is_dir() else workspace
 
 
+_KEBAB_CASE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+def _is_kebab_case(value: str, allow_dots: bool = False) -> bool:
+    if allow_dots:
+        return all(_KEBAB_CASE_RE.match(part) for part in value.split(".") if part != "") and bool(value)
+    return bool(_KEBAB_CASE_RE.match(value))
+
+
+def _first_existing_file(base: Path, candidates: List[str]) -> Path | None:
+    for name in candidates:
+        candidate = base / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def _validate_plugin_repository(workspace: Path, platform: str = "claude") -> Dict[str, Any]:
     normalized_platform = (platform or "claude").strip().lower()
     if normalized_platform == "copilot":
@@ -174,6 +191,15 @@ def _validate_claude_plugin_repository(workspace: Path) -> Dict[str, Any]:
 
     manifest_valid = True
     manifest_issues = []
+    manifest_warnings: List[str] = []
+
+    _CLAUDE_KNOWN_FIELDS = {
+        "$schema", "name", "displayName", "version", "description", "author",
+        "homepage", "repository", "license", "keywords", "defaultEnabled",
+        "skills", "commands", "agents", "workflows", "hooks", "mcpServers",
+        "outputStyles", "lspServers", "experimental", "userConfig", "channels",
+        "dependencies",
+    }
 
     if not plugin_json.exists():
         manifest_valid = False
@@ -187,18 +213,48 @@ def _validate_claude_plugin_repository(workspace: Path) -> Dict[str, Any]:
             manifest_valid = False
             manifest_issues.append("plugin.json must contain a JSON object")
         else:
+            # name is the only required field.
             name = parsed_manifest.get("name")
             if not isinstance(name, str) or not name.strip():
                 manifest_valid = False
                 manifest_issues.append("plugin.json name is required")
-
-            description = parsed_manifest.get("description")
-            if not isinstance(description, str) or not description.strip():
+            elif not _is_kebab_case(name.strip()):
                 manifest_valid = False
-                manifest_issues.append("plugin.json description is required")
+                manifest_issues.append("plugin.json name must be kebab-case (lowercase, no spaces)")
+
+            # Optional metadata: validate types/format when present.
+            if "description" in parsed_manifest and not isinstance(parsed_manifest.get("description"), str):
+                manifest_valid = False
+                manifest_issues.append("plugin.json description must be a string")
+
+            version = parsed_manifest.get("version")
+            if version is not None and (
+                not isinstance(version, str) or not re.match(r"^\d+\.\d+\.\d+", version.strip())
+            ):
+                manifest_valid = False
+                manifest_issues.append("plugin.json version must be a semantic version string")
+
+            if "keywords" in parsed_manifest and not isinstance(parsed_manifest.get("keywords"), list):
+                manifest_valid = False
+                manifest_issues.append("plugin.json keywords must be an array")
+
+            author = parsed_manifest.get("author")
+            if author is not None and not isinstance(author, dict):
+                manifest_valid = False
+                manifest_issues.append("plugin.json author must be an object")
+
+            # Unrecognized top-level fields are warnings, not errors.
+            unknown_fields = [k for k in parsed_manifest.keys() if k not in _CLAUDE_KNOWN_FIELDS]
+            if unknown_fields:
+                manifest_warnings.append(
+                    f"plugin.json has unrecognized fields: {', '.join(sorted(unknown_fields))}"
+                )
 
     if manifest_valid:
         sections.append(_section_result("Manifest", True, "Manifest is valid"))
+        for warn_text in manifest_warnings:
+            warnings.append({"section": "Manifest", "message": warn_text})
+            sections.append({"section": "Manifest", "status": "warning", "message": warn_text})
     else:
         msg = "; ".join(manifest_issues)
         failures.append({"section": "Manifest", "message": msg})
@@ -260,6 +316,20 @@ def _validate_claude_plugin_repository(workspace: Path) -> Dict[str, Any]:
                 if not (isinstance(fm_data, dict) and any(k in fm_data for k in ["name", "description"])):
                     agents_valid = False
                     agents_issues.append(f"{rel_name}: missing required metadata (name/description)")
+                    continue
+
+                # Plugin agents cannot ship hooks, mcpServers, or permissionMode.
+                disallowed = [k for k in ("hooks", "mcpServers", "permissionMode") if k in fm_data]
+                if disallowed:
+                    agents_valid = False
+                    agents_issues.append(
+                        f"{rel_name}: unsupported frontmatter for plugin agents: {', '.join(disallowed)}"
+                    )
+
+                # The only valid isolation value is "worktree".
+                if "isolation" in fm_data and fm_data.get("isolation") != "worktree":
+                    agents_valid = False
+                    agents_issues.append(f"{rel_name}: isolation must be \"worktree\"")
 
     if agents_valid:
         sections.append(_section_result("Agents", True, "Agents validation passed"))
@@ -316,16 +386,43 @@ def _validate_claude_plugin_repository(workspace: Path) -> Dict[str, Any]:
 
     monitors_file = monitors_dir / "monitors.json"
     if monitors_file.exists() and monitors_file.is_file():
-        ok, _, err = _read_json_file(monitors_file)
+        ok, parsed_monitors, err = _read_json_file(monitors_file)
         if not ok:
             config_issues.append(f"monitors/monitors.json invalid JSON: {err}")
+        elif not isinstance(parsed_monitors, list):
+            config_issues.append("monitors/monitors.json must be a JSON array")
+        else:
+            for idx, entry in enumerate(parsed_monitors):
+                if not isinstance(entry, dict) or not all(k in entry for k in ("name", "command", "description")):
+                    config_issues.append(
+                        f"monitors/monitors.json entry {idx} missing required fields (name, command, description)"
+                    )
 
-    for config_name in [".mcp.json", ".lsp.json", "settings.json"]:
+    for config_name in [".mcp.json", "settings.json"]:
         config_path = plugin_root / config_name
         if config_path.exists() and config_path.is_file():
             ok, _, err = _read_json_file(config_path)
             if not ok:
                 config_issues.append(f"{config_name} invalid JSON: {err}")
+
+    # LSP servers require command and extensionToLanguage per server.
+    if lsp_file.exists() and lsp_file.is_file():
+        ok, parsed_lsp, err = _read_json_file(lsp_file)
+        if not ok:
+            config_issues.append(f".lsp.json invalid JSON: {err}")
+        elif not isinstance(parsed_lsp, dict):
+            config_issues.append(".lsp.json must contain a JSON object mapping server names to configs")
+        else:
+            for server_name, server_cfg in parsed_lsp.items():
+                if not isinstance(server_cfg, dict):
+                    config_issues.append(f".lsp.json server '{server_name}' must be an object")
+                    continue
+                if not server_cfg.get("command"):
+                    config_issues.append(f".lsp.json server '{server_name}' is missing required 'command'")
+                if not isinstance(server_cfg.get("extensionToLanguage"), dict):
+                    config_issues.append(
+                        f".lsp.json server '{server_name}' is missing required 'extensionToLanguage'"
+                    )
 
     if config_issues:
         msg = "; ".join(config_issues)
@@ -399,11 +496,26 @@ def _validate_copilot_plugin_repository(workspace: Path) -> Dict[str, Any]:
     workspace_entries = [entry for entry in workspace.iterdir() if entry.name != "__MACOSX"]
     plugin_root = workspace_entries[0] if len(workspace_entries) == 1 and workspace_entries[0].is_dir() else workspace
 
-    plugin_dir = plugin_root / ".github" / "plugin"
-    plugin_json = next(
-        (plugin_dir / n for n in ["marketplace.json", "plugin.json"] if (plugin_dir / n).is_file()),
-        plugin_dir / "marketplace.json",
+    # Manifest lookup order per the Copilot CLI plugin reference.
+    plugin_json = _first_existing_file(
+        plugin_root,
+        [
+            ".plugin/plugin.json",
+            "plugin.json",
+            ".github/plugin/plugin.json",
+            ".claude-plugin/plugin.json",
+        ],
     )
+    marketplace_json = _first_existing_file(
+        plugin_root,
+        [
+            "marketplace.json",
+            ".plugin/marketplace.json",
+            ".github/plugin/marketplace.json",
+            ".claude-plugin/marketplace.json",
+        ],
+    )
+    manifest_file = plugin_json or marketplace_json
 
     # Support both single-plugin repos (components at root) and marketplace
     # repos where each plugin lives under plugins/<name>/.
@@ -414,16 +526,22 @@ def _validate_copilot_plugin_repository(workspace: Path) -> Dict[str, Any]:
 
     agent_dirs = [base / "agents" for base in plugin_bases if (base / "agents").is_dir()]
     skill_dirs = [base / "skills" for base in plugin_bases if (base / "skills").is_dir()]
-    mcp_files = [base / ".mcp.json" for base in plugin_bases if (base / ".mcp.json").is_file()]
+    mcp_files = [
+        mcp
+        for base in plugin_bases
+        for mcp in (base / ".mcp.json", base / ".github" / "mcp.json")
+        if mcp.is_file()
+    ]
 
     component_details: Dict[str, List[str]] = {}
 
+    # Copilot agents are defined in *.agent.md files.
     agents: List[str] = []
     for agents_dir in agent_dirs:
         agents.extend(
             str(p.relative_to(plugin_root))
-            for p in agents_dir.rglob("*")
-            if p.is_file() and p.suffix.lower() == ".md"
+            for p in agents_dir.rglob("*.agent.md")
+            if p.is_file()
         )
     if agents:
         component_details["agents"] = sorted(agents)
@@ -469,29 +587,100 @@ def _validate_copilot_plugin_repository(workspace: Path) -> Dict[str, Any]:
     manifest_valid = True
     manifest_issues = []
 
-    if not plugin_json.exists():
-        warn_msg = "No plugin manifest found at .github/plugin/marketplace.json or .github/plugin/plugin.json"
+    if manifest_file is None:
+        warn_msg = (
+            "No plugin manifest found at .plugin/, root, .github/plugin/, or .claude-plugin/ "
+            "(plugin.json or marketplace.json)"
+        )
         warnings.append({"section": "Manifest", "message": warn_msg})
         sections.append({"section": "Manifest", "status": "warning", "message": warn_msg})
     else:
-        is_valid_json, parsed_manifest, manifest_message = read_json_file(plugin_json)
+        is_marketplace = plugin_json is None and marketplace_json is not None
+        is_valid_json, parsed_manifest, manifest_message = read_json_file(manifest_file)
         if not is_valid_json:
             manifest_valid = False
-            manifest_issues.append(f"Invalid {plugin_json.name}: {manifest_message}")
+            manifest_issues.append(f"Invalid {manifest_file.name}: {manifest_message}")
         elif not isinstance(parsed_manifest, dict):
             manifest_valid = False
-            manifest_issues.append(f"{plugin_json.name} must contain a JSON object")
+            manifest_issues.append(f"{manifest_file.name} must contain a JSON object")
         else:
+            # name is required, kebab-case (dots allowed for Open Plugin Spec), max 64 chars.
+            allow_dots = bool(parsed_manifest.get("$schema"))
             name = parsed_manifest.get("name")
             if not isinstance(name, str) or not name.strip():
                 manifest_valid = False
-                manifest_issues.append(f"{plugin_json.name} name is required")
+                manifest_issues.append(f"{manifest_file.name} name is required")
+            else:
+                name_val = name.strip()
+                if len(name_val) > 64:
+                    manifest_valid = False
+                    manifest_issues.append(f"{manifest_file.name} name must be at most 64 characters")
+                if not _is_kebab_case(name_val, allow_dots=allow_dots):
+                    manifest_valid = False
+                    manifest_issues.append(
+                        f"{manifest_file.name} name must be kebab-case (letters, numbers, hyphens)"
+                    )
 
             metadata = parsed_manifest.get("metadata") if isinstance(parsed_manifest.get("metadata"), dict) else {}
             description = parsed_manifest.get("description") or metadata.get("description")
-            if not isinstance(description, str) or not description.strip():
+            if description is not None:
+                if not isinstance(description, str):
+                    manifest_valid = False
+                    manifest_issues.append(f"{manifest_file.name} description must be a string")
+                elif len(description) > 1024:
+                    manifest_valid = False
+                    manifest_issues.append(f"{manifest_file.name} description must be at most 1024 characters")
+
+            version = parsed_manifest.get("version")
+            if version is not None and (
+                not isinstance(version, str) or not re.match(r"^\d+\.\d+\.\d+", version.strip())
+            ):
                 manifest_valid = False
-                manifest_issues.append(f"{plugin_json.name} description is required")
+                manifest_issues.append(f"{manifest_file.name} version must be a semantic version string")
+
+            author = parsed_manifest.get("author")
+            if author is not None:
+                if not isinstance(author, dict):
+                    manifest_valid = False
+                    manifest_issues.append(f"{manifest_file.name} author must be an object")
+                elif not author.get("name"):
+                    manifest_valid = False
+                    manifest_issues.append(f"{manifest_file.name} author.name is required when author is set")
+
+            for arr_field in ("keywords", "tags"):
+                if arr_field in parsed_manifest and not isinstance(parsed_manifest.get(arr_field), list):
+                    manifest_valid = False
+                    manifest_issues.append(f"{manifest_file.name} {arr_field} must be an array")
+
+            # Marketplace manifests must declare owner and a plugins array.
+            if is_marketplace:
+                owner = parsed_manifest.get("owner")
+                if not isinstance(owner, dict) or not owner.get("name"):
+                    manifest_valid = False
+                    manifest_issues.append(f"{manifest_file.name} owner with a name is required")
+                plugins_list = parsed_manifest.get("plugins")
+                if not isinstance(plugins_list, list) or not plugins_list:
+                    manifest_valid = False
+                    manifest_issues.append(f"{manifest_file.name} must contain a non-empty plugins array")
+                else:
+                    for idx, entry in enumerate(plugins_list):
+                        if not isinstance(entry, dict):
+                            manifest_valid = False
+                            manifest_issues.append(f"{manifest_file.name} plugins[{idx}] must be an object")
+                            continue
+                        if not entry.get("name"):
+                            manifest_valid = False
+                            manifest_issues.append(f"{manifest_file.name} plugins[{idx}] name is required")
+                        if not entry.get("source"):
+                            manifest_valid = False
+                            manifest_issues.append(f"{manifest_file.name} plugins[{idx}] source is required")
+                        entry_source = entry.get("source")
+                        entry_sha = entry_source.get("sha") if isinstance(entry_source, dict) else None
+                        if entry_sha is not None and not re.fullmatch(r"[0-9a-fA-F]{40}", str(entry_sha)):
+                            manifest_valid = False
+                            manifest_issues.append(
+                                f"{manifest_file.name} plugins[{idx}] source.sha must be a full 40-character commit SHA"
+                            )
 
         if manifest_valid and not manifest_issues:
             sections.append(section_result("Manifest", True, "Manifest is valid"))
@@ -504,10 +693,10 @@ def _validate_copilot_plugin_repository(workspace: Path) -> Dict[str, Any]:
     agents_issues = []
 
     for agents_dir in agent_dirs:
-        agent_files = [p for p in agents_dir.rglob("*") if p.is_file() and p.suffix.lower() == ".md"]
+        agent_files = [p for p in agents_dir.rglob("*.agent.md") if p.is_file()]
         if not agent_files:
             agents_valid = False
-            agents_issues.append(f"{agents_dir.relative_to(plugin_root)}: no agent definition files were found")
+            agents_issues.append(f"{agents_dir.relative_to(plugin_root)}: no agent definition (*.agent.md) files were found")
             continue
 
         for agent_file in agent_files:
@@ -578,12 +767,49 @@ def _validate_copilot_plugin_repository(workspace: Path) -> Dict[str, Any]:
 
     config_issues = []
 
-    for config_name in ["package.json", "tsconfig.json", ".eslintrc.json"]:
-        config_path = plugin_root / config_name
-        if config_path.exists() and config_path.is_file():
-            ok, _, err = read_json_file(config_path)
-            if not ok:
-                config_issues.append(f"{config_name} invalid JSON: {err}")
+    # Validate MCP configuration files (.mcp.json / .github/mcp.json).
+    for mcp_path in mcp_files:
+        ok, parsed_mcp, err = read_json_file(mcp_path)
+        rel = str(mcp_path.relative_to(plugin_root))
+        if not ok:
+            config_issues.append(f"{rel} invalid JSON: {err}")
+        elif not isinstance(parsed_mcp, dict) or not isinstance(parsed_mcp.get("mcpServers"), dict):
+            config_issues.append(f"{rel} must contain an 'mcpServers' object")
+
+    # Validate LSP configuration (Open Plugin Spec: lsp-config/servers.json,
+    # lsp.json, or .github/lsp.json).
+    for base in plugin_bases:
+        lsp_path = _first_existing_file(base, ["lsp-config/servers.json", "lsp.json", ".github/lsp.json"])
+        if lsp_path is None:
+            continue
+        ok, parsed_lsp, err = read_json_file(lsp_path)
+        rel = str(lsp_path.relative_to(plugin_root))
+        if not ok:
+            config_issues.append(f"{rel} invalid JSON: {err}")
+            continue
+        servers = parsed_lsp.get("lspServers") if isinstance(parsed_lsp, dict) else None
+        if not isinstance(servers, dict):
+            config_issues.append(f"{rel} must contain an 'lspServers' object")
+            continue
+        for server_name, server_cfg in servers.items():
+            if not isinstance(server_cfg, dict):
+                config_issues.append(f"{rel} server '{server_name}' must be an object")
+                continue
+            if not (server_cfg.get("command") or server_cfg.get("bash") or server_cfg.get("powershell")):
+                config_issues.append(
+                    f"{rel} server '{server_name}' must define at least one of command/bash/powershell"
+                )
+            if not isinstance(server_cfg.get("fileExtensions"), dict):
+                config_issues.append(f"{rel} server '{server_name}' is missing required 'fileExtensions'")
+
+    # Validate hooks configuration when present.
+    for base in plugin_bases:
+        hooks_path = _first_existing_file(base, ["hooks.json", "hooks/hooks.json"])
+        if hooks_path is None:
+            continue
+        ok, _, err = read_json_file(hooks_path)
+        if not ok:
+            config_issues.append(f"{hooks_path.relative_to(plugin_root)} invalid JSON: {err}")
 
     if config_issues:
         msg = "; ".join(config_issues)
@@ -722,10 +948,10 @@ class ValidatePluginContributionMutation(Mutation):
                 )
 
             scm = await get_scm_config_from_app_config(db_pool)
-            token_name = (scm.get("token_name") or "").strip()
+            token = (scm.get("token") or "").strip()
             scm_type = scm.get("scm_type")
 
-            if not token_name or not scm_type:
+            if not token or not scm_type:
                 return ValidatePluginOutputSchema(
                     status_code=500,
                     status_message="SCM configuration not found",
@@ -741,20 +967,19 @@ class ValidatePluginContributionMutation(Mutation):
             mcp_servers = {
                 "MCP_STORE": {
                     "url": f"{os.getenv('SCM_MCP_URL')}",
-                    "transport": "streamable_http",
+                    "transport": "http",
                 }
             }
 
             temp_dir = Path(tempfile.mkdtemp(prefix="plugin_validation_"))
-            clone_contribution_id = str(int(time.time() * 1000))
-            plugin_name = "plugin"
+            plugin_name = plugin.get("name")
 
             workspace = await clone_repo(
                 repo_url=repository_url,
-                token=token_name,
-                agent_name=plugin_name,
+                token=token,
+                name=plugin_name,
                 base_dir=temp_dir,
-                contribution_id=clone_contribution_id,
+                contribution_id=plugin_contribution_id,
                 branch=branch,
                 scm_type=scm_type,
                 mcp_servers=mcp_servers,
