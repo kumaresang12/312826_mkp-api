@@ -5,6 +5,7 @@ class DepartmentModel(ObjectType):
     department_name = String()
     description = String()
     is_active = Boolean()
+    display_name = String()
 
 
 class DepartmentOutputSchema(ObjectType):

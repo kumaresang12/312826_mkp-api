@@ -5,6 +5,7 @@ from services.contributeService import fetch_combined_department_status_counts
 
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
+from services.languageTranslationService import get_agents
 
 @require_roles_with_response(FetchContributionByDepartmentOutputSchema, ADMIN, CONTRIBUTOR)
 async def fetch_department_contribution_counts(root, info, **kwargs):
@@ -52,6 +53,12 @@ async def fetch_department_contribution_counts(root, info, **kwargs):
             )
             for dept_id, data in grouped.items()
         ]
+        
+        lang = kwargs.get("lang", "en-English")
+        data_for_translation = [{"department_name": dept.department_name}for dept in result]
+        translated = await get_agents(data_for_translation, lang, ["department_name"])
+        for i, dept in enumerate(result):
+            dept.department_name = translated[i]["department_name"]
 
         return FetchContributionByDepartmentOutputSchema(
             status_code=200,
