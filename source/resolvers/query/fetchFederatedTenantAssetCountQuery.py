@@ -4,36 +4,6 @@ from services.auth.contibution_roles import ADMIN
 from services.mcpClient.commonmcpClient import call_mcp_tool, ReauthRequiredError
 
 
-def _as_dict(value):
-    return value if isinstance(value, dict) else {}
-
-
-def _as_list(value):
-    return value if isinstance(value, list) else []
-
-
-def _normalize_count_summary(summary):
-    summary = _as_dict(summary)
-    return {
-        "Agents": summary.get("Agents", summary.get("agents", 0)),
-        "MCPs": summary.get("MCPs", summary.get("mcps", 0)),
-        "total_count": summary.get("total_count", summary.get("totalCount", 0)),
-    }
-
-
-def _normalize_catalog_row(row):
-    row = _as_dict(row)
-    return {
-        "id": row.get("id"),
-        "level": row.get("level"),
-        "name": row.get("name"),
-        "Agents": row.get("Agents", row.get("agents", 0)),
-        "MCPs": row.get("MCPs", row.get("mcps", 0)),
-        "total_count": row.get("total_count", row.get("totalCount", 0)),
-        "subcatalogs": [_normalize_catalog_row(subcatalog) for subcatalog in _as_list(row.get("subcatalogs"))],
-    }
-
-
 @check_roles_data_none(FetchTenantAssetCountOutputSchema, ADMIN)
 async def fetch_federated_tenant_asset_count(root, info, server_url, user_id=None):
     try:
@@ -58,8 +28,8 @@ async def fetch_federated_tenant_asset_count(root, info, server_url, user_id=Non
             status_code=payload.get("status_code", 500),
             status_message=payload.get("status_message", "Failed"),
             tenant_name=payload.get("tenant_name"),
-            grand_total=_normalize_count_summary(payload.get("grand_total")),
-            catalogs=[_normalize_catalog_row(catalog) for catalog in _as_list(payload.get("catalogs"))],
+            grand_total=payload.get("grand_total"),
+            catalogs=payload.get("catalogs") or [],
         )
     except ReauthRequiredError as exc:
         return FetchTenantAssetCountOutputSchema(
