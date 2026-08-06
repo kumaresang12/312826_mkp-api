@@ -1,6 +1,5 @@
 import graphene
 from graphene.types.datetime import DateTime
-from graphene.types.generic import GenericScalar
 
 from schemas.graphql.authAgentTypeSchema import AgentAuthenticationType
 
@@ -79,9 +78,6 @@ class FederatedAgentType(graphene.ObjectType):
 class FetchFederatedTenantAssetDetailsOutputSchema(graphene.ObjectType):
     status_code = graphene.Int()
     status_message = graphene.String()
-    catalogdata = graphene.List(GenericScalar)
-    subcatalogdata = graphene.List(GenericScalar)
-    Agentdata = graphene.List(GenericScalar)
     catalog_data = graphene.List(FederatedCatalogGroupType)
     subcatalog_data = graphene.List(FederatedSubcatalogType)
     agent_data = graphene.List(FederatedAgentType)
