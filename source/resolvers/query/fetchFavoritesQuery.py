@@ -6,6 +6,7 @@ from services.auth.check_kcrole_settings import check_roles_data_none
 from services.auth.contibution_roles import REVIEWER, CONTRIBUTOR, ADMIN, USER
 from resolvers.query.fetchSkillsQuery import fetch_skills_query
 from resolvers.query.fetchDataProductsQuery import fetch_data_products_query
+from resolvers.query.fetchPluginsQuery import fetch_plugins_query
  
 def separate_asset_ids(asset_ids):
     """Separate asset IDs into agent IDs and MCP IDs based on prefix."""
@@ -13,6 +14,7 @@ def separate_asset_ids(asset_ids):
     mcp_ids = []
     skill_ids = []
     dataproduct_ids = []
+    plugin_ids = []
     for asset_id in asset_ids:
         if asset_id.startswith("agent_"):
             agent_ids.append(asset_id)
@@ -22,8 +24,10 @@ def separate_asset_ids(asset_ids):
             skill_ids.append(asset_id)
         elif asset_id.startswith("dataproduct_"):
             dataproduct_ids.append(asset_id)
+        elif asset_id.startswith("plugin_"):
+            plugin_ids.append(asset_id)
 
-    return agent_ids, mcp_ids, skill_ids, dataproduct_ids
+    return agent_ids, mcp_ids, skill_ids, dataproduct_ids, plugin_ids
  
  
 async def fetch_assets_by_type(root, info, asset_ids, lang):
@@ -31,7 +35,7 @@ async def fetch_assets_by_type(root, info, asset_ids, lang):
     if not asset_ids:
         return []
  
-    agent_ids, mcp_ids, skill_ids, dataproduct_ids = separate_asset_ids(asset_ids)
+    agent_ids, mcp_ids, skill_ids, dataproduct_ids, plugin_ids = separate_asset_ids(asset_ids)
     combined_assets = []
  
     # Fetch agents if any agent IDs exist
@@ -57,6 +61,11 @@ async def fetch_assets_by_type(root, info, asset_ids, lang):
         dataproducts_response = await fetch_data_products_query(root, info, asset_ids=dataproduct_ids, lang=lang)
         if dataproducts_response.data:
             combined_assets.extend(dataproducts_response.data)
+
+    if plugin_ids:
+        plugins_response = await fetch_plugins_query(root, info, asset_ids=plugin_ids, lang=lang)
+        if plugins_response.data:
+            combined_assets.extend(plugins_response.data)
  
     return combined_assets
  
