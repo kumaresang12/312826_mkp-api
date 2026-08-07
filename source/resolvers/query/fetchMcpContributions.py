@@ -12,7 +12,6 @@ async def fetch_mcp_contributions(root, info, **kwargs):
         user = info.context.get("user")
 
         mcp_name = kwargs.get("mcpName")
-        departments = kwargs.get("departments")
         statuses = kwargs.get("statuses")
 
         db_pool = await get_db_pool()
@@ -23,7 +22,6 @@ async def fetch_mcp_contributions(root, info, **kwargs):
             db_pool,
             user,
             mcp_name,
-            departments,
             statuses,
         )
 
@@ -46,7 +44,6 @@ async def fetch_mcp_contributions(root, info, **kwargs):
                 "merge_ref": row["merge_ref"],
                 "duration": row["duration"],
                 "publisher": row["publisher"],
-                "department_name": row["department_name"],
                 "published": row["published"],
                 "deployed": row["deployed"],
                 "usage": row.get("usage"),
@@ -57,7 +54,7 @@ async def fetch_mcp_contributions(root, info, **kwargs):
 
         lang = kwargs.get("lang", "en-English")
 
-        translating_fields = ["name", "department_name", "mcp_type", "publisher"]
+        translating_fields = ["name", "mcp_type", "publisher"]
 
         translated_data = await get_agents(
             contributions_dict,
@@ -77,7 +74,6 @@ async def fetch_mcp_contributions(root, info, **kwargs):
                 merge_ref=item["merge_ref"],
                 duration=item["duration"],
                 publisher=item["publisher"],
-                department_name=item["department_name"],
                 published=item["published"],
                 deployed=item["deployed"],
                 usage=item["usage"],
@@ -99,3 +95,32 @@ async def fetch_mcp_contributions(root, info, **kwargs):
             status_message="Failed",
             data=[],
         )
+
+
+'''
+query fetchMcpContributions {
+    fetchMcpContributions(
+        mcpName: "<mcp_name_pattern>",
+        statuses: ["<status_1>", "<status_2>"]
+    ) {
+        statusCode
+        statusMessage
+        data {
+            id
+            contributionId
+            assetId
+            name
+            mcpType
+            version
+            contributionStatus
+            mergeRef
+            duration
+            publisher
+            published
+            deployed
+            usage
+            enabledForUser
+        }
+    }
+}
+'''

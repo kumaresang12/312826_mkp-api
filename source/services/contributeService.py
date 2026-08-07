@@ -871,7 +871,7 @@ async def fetchDepartmentService(db_pool) -> List[Dict[str, Any]]:
         raise Exception(str(e))
 
 
-async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | None = None, departments: list[str] | None = None, statuses: list[str] | None = None, ):
+async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | None = None, statuses: list[str] | None = None, ):
     
     roles = user.get("roles", [])
     email = user.get("email")
@@ -913,7 +913,6 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
             a.repo_url,
             a.a2a_compliant,
             a.mcp_compliant,
-            d.department_name,
             CONCAT(
                 FLOOR(EXTRACT(EPOCH FROM (a.updated_at - a.created_at)) / 86400),
                 ' days ',
@@ -925,8 +924,6 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
             cv.validator_name,
             cv.validator_status
         FROM neump.agent a
-        LEFT JOIN neump.department d
-            ON a.department_id = d.department_id
         LEFT JOIN neump.contribution_validation cv
             ON a.contribution_id = cv.contribution_id
         WHERE a.is_active = TRUE
@@ -949,11 +946,6 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
     if agent_name:
         conditions.append(f"a.name ILIKE ${idx}")
         values.append(f"%{agent_name}%")
-        idx += 1
-
-    if departments:
-        conditions.append(f"d.department_name = ANY(${idx})")
-        values.append(departments)
         idx += 1
 
     if statuses:
@@ -986,7 +978,7 @@ async def fetch_agents_with_validations( db_pool, user: dict, agent_name: str | 
     return result
 
 
-async def fetch_skills_for_contributions(db_pool, user: dict, skill_name: str | None = None, departments: list[str] | None = None, statuses: list[str] | None = None):
+async def fetch_skills_for_contributions(db_pool, user: dict, skill_name: str | None = None, statuses: list[str] | None = None):
     roles = user.get("roles", []) if isinstance(user, dict) else []
     email = user.get("email") if isinstance(user, dict) else None
 
@@ -1018,7 +1010,6 @@ async def fetch_skills_for_contributions(db_pool, user: dict, skill_name: str | 
             s.created_by,
             s.created_at,
             s.last_updated,
-            d.department_name,
             CONCAT(
                 FLOOR(EXTRACT(EPOCH FROM (s.last_updated - s.created_at)) / 86400),
                 ' days ',
@@ -1026,8 +1017,6 @@ async def fetch_skills_for_contributions(db_pool, user: dict, skill_name: str | 
                 ' hours'
             ) AS duration
         FROM neump.skill s
-        LEFT JOIN neump.department d
-            ON s.department = d.department_id
         WHERE s.active = TRUE
     """
 
@@ -1038,11 +1027,6 @@ async def fetch_skills_for_contributions(db_pool, user: dict, skill_name: str | 
     if skill_name:
         conditions.append(f"s.name ILIKE ${idx}")
         values.append(f"%{skill_name}%")
-        idx += 1
-
-    if departments:
-        conditions.append(f"d.department_name = ANY(${idx})")
-        values.append(departments)
         idx += 1
 
     if statuses:
@@ -1076,7 +1060,7 @@ async def fetch_skills_for_contributions(db_pool, user: dict, skill_name: str | 
     return result
 
 
-async def fetch_plugins_for_contributions(db_pool, user: dict, plugin_name: str | None = None, departments: list[str] | None = None, statuses: list[str] | None = None):
+async def fetch_plugins_for_contributions(db_pool, user: dict, plugin_name: str | None = None, statuses: list[str] | None = None):
     roles = user.get("roles", []) if isinstance(user, dict) else []
     email = user.get("email") if isinstance(user, dict) else None
 
@@ -1107,7 +1091,6 @@ async def fetch_plugins_for_contributions(db_pool, user: dict, plugin_name: str 
             p.created_by,
             p.created_at,
             p.last_updated,
-            d.department_name,
             CONCAT(
                 FLOOR(EXTRACT(EPOCH FROM (p.last_updated - p.created_at)) / 86400),
                 ' days ',
@@ -1115,8 +1098,6 @@ async def fetch_plugins_for_contributions(db_pool, user: dict, plugin_name: str 
                 ' hours'
             ) AS duration
         FROM neump.plugin p
-        LEFT JOIN neump.department d
-            ON p.department = d.department_id
         WHERE p.active = TRUE
     """
 
@@ -1127,11 +1108,6 @@ async def fetch_plugins_for_contributions(db_pool, user: dict, plugin_name: str 
     if plugin_name:
         conditions.append(f"p.name ILIKE ${idx}")
         values.append(f"%{plugin_name}%")
-        idx += 1
-
-    if departments:
-        conditions.append(f"d.department_name = ANY(${idx})")
-        values.append(departments)
         idx += 1
 
     if statuses:
@@ -1165,22 +1141,9 @@ async def fetch_plugins_for_contributions(db_pool, user: dict, plugin_name: str 
     return result
 
 
-async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None = None, departments: list[str] | None = None, statuses: list[str] | None = None):
+async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None = None, statuses: list[str] | None = None):
     roles = user.get("roles", []) if isinstance(user, dict) else []
     email = user.get("email") if isinstance(user, dict) else None
-    # groups = user.get("groups", [])
-    # groups = [
-    #     g.lstrip("/")
-    #     for g in user.get("groups", [])
-    #     if g.lstrip("/") not in {"DefaultProject", "cloveui-group"}
-    # ]
-    # all_departments = await fetchDepartmentService(db_pool)
-
-    # user_department_ids = [
-    #     d["department_id"]
-    #     for d in all_departments
-    #     if d["department_name"] in set(groups)
-    # ]
 
     is_admin = ADMIN in roles
     is_reviewer = REVIEWER in roles
@@ -1198,12 +1161,10 @@ async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None
             m.status AS contribution_status,
             m.merge_ref,
             m.publisher,
-            m.department,
             m.published,
             m.deployed,
             m.created_at,
             m.last_updated,
-            d.department_name,
             CONCAT(
                 FLOOR(EXTRACT(EPOCH FROM (m.last_updated - m.created_at)) / 86400),
                 ' days ',
@@ -1211,8 +1172,6 @@ async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None
                 ' hours'
             ) AS duration
         FROM neump.mcp m
-        LEFT JOIN neump.department d
-            ON m.department = d.department_id
         WHERE m.active = TRUE
     """
 
@@ -1220,24 +1179,10 @@ async def fetch_mcps_for_contributions(db_pool, user: dict, mcp_name: str | None
     values = []
     idx = 1
 
-    # Non-admin → restrict by department IDs
-    # if not (is_admin or is_reviewer):
-    #     if not user_department_ids:
-    #         return []
-
-    #     conditions.append(f"m.department = ANY(${idx})")
-    #     values.append(user_department_ids)
-    #     idx += 1
-
     # Optional filters
     if mcp_name:
         conditions.append(f"m.name ILIKE ${idx}")
         values.append(f"%{mcp_name}%")
-        idx += 1
-
-    if departments:
-        conditions.append(f"d.department_name = ANY(${idx})")
-        values.append(departments)
         idx += 1
 
     if statuses:

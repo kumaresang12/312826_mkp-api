@@ -14,7 +14,6 @@ async def fetch_skill_contributions(root, info, **kwargs):
         user = info.context.get("user")
 
         skill_name = kwargs.get("skillName")
-        departments = kwargs.get("departments")
         statuses = kwargs.get("statuses")
 
         db_pool = await get_db_pool()
@@ -25,7 +24,6 @@ async def fetch_skill_contributions(root, info, **kwargs):
             db_pool,
             user,
             skill_name,
-            departments,
             statuses,
         )
 
@@ -51,7 +49,6 @@ async def fetch_skill_contributions(root, info, **kwargs):
                 merge_ref=row["merge_ref"],
                 duration=row["duration"],
                 publisher=row["publisher"],
-                department_name=row["department_name"],
                 published=row["published"],
                 deployed=row["deployed"],
                 usage=row.get("usage"),
@@ -79,7 +76,6 @@ async def fetch_skill_contributions(root, info, **kwargs):
 query FetchContributionSkill {
     fetchContributionSkill(
         skillName: "<skill_name_pattern>",
-        departments: ["<dept_1>", "<dept_2>"],
         statuses: ["<status_1>", "<status_2>"]
     ) {
         statusCode
@@ -95,7 +91,6 @@ query FetchContributionSkill {
             mergeRef
             duration
             publisher
-            departmentName
             published
             deployed
             usage

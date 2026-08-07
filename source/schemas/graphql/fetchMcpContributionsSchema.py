@@ -13,7 +13,6 @@ class McpContributionItemModel(graphene.ObjectType):
     merge_ref = graphene.String()
     duration = graphene.String()
     publisher = graphene.String()
-    department_name = graphene.String()
     published = graphene.Boolean()
     deployed = graphene.Boolean()
     usage = GenericScalar()

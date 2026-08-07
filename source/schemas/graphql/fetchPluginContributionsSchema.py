@@ -16,7 +16,6 @@ class PluginContributionItemModel(graphene.ObjectType):
     duration = graphene.String()
     publisher = graphene.String()
     platform = graphene.String()
-    department_name = graphene.String()
     published = graphene.Boolean()
     usage = GenericScalar()
     enabled_for_user = graphene.Boolean()

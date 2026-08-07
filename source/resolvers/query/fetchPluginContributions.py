@@ -14,7 +14,6 @@ async def fetch_plugin_contributions(root, info, **kwargs):
         user = info.context.get("user")
 
         plugin_name = kwargs.get("pluginName")
-        departments = kwargs.get("departments")
         statuses = kwargs.get("statuses")
 
         db_pool = await get_db_pool()
@@ -25,7 +24,6 @@ async def fetch_plugin_contributions(root, info, **kwargs):
             db_pool,
             user,
             plugin_name,
-            departments,
             statuses,
         )
 
@@ -51,7 +49,6 @@ async def fetch_plugin_contributions(root, info, **kwargs):
                 duration=row["duration"],
                 publisher=row["publisher"],
                 platform=row.get("platform"),
-                department_name=row["department_name"],
                 published=row["published"],
                 usage=row.get("usage"),
                 enabled_for_user=row["enabled_for_user"],
@@ -78,7 +75,6 @@ async def fetch_plugin_contributions(root, info, **kwargs):
 query fetchPluginContributions {
     fetchPluginContributions(
         pluginName: "<plugin_name_pattern>",
-        departments: ["<dept_1>", "<dept_2>"],
         statuses: ["<status_1>", "<status_2>"]
     ) {
         statusCode
@@ -95,7 +91,6 @@ query fetchPluginContributions {
             duration
             publisher
             platform
-            departmentName
             published
             usage
             enabledForUser
