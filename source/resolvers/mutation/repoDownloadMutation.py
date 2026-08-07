@@ -7,49 +7,44 @@ from urllib.parse import urlparse
 
 from graphene import Mutation, String
 from schemas.graphql.repoDownloadSchema import RepoDownloadOutput
-from connector.database.postgresConnector import get_db_pool, DBConnectionError
-from services.encryption.encryptionData import decrypt_key
-from services.contributeService import build_skill_repo_name
+from connector.database.postgresConnector import get_db_pool
+from services.contributeService import build_contribution_repo_name
+from services.appConfigServicegraphql import get_config_by_type_and_name
 
 BASE_DOWNLOAD_DIR = Path("/app/downloads")
 
 class CloneAndDownloadRepo(Mutation):
     class Arguments:
         branch = String()
-        skill_name = String(required=True)   # the skill to download
+        skill_name = String(required=True)   # the skill/plugin to download
+        asset_type = String()   # "plugin" to download a plugin repo, defaults to skill
 
     Output = RepoDownloadOutput
 
-    async def mutate(self, info, skill_name, branch=None):
+    async def mutate(self, info, skill_name, branch=None, asset_type=None):
         job_id = str(uuid.uuid4())
         clone_dir = BASE_DOWNLOAD_DIR / job_id
 
         # Fetch repo URL, organization and token from DB
         try:
-            db_pool = await get_db_pool()
-            if isinstance(db_pool, DBConnectionError):
-                return RepoDownloadOutput(success=False, error=str(db_pool.error))
+            pool = await get_db_pool()
 
-            query = """
-                SELECT repo_url, organization, token_name
-                FROM neump.scm_config
-                WHERE scm_name = 'GitLab'
-                LIMIT 1
-            """
+            data = await get_config_by_type_and_name(
+                    pool,
+                    "SCM",
+                    "GITLAB"
+                )
 
-            async with db_pool.acquire() as conn:
-                scm = await conn.fetchrow(query)
-
-            if not scm:
+            if not data:
                 return RepoDownloadOutput(success=False, error="No GitLab SCM config found")
 
-            repo_url = scm["repo_url"]
+            repo_url = data["config_data"]["repo_url"]
             token = None
 
-            if scm["token_name"]:
-                token, ok = decrypt_key(scm["token_name"])
-                if not ok:
-                    return RepoDownloadOutput(success=False, error="Token decryption failed")
+            if data["secret_data"]:
+                token = data['secret_data']["token"]
+                if not token:
+                    return RepoDownloadOutput(success=False, error="Token not found in secret data")
 
         except Exception as e:
             return RepoDownloadOutput(success=False, error=f"Error fetching SCM config: {str(e)}")
@@ -58,12 +53,15 @@ class CloneAndDownloadRepo(Mutation):
             clone_dir.mkdir(parents=True, exist_ok=True)
 
             # Generate the GitLab project name using the same transform used at creation
-            repo = build_skill_repo_name(skill_name)
+            if asset_type and asset_type.strip().lower() == "plugin":
+                repo = build_contribution_repo_name(skill_name, "plugin")
+            else:
+                repo = build_contribution_repo_name(skill_name, "skill")
             if not repo:
-                return RepoDownloadOutput(success=False, error="Invalid skill name")
+                return RepoDownloadOutput(success=False, error="Invalid skill or plugin name")
 
             base = repo_url.rstrip("/")
-            org = scm["organization"].strip("/")
+            org = data["config_data"]["organization"].strip("/")
             repo_name = repo.strip("/")
             
             full_url = f"{base}/{org}/{repo_name}.git"
