@@ -22,6 +22,7 @@ RESPONSE_TYPES = ["code"]
 HTTP_TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 _USER_AGENT = {"User-Agent": "fastmcp-broker/1.0"}
 REFRESH_SKEW_SECONDS = 150        # refresh if the token expires within this window
+REFRESH_EXPIRY_SKEW_SECONDS = 30  # margin before we call the refresh token itself dead
 
 # Redis key namespaces
 DCR_KEY_PREFIX = "marketplace:mcp:oauth:dcr:"        # per authorization-server (issuer); shared across users
@@ -383,6 +384,23 @@ def token_is_fresh(record: OAuthTokenRecord, skew: int = REFRESH_SKEW_SECONDS) -
     if record.expires_at is None:
         return True
     return int(time.time()) + skew < record.expires_at
+
+
+def refresh_expiry_from(token_resp: Dict[str, Any], now: int) -> Optional[int]:
+    """Keycloak's refresh_expires_in of 0 means the refresh token never expires."""
+    raw = token_resp.get("refresh_expires_in")
+    if raw is None or int(raw) <= 0:
+        return None
+    return now + int(raw)
+
+
+def refresh_token_is_usable(record: OAuthTokenRecord, skew: int = REFRESH_EXPIRY_SKEW_SECONDS) -> bool:
+    """True if the refresh token itself hasn't expired. Read-only check — never refreshes."""
+    if not record.refresh_token:
+        return False
+    if record.refresh_expires_at is None:
+        return True
+    return int(time.time()) + skew < record.refresh_expires_at
  
  
 async def refresh_access_token(
@@ -435,6 +453,8 @@ async def refresh_access_token(
             "token_type": tok.get("token_type", record.token_type),
             "scope": tok.get("scope") or record.scope,
             "expires_at": (now + int(expires_in)) if expires_in else None,
+            # Keycloak's SSO Session Idle slides forward on every refresh, so recompute it here too.
+            "refresh_expires_at": refresh_expiry_from(tok, now),
             "obtained_at": now,
         }
     )
