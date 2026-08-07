@@ -257,10 +257,6 @@ from resolvers.mutation.updateNodeMutation import UpdateNodeMutation
 from resolvers.mutation.attachEntityMutation import AttachEntityMutation
 from resolvers.mutation.detachEntityMutation import DetachEntityMutation
 from resolvers.mutation.activateNodeMutation import ActivateNodeMutation
-
-class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,TenantHierarchyQuery,graphene.ObjectType):
-    fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, resolver=fetch_asset_types)
-=======
 from resolvers.mutation.saveDataProductContribution import SaveDataProductContributionMutation
 from resolvers.mutation.addDataProductManifestToObjectStore import AddDataProductManifestToObjectStore
 from resolvers.mutation.updateDataProductContributionStatus import UpdateDataProductContributionStatusMutation
@@ -268,7 +264,7 @@ from resolvers.mutation.activateDataProductContribution import ActivateDataProdu
 from resolvers.mutation.repoDownloadMutation import CloneAndDownloadRepo
 from resolvers.mutation.agentRunCountMutation import IncrementAgentRunCountMutation
 
-class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,graphene.ObjectType):
+class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,AppConfigQuery,ValidationQuery,NavigationPaneQuery,RuntimeQuery,AuthAgentQuery,TenantHierarchyQuery,graphene.ObjectType):
     fetchAssetTypes = graphene.Field(AssetTypeOutputSchema, lang=graphene.String() ,resolver=fetch_asset_types)
     fetchSolutions = graphene.Field(SolutionOutputSchema, resolver=fetch_solutions)
     fetchEcosystemPartner = graphene.Field(EcosystemOutputSchema, resolver=fetch_ecosystem_partner)
