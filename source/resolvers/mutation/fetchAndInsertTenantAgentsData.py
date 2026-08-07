@@ -592,7 +592,7 @@ class FetchAndInsertTenantAgentsData(Mutation):
                 user_id=resolved_user_id,
                 server_url=server_url,
                 tool_name=FETCH_AGENT_MANIFESTS_TOOL,
-                arguments={"catalog_ids": catalog_ids},
+                arguments={"catalog_ids": catalog_ids, "federated_tenant_id": None},
             )
 
             entries = tool_result.data or []
@@ -608,7 +608,7 @@ class FetchAndInsertTenantAgentsData(Mutation):
                     user_id=resolved_user_id,
                     server_url=server_url,
                     tool_name=FETCH_FEDERATED_AGENT_SECRETS_TOOL,
-                    arguments={"catalog_ids": catalog_ids, "federated_tenant_ids": [None]},
+                    arguments={"catalog_ids": catalog_ids, "federated_tenant_ids": None},
                 )
                 secrets_payload = secrets_result.data
                 if isinstance(secrets_payload, dict):
