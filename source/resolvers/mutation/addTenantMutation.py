@@ -36,17 +36,17 @@ class AddTenantMutation(Mutation):
 
             # Check for existing tenant with the same name or MCP endpoint
             async with pool.acquire() as connection:
-                existing_tenant_query = """
-                    SELECT federated_tenant_id FROM neump.federated_tenant 
-                    WHERE federated_tenant_name = $1 OR mcp_endpoint = $2
-                """
-                existing_tenant = await connection.fetchrow(existing_tenant_query, federated_tenant_name, mcp_endpoint)
-                if existing_tenant:
-                    return AddTenantOutput(
-                        status_code="400",
-                        status_message="Federated tenant with the same name or MCP endpoint already exists",
-                        data=None
-                    )
+                # existing_tenant_query = """
+                #     SELECT federated_tenant_id FROM neump.federated_tenant 
+                #     WHERE federated_tenant_name = $1 OR mcp_endpoint = $2
+                # """
+                # existing_tenant = await connection.fetchrow(existing_tenant_query, federated_tenant_name, mcp_endpoint)
+                # if existing_tenant:
+                #     return AddTenantOutput(
+                #         status_code="400",
+                #         status_message="Federated tenant with the same name or MCP endpoint already exists",
+                #         data=None
+                #     )
 
                 # Insert new tenant
                 insert_query = """

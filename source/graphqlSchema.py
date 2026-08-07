@@ -79,7 +79,7 @@ from schemas.graphql.addTenantSchema import AddTenantOutput
 from schemas.graphql.fetchBulkSecretDetailsSchema import BulkSecretOutputSchema
 from schemas.graphql.fetchTenantAssetCountSchema import FetchTenantAssetCountOutputSchema
 from schemas.graphql.fetchFederatedTenantAssetDetailsSchema import FetchFederatedTenantAssetDetailsOutputSchema
-
+from schemas.graphql.fetchCatalogueNewSchema import FetchCatalogueNewOutput
 #Query
 from resolvers.query.fetchCartQuery import fetch_cart_query
 from resolvers.query.fetchAssetTypeQuery import fetch_asset_types
@@ -149,7 +149,7 @@ from resolvers.query.fetchBulkSecretDetails import fetch_bulk_secret_details
 from resolvers.query.fetchTenantAssetCountQuery import fetch_tenant_asset_count
 from resolvers.query.fetchFederatedTenantAssetCountQuery import fetch_federated_tenant_asset_count
 from resolvers.query.fetchFederatedTenantAssetDetailsQuery import fetch_federated_tenant_asset_details
-
+from resolvers.query.fetchCatalogueNew import fetch_catalogue_query
 
 
 #Mutation
@@ -270,7 +270,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     listVectorConfig = graphene.Field(fetchVectorConfigOutputSchema, lang=graphene.String(),resolver=fetch_vectorConfig)
     fetchSecretStoreConfiguration = graphene.Field(FetchPrefixSecretsResponse, resolver=fetchSecretStoreConfig)
     fetchAgents = graphene.Field(FetchAgentsOutput, asset_id=graphene.String(), asset_ids=graphene.List(graphene.String), lang=graphene.String(), page=graphene.Int(), limit=graphene.Int(), catalog_ids=graphene.List(graphene.Int), catalog_data_id=graphene.Int(), audience=graphene.List(graphene.String), federated_tenant_id=graphene.Int(), resolver=fetch_agents_query)
-    fetchMCPs = graphene.Field(FetchMCPOutput, asset_id=graphene.String(), asset_ids=graphene.List(graphene.String), lang=graphene.String(), page=graphene.Int(), limit=graphene.Int(), catalog_id=graphene.Int(), catalog_data_id=graphene.Int(), resolver=fetch_mcps_query)
+    fetchMCPs = graphene.Field(FetchMCPOutput, asset_id=graphene.String(), asset_ids=graphene.List(graphene.String), lang=graphene.String(), page=graphene.Int(), limit=graphene.Int(), catalog_id=graphene.Int(), catalog_data_id=graphene.Int(), federated_tenant_id=graphene.Int(), resolver=fetch_mcps_query)
     fetchMethods = graphene.Field(FetchMethodOutput, asset_id=graphene.String(), resolver=fetch_methods_query)
     fetchProducts = graphene.Field(FetchProductOutput, asset_id=graphene.String(), resolver=fetch_products_query)
     fetchSkills = graphene.Field(FetchSkillOutput, asset_id=graphene.String(), asset_ids=graphene.List(graphene.String), lang=graphene.String(), page=graphene.Int(), limit=graphene.Int(), catalog_id=graphene.Int(), catalog_data_id=graphene.Int(), audience=graphene.List(graphene.String), resolver=fetch_skills_query)
@@ -302,7 +302,7 @@ class Query(AdminAgentQuery,LlmConfigQuery,ProjectQuery,ComplianceCheckQuery,App
     fetchTenantAssetCount = graphene.Field(FetchTenantAssetCountOutputSchema, tenant_id=graphene.Int(), resolver=fetch_tenant_asset_count)
     fetchFederatedTenantAssetCount = graphene.Field(FetchTenantAssetCountOutputSchema, server_url=graphene.String(required=True), user_id=graphene.String(), resolver=fetch_federated_tenant_asset_count)
     fetchFederatedTenantAssetDetails = graphene.Field(FetchFederatedTenantAssetDetailsOutputSchema, server_url=graphene.String(required=True), user_id=graphene.String(), resolver=fetch_federated_tenant_asset_details)
-    
+    fetchCatalogueNew = graphene.Field(FetchCatalogueNewOutput, federated_tenant_id=graphene.Int(), resolver=fetch_catalogue_query)
 
 class Mutation(AdminAgentMutation,LlmConfigMutation,ProjectMutation,DBConnectionMutation,ComplianceCheckMutation,AppConfigMutation,AgentMutation,KeycloakAdminMutation, ValidationMutation,NavigationPaneMutation,RuntimeMutation,AuthAgentMutation,graphene.ObjectType):
     addCart = AddCartMutation.Field()

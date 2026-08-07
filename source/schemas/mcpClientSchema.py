@@ -25,4 +25,5 @@ class OAuthTokenRecord(BaseModel):
     token_type: str = "Bearer"
     scope: Optional[str] = None
     expires_at: Optional[int] = None
+    refresh_expires_at: Optional[int] = None  # None => refresh token never expires (e.g. Keycloak offline token)
     obtained_at: int 

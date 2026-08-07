@@ -20,7 +20,9 @@ from services.mcpClient.oauthUtils import (
     get_client_secret_for_issuer,
     store_token_record,
     load_token_record,
-    token_is_fresh
+    token_is_fresh,
+    refresh_token_is_usable,
+    refresh_expiry_from,
 )
 from connector.database.redisConnector import redis_client
 from config.config import OAUTH_CALLBACK_URL
@@ -191,6 +193,7 @@ async def handle_oauth_callback(*, code, state, error, error_description) -> str
             token_type=token_resp.get("token_type", "Bearer"),
             scope=token_resp.get("scope") or flow.get("scopes") or None,
             expires_at=(now + int(expires_in)) if expires_in else None,
+            refresh_expires_at=refresh_expiry_from(token_resp, now),
             obtained_at=now,
         )
         await store_token_record(redis_client, record)
@@ -228,13 +231,17 @@ async def get_connection_status(user_id: str, server_url: str) -> ResponseModel:
             raise Exception("user_id is required.")
 
         normalized = normalize_server_url(server_url)  # same normalization used for token keys
-        record = await load_token_record(redis_client, user_id, normalized)
+        try:
+            record = await load_token_record(redis_client, user_id, normalized)
+        except Exception as exc:
+            # Stored token is undecryptable (e.g. rotated FERNET_KEY) — tell the UI to reconnect, not a 500.
+            print(f"Could not decrypt stored token in get_connection_status: {exc}")
+            return ResponseModel(status_code=409, status_message="Token expired; reconnection required.", data="expired")
 
         if record is None:
             return ResponseModel(status_code=404, status_message="No connection found.", data="not_connected")
-        if token_is_fresh(record) or record.refresh_token:
-            # A record exists => OAuth succeeded. (Expired-but-refreshable still counts;
-            # Phase 3 refreshes it on the next tool call.)
+        # Purely observational: never refresh or mutate the stored record here.
+        if token_is_fresh(record) or refresh_token_is_usable(record):
             return ResponseModel(status_code=200, status_message="Connected.", data="connected")
         return ResponseModel(status_code=409, status_message="Token expired; reconnection required.", data="expired")
 
