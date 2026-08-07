@@ -1,51 +1,47 @@
 from asyncpg import Pool
-from typing import Optional
+from typing import List, Optional
 import logging
 
 logger = logging.getLogger(__name__)
 
 
-async def fetch_catalog_data(pool: Pool, federated_tenant_id: Optional[int] = None):
+async def fetch_catalog_data(pool: Pool, federated_tenant_id: Optional[int] = None, catalog_ids: Optional[List[int]] = None):
 
     async with pool.acquire() as conn:
 
         try:
+            params = []
+
             if federated_tenant_id is not None:
-                rows = await conn.fetch("""
-                    SELECT
-                        c.catalog_id,
-                        c.catalog_name,
-                        c.catalog_description,
-                        c.is_active AS catalog_active,
-                        cd.catalog_data_id,
-                        cd.catalog_data_name,
-                        cd.is_active AS data_active,
-                        cd.icon
-                    FROM neump.catalog c
-                    LEFT JOIN neump.catalog_data cd
-                    ON c.catalog_id = cd.catalog_id
-                    AND cd.federated_tenant_id = $1
-                    WHERE c.federated_tenant_id = $1
-                    ORDER BY c.catalog_id, cd.display_order
-                """, federated_tenant_id)
+                params.append(federated_tenant_id)
+                tenant_filter = f"c.federated_tenant_id = ${len(params)}"
+                subcatalog_tenant_filter = f"cd.federated_tenant_id = ${len(params)}"
             else:
-                rows = await conn.fetch("""
-                    SELECT
-                        c.catalog_id,
-                        c.catalog_name,
-                        c.catalog_description,
-                        c.is_active AS catalog_active,
-                        cd.catalog_data_id,
-                        cd.catalog_data_name,
-                        cd.is_active AS data_active,
-                        cd.icon
-                    FROM neump.catalog c
-                    LEFT JOIN neump.catalog_data cd
-                    ON c.catalog_id = cd.catalog_id
-                    AND cd.federated_tenant_id IS NULL
-                    WHERE c.federated_tenant_id IS NULL
-                    ORDER BY c.catalog_id, cd.display_order
-                """)
+                tenant_filter = "c.federated_tenant_id IS NULL"
+                subcatalog_tenant_filter = "cd.federated_tenant_id IS NULL"
+
+            catalog_filter = ""
+            if catalog_ids:
+                params.append(catalog_ids)
+                catalog_filter = f" AND c.catalog_id = ANY(${len(params)}::int[])"
+
+            rows = await conn.fetch(f"""
+                SELECT
+                    c.catalog_id,
+                    c.catalog_name,
+                    c.catalog_description,
+                    c.is_active AS catalog_active,
+                    cd.catalog_data_id,
+                    cd.catalog_data_name,
+                    cd.is_active AS data_active,
+                    cd.icon
+                FROM neump.catalog c
+                LEFT JOIN neump.catalog_data cd
+                ON c.catalog_id = cd.catalog_id
+                AND {subcatalog_tenant_filter}
+                WHERE {tenant_filter}{catalog_filter}
+                ORDER BY c.catalog_id, cd.display_order
+            """, *params)
 
             catalogs = {}
 

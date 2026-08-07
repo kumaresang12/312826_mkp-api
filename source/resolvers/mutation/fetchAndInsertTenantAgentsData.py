@@ -1,3 +1,4 @@
+import json
 import logging
 from uuid import uuid4
 
@@ -173,6 +174,9 @@ async def _upsert_federated_agent(pool, entry: dict, catalog_id_map: dict, catal
             new_agent_id = existing["agent_id"]
             new_contribution_id = existing["contribution_id"]
 
+            usage = entry.get("usage")
+            usage_json = json.dumps(usage) if usage is not None else None
+
             async with pool.acquire() as conn:
                 await conn.execute(
                     """
@@ -181,7 +185,7 @@ async def _upsert_federated_agent(pool, entry: dict, catalog_id_map: dict, catal
                         domain_ids = $6, department_id = $7, repo_url = $8, branch = $9, a2a_compliant = $10,
                         mcp_compliant = $11, time_saved_per_exec = $12, cost_per_exec = $13, est_roi = $14,
                         est_time_per_month = $15, est_net_val_per_month = $16, created_by = $17,
-                        catalog_id = $18, catalog_data_id = $19, usage = $20, integration = $21
+                        catalog_id = $18, catalog_data_id = $19, usage = $20::jsonb, integration = $21
                     WHERE agent_id = $22
                     """,
                     entry.get("agentType"), entry.get("description"), entry.get("audience"), entry.get("version"),
@@ -190,7 +194,7 @@ async def _upsert_federated_agent(pool, entry: dict, catalog_id_map: dict, catal
                     entry.get("mcpCompliant", False), entry.get("timeSavedPerExec", 0),
                     entry.get("costPerExec", 0), entry.get("estRoi", 0), entry.get("estTimePerMonth", 0),
                     entry.get("estNetValPerMonth", 0), entry.get("createdBy"),
-                    remapped_catalog_ids, remapped_catalog_data_ids, entry.get("usage"), entry.get("integration"),
+                    remapped_catalog_ids, remapped_catalog_data_ids, usage_json, entry.get("integration"),
                     new_agent_id,
                 )
 

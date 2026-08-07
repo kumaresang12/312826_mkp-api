@@ -23,7 +23,19 @@ async def fetch_catalog_data_resolver(root, info, **kwargs):
         except (TypeError, ValueError):
             federated_tenant_id = None
 
-        result = await service.fetch_catalog_data(pool, federated_tenant_id)
+        catalog_ids = kwargs.get("catalog_ids")
+        if isinstance(catalog_ids, (list, tuple)):
+            normalized_catalog_ids = []
+            for value in catalog_ids:
+                try:
+                    normalized_catalog_ids.append(int(value))
+                except (TypeError, ValueError):
+                    continue
+            catalog_ids = normalized_catalog_ids or None
+        else:
+            catalog_ids = None
+
+        result = await service.fetch_catalog_data(pool, federated_tenant_id, catalog_ids)
         if result is None:
             return FetchCatalogDataResponseType(
                 status_code=500,
