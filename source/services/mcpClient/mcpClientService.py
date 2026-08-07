@@ -179,6 +179,8 @@ async def handle_oauth_callback(*, code, state, error, error_description) -> str
                 redirect_uri=flow["redirect_uri"],
                 resource=flow["server_url"],
             )
+        
+        print(f"Token response received: {token_resp}")
  
         now = int(time.time())
         expires_in = token_resp.get("expires_in")
