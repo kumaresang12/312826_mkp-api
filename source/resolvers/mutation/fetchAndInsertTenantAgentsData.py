@@ -19,15 +19,36 @@ FETCH_FEDERATED_AGENT_SECRETS_TOOL = "fetch_federated_agent_secrets"
 GET_FEDERATED_TENANT_ASSET_DETAILS_TOOL = "get_federated_tenant_asset_details"
 
 
+def _normalize_id(value):
+    """Coerce a source-tenant ID to a consistent hashable key (int where possible).
+
+    Different upstream tools represent the same ID inconsistently (e.g.
+    `get_federated_tenant_asset_details` returns `agentId` as an int, while
+    `fetch_federated_agent_secrets` returns it as a string). Without normalizing, dict lookups
+    across these old-ID -> new-ID maps silently miss due to the type mismatch (`1 != "1"` as
+    dict keys), even though the IDs refer to the same row. Falls back to the original value
+    if it can't be coerced to int (e.g. already None, or a non-numeric ID).
+    """
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return value
+
+
 def _remap_ids(old_ids, id_map: dict) -> list:
     """Translate a list of source-tenant IDs into local IDs using an old-ID -> new-ID map.
 
-    Any old ID that has no entry in `id_map` (e.g. its parent row failed to sync) is silently
-    dropped from the result, since a local agent can't reference an ID that doesn't exist locally.
+    IDs are normalized via `_normalize_id` before lookup; `id_map` is expected to already have
+    normalized keys (see `_process_federated_tenant_assets`). Any old ID that has no entry in
+    `id_map` (e.g. its parent row failed to sync) is silently dropped from the result, since a
+    local agent can't reference an ID that doesn't exist locally.
     """
     if not old_ids:
         return []
-    return [id_map[old_id] for old_id in old_ids if old_id in id_map]
+    normalized_ids = [_normalize_id(old_id) for old_id in old_ids]
+    return [id_map[nid] for nid in normalized_ids if nid in id_map]
 
 
 async def _upsert_catalog(pool, entry: dict, federated_tenant_id):
@@ -361,17 +382,17 @@ async def _process_federated_tenant_assets(pool, payload, federated_tenant_id) -
     for entry in catalog_entries:
         new_catalog_id, processed = await _upsert_catalog(pool, entry, federated_tenant_id)
         processed_catalogs.append(processed)
-        old_catalog_id = entry.get("catalogId")
+        old_catalog_id = _normalize_id(entry.get("catalogId"))
         if new_catalog_id is not None and old_catalog_id is not None:
             catalog_id_map[old_catalog_id] = new_catalog_id
 
     catalog_data_id_map = {}
     processed_subcatalogs = []
     for entry in subcatalog_entries:
-        new_catalog_id = catalog_id_map.get(entry.get("catalogId"))
+        new_catalog_id = catalog_id_map.get(_normalize_id(entry.get("catalogId")))
         new_catalog_data_id, processed = await _upsert_subcatalog(pool, entry, new_catalog_id, federated_tenant_id)
         processed_subcatalogs.append(processed)
-        old_catalog_data_id = entry.get("catalogDataId")
+        old_catalog_data_id = _normalize_id(entry.get("catalogDataId"))
         if new_catalog_data_id is not None and old_catalog_data_id is not None:
             catalog_data_id_map[old_catalog_data_id] = new_catalog_data_id
 
@@ -386,7 +407,7 @@ async def _process_federated_tenant_assets(pool, payload, federated_tenant_id) -
         )
         processed_agents.append(processed)
 
-        old_agent_id = entry.get("agentId")
+        old_agent_id = _normalize_id(entry.get("agentId"))
         if new_agent_id is not None and old_agent_id is not None:
             agent_id_map[old_agent_id] = new_agent_id
             agent_contribution_id_map[old_agent_id] = new_contribution_id
@@ -426,7 +447,7 @@ async def _store_manifest(entry: dict, agent_id_map: dict, agent_contribution_id
 
     Returns a result dict describing the outcome (status "stored" / "skipped" / "failed").
     """
-    old_agent_id = entry.get("agent_id")
+    old_agent_id = _normalize_id(entry.get("agent_id"))
     result = {
         "contribution_id": entry.get("contribution_id"),
         "agent_id": old_agent_id,
@@ -475,7 +496,7 @@ async def _store_agent_secret(pool, secret_entry: dict, agent_id_map: dict, agen
 
     Returns a result dict describing the outcome (status "updated" / "stored" / "skipped" / "failed").
     """
-    old_agent_id = secret_entry.get("agentId")
+    old_agent_id = _normalize_id(secret_entry.get("agentId"))
     result = {
         "agent_id": old_agent_id,
         "agent_authentication_id": secret_entry.get("agentAuthenticationId"),
