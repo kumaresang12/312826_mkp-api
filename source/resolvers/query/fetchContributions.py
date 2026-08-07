@@ -4,11 +4,11 @@ from schemas.graphql.fetchContributionsSchema import FetchContributionsOutputSch
 from services.contributeService import fetch_agents_with_validations
 from services.auth.contribution_authorization import require_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
+from services.languageTranslationService import get_agents
 
 @require_roles_with_response(FetchContributionsOutputSchema, ADMIN, CONTRIBUTOR, REVIEWER)
 async def fetch_contributions(root, info, **kwargs):
     try:
-        # Access user details from context
         user = info.context.get("user")
 
         agent_name = kwargs.get("agentName")
@@ -57,39 +57,100 @@ async def fetch_contributions(root, info, **kwargs):
                     "deployed": row["deployed"],
                     "runtime": row["runtime"],
                     "enabled_for_user": row["enabled_for_user"],
-                    "repo_url":row["repo_url"]
+                    "repo_url": row["repo_url"],
+                    "data": [],
+                    "a2a_compliant":row["a2a_compliant"],
+                    "mcp_compliant":row["mcp_compliant"]
                 }
 
             if row["validator_id"] is not None:
-                grouped[cid].append(
-                    ValidationItemModel(
-                        id=row["id"],
-                        validator_id=row["validator_id"],
-                        validator_name=row["validator_name"],
-                        validator_status=row["validator_status"]
-                    )
+                meta[cid]["data"].append({
+                    "id": row["id"],
+                    "validator_id": row["validator_id"],
+                    "validator_name": row["validator_name"],
+                    "validator_status": row["validator_status"]
+                })
+
+        contributions_dict = list(meta.values())
+
+        lang = kwargs.get("lang", "en-English")
+
+        top_payload = [
+            {
+                "name": item["name"],
+                "department_name": item["department_name"],
+                "created_by":item["created_by"]
+            }
+            for item in contributions_dict
+        ]
+
+        translated_top = await get_agents(
+            top_payload,
+            lang,
+            ["name", "department_name","created_by"]
+        )
+
+        for i, t in enumerate(translated_top):
+            contributions_dict[i]["name"] = t.get("name", contributions_dict[i]["name"])
+            contributions_dict[i]["department_name"] = t.get("department_name", contributions_dict[i]["department_name"])
+            contributions_dict[i]["created_by"] = t.get(
+                "created_by",
+                contributions_dict[i]["created_by"]
+            )
+
+        validator_payload = []
+        index_map = []
+
+        for i, item in enumerate(contributions_dict):
+            for j, v in enumerate(item.get("data", [])):
+                validator_payload.append({
+                    "validator_name": v.get("validator_name")
+                })
+                index_map.append((i, j))
+
+        if validator_payload:
+            translated_validators = await get_agents(
+                validator_payload,
+                lang,
+                ["validator_name"]
+            )
+
+            for (i, j), t in zip(index_map, translated_validators):
+                contributions_dict[i]["data"][j]["validator_name"] = t.get(
+                    "validator_name",
+                    contributions_dict[i]["data"][j]["validator_name"]
                 )
 
         contributions = [
             ContributionItemModel(
-                agent_id=meta[cid]["agent_id"],
-                name=meta[cid]["name"],
-                agent_type=meta[cid]["agent_type"],
-                version=meta[cid]["version"],
-                contribution_id=meta[cid]["contribution_id"],
-                contribution_status=meta[cid]["contribution_status"],
-                branch=meta[cid]["branch"],
-                merge_ref=meta[cid]["merge_ref"],
-                duration=meta[cid]["duration"],
-                created_by=meta[cid]["created_by"],
-                department_name= meta[cid]["department_name"],
-                deployed=meta[cid]["deployed"],
-                runtime=meta[cid]["runtime"],
-                enabled_for_user= meta[cid]["enabled_for_user"],
-                repo_url=meta[cid]["repo_url"],
-                data=grouped.get(cid, [])
+                agent_id=item["agent_id"],
+                name=item["name"],
+                agent_type=item["agent_type"],
+                version=item["version"],
+                contribution_id=item["contribution_id"],
+                contribution_status=item["contribution_status"],
+                branch=item["branch"],
+                merge_ref=item["merge_ref"],
+                duration=item["duration"],
+                created_by=item["created_by"],
+                department_name=item["department_name"],
+                deployed=item["deployed"],
+                runtime=item["runtime"],
+                enabled_for_user=item["enabled_for_user"],
+                repo_url=item["repo_url"],
+                a2a_compliant=item["a2a_compliant"],
+                mcp_compliant=item["mcp_compliant"],
+                data=[
+                    ValidationItemModel(
+                        id=v["id"],
+                        validator_id=v["validator_id"],
+                        validator_name=v["validator_name"],
+                        validator_status=v["validator_status"]
+                    )
+                    for v in item.get("data", [])
+                ]
             )
-            for cid in meta
+            for item in contributions_dict
         ]
 
         return FetchContributionsOutputSchema(
@@ -132,6 +193,8 @@ query FetchContributions {
             runtime
             enabledForUser
             repo_url
+            a2a_compliant
+            mcp_compliant
             data {
                 id
                 validatorAgentId

@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.saveSkillContributionSchema import SaveSkillContributionOutputSchema
-from services.contributeService import create_skill, upload_to_object_store, build_skill_repo_name, get_scm_config_from_app_config
+from services.contributeService import create_skill, upload_to_object_store, build_contribution_repo_name, get_scm_config_from_app_config
 from services.secretStore.secretStoreClient import create_secret_in_store
 from services.mcpService import create_repo
 from services.auth.contribution_authorization import require_roles_with_response
@@ -326,7 +326,7 @@ class SaveSkillContributionMutation(Mutation):
                 repo_details = await create_repo(
                     base_url=base_url,
                     org_name=organization,
-                    repo_name=build_skill_repo_name(kwargs["name"]),
+                    repo_name=build_contribution_repo_name(kwargs.get("name"), "skill"),
                     admin_token=token_name.strip(),
                     collaborator_username=kwargs["created_by"],
                     visibility="private",

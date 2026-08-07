@@ -6,7 +6,7 @@ from schemas.graphql.authAgentTypeSchema import AgentAuthenticationResponseType,
 from services.encryption.encryptionData import decrypt_key
 
 from services.auth.agent_contribution_authorization import check_roles_with_response
-from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
+from services.auth.contibution_roles import ADMIN, CONTRIBUTOR, REVIEWER
 
 def decrypt_data(data):
     try:
@@ -37,6 +37,10 @@ class AuthAgentQuery(graphene.ObjectType):
         AgentAuthenticationResponseType,
         agent_authentication_id=graphene.Int(required=True)
     )
+    agent_authentication_by_agent_name = graphene.Field(
+        AgentAuthenticationResponseType,
+        agent_name=graphene.String(required=True)
+    )
 
     @check_roles_with_response(AgentAuthenticationListResponseType, ADMIN, CONTRIBUTOR, unauthorized_kwargs={"data":[]})
     async def resolve_agent_authentications(self, info):
@@ -57,10 +61,34 @@ class AuthAgentQuery(graphene.ObjectType):
             )
 
     @check_roles_with_response(AgentAuthenticationResponseType, ADMIN, CONTRIBUTOR, unauthorized_kwargs={"data":{}})
-    async def resolve_agent_authentication(self, info, agent_authentication_id):
+    async def resolve_agent_authentication(self, info,agent_authentication_id):
         pool = await get_db_pool()
         try:
             auth = await service.get_agent_authentication_by_id(pool, agent_authentication_id)
+            if not auth:
+                return AgentAuthenticationResponseType(
+                    status_code=404,
+                    status_message="Failed",
+                    data=f'Agent authentication not found'
+                )
+            decrypted_auth = decrypt_data(auth)
+            return AgentAuthenticationResponseType(
+                status_code=200,
+                status_message="Success",
+                data=decrypted_auth
+            )
+        except Exception as e:
+            return AgentAuthenticationListResponseType(
+                status_code=500,
+                status_message="Failed to decrypt the agent_authentication data",
+                data=[]
+            )
+    
+    @check_roles_with_response(AgentAuthenticationResponseType, ADMIN, REVIEWER, unauthorized_kwargs={"data":{}})
+    async def resolve_agent_authentication_by_agent_name(self, info, agent_name):
+        pool = await get_db_pool()
+        try:
+            auth = await service.get_auth_by_agent_name(pool, agent_name)
             if not auth:
                 return AgentAuthenticationResponseType(
                     status_code=404,
