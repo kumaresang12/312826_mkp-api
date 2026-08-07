@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 from uuid import uuid4
 
 from graphene import Mutation, String, Int, List
@@ -9,6 +10,7 @@ from schemas.graphql.fetchAndInsertTenantDataSchema import FetchAndInsertTenantA
 from services.mcpClient.commonmcpClient import call_mcp_tool, ReauthRequiredError
 from services.contributeService import upload_to_object_store, create_agent as create_federated_agent_row
 from services.agentAuthenticationServicegraphql import create_agent_authentication, update_agent_authentication
+from services.createAgentEmbeddingsService import create_agent_embeddings
 from services.auth.agent_contribution_authorization import check_roles_with_response
 from services.auth.contibution_roles import ADMIN, CONTRIBUTOR
 
@@ -433,9 +435,41 @@ async def _process_federated_tenant_assets(pool, payload, federated_tenant_id) -
     }
 
 
+async def _store_manifest_embedding(new_agent_id, manifest: dict) -> tuple[str, str | None]:
+    """Create/refresh the Milvus vector embedding for one agent's manifest, mirroring the same
+    `create_agent_embeddings` call used by `activateAgentContribution`/`approveDeployedAgentMutation`
+    on the normal contribution flow, so federated agents become searchable via `catalogSearch` too.
+
+    Only runs when `SERVER_MODE=production` (matching the existing convention elsewhere) and when
+    the manifest's agent was actually resolved to a local `agent_id` this run. The embedding is
+    keyed by `asset_id=f"agent_{new_agent_id}"`, the same convention used by `neump.agent.asset_id`
+    and looked up by `catalogSearchQuery`, so re-running this for the same agent naturally
+    overwrites (rather than duplicates) its vector in the collection.
+
+    Returns a tuple of (status, reason) where status is "stored" / "skipped" / "failed".
+    """
+    if new_agent_id is None:
+        return "skipped", "agent mapping not found"
+
+    if os.getenv("SERVER_MODE") != "production":
+        return "skipped", "SERVER_MODE is not production"
+
+    try:
+        embedding_response = await create_agent_embeddings({
+            "asset_id": f"agent_{new_agent_id}",
+            "manifest": manifest,
+        })
+        if embedding_response.get("status_code") == 1:
+            return "failed", embedding_response.get("status_message") or "Embedding creation failed"
+        return "stored", None
+
+    except Exception as exc:
+        return "failed", str(exc)
+
+
 async def _store_manifest(entry: dict, agent_id_map: dict, agent_contribution_id_map: dict) -> dict:
     """Upload one manifest (from `fetch_agent_manifests`) to the object store under its agent's
-    resolved local `contribution_id`.
+    resolved local `contribution_id`, and refresh its Milvus embedding for semantic search.
 
     Manifests have no name/row to match on in the DB — they're keyed purely by `contribution_id`
     in the S3 path. Since `agent_contribution_id_map` already resolves to either the agent's
@@ -443,9 +477,11 @@ async def _store_manifest(entry: dict, agent_id_map: dict, agent_contribution_id
     targets the same path for a given agent across runs, so a resync naturally overwrites the
     manifest content in place instead of creating a duplicate object. If the agent has no mapping
     (orphan manifest with no matching synced agent this run), a fresh `contribution_id` is
-    generated just so the manifest has somewhere to go.
+    generated just so the manifest has somewhere to go (embedding creation is skipped in that case,
+    since there's no local `agent_id` to key it by).
 
-    Returns a result dict describing the outcome (status "stored" / "skipped" / "failed").
+    Returns a result dict describing the outcome (status "stored" / "skipped" / "failed" for the
+    S3 upload, plus a separate `embedding_status` / `embedding_reason` for the Milvus embedding).
     """
     old_agent_id = _normalize_id(entry.get("agent_id"))
     result = {
@@ -459,6 +495,7 @@ async def _store_manifest(entry: dict, agent_id_map: dict, agent_contribution_id
         logger.warning("Manifest skipped (no manifest content): agent_id=%s, contribution_id=%s, fetch_status=%s", old_agent_id, entry.get("contribution_id"), entry.get("fetch_status"))
         return {**result, "status": "skipped", "reason": entry.get("fetch_status")}
 
+    new_agent_id = agent_id_map.get(old_agent_id)
     new_contribution_id = agent_contribution_id_map.get(old_agent_id)
     if new_contribution_id is None:
         new_contribution_id = str(uuid4())
@@ -471,12 +508,21 @@ async def _store_manifest(entry: dict, agent_id_map: dict, agent_contribution_id
             file_name="manifest.json",
             file_path=f"contribution/agent/{new_contribution_id}/manifest/manifest.json",
         )
-        logger.info("Manifest stored: agent_id=%s (old_agent_id=%s), contribution_id=%s", agent_id_map.get(old_agent_id), old_agent_id, new_contribution_id)
+        logger.info("Manifest stored: agent_id=%s (old_agent_id=%s), contribution_id=%s", new_agent_id, old_agent_id, new_contribution_id)
+
+        embedding_status, embedding_reason = await _store_manifest_embedding(new_agent_id, manifest)
+        if embedding_status == "failed":
+            logger.error("Manifest embedding failed: agent_id=%s, reason=%s", new_agent_id, embedding_reason)
+        else:
+            logger.info("Manifest embedding %s: agent_id=%s, reason=%s", embedding_status, new_agent_id, embedding_reason)
+
         return {
             **result,
             "new_contribution_id": new_contribution_id,
-            "new_agent_id": agent_id_map.get(old_agent_id),
+            "new_agent_id": new_agent_id,
             "status": "stored",
+            "embedding_status": embedding_status,
+            "embedding_reason": embedding_reason,
         }
 
     except Exception as exc:
@@ -561,8 +607,9 @@ class FetchAndInsertTenantAgentsData(Mutation):
         2. Call `get_federated_tenant_asset_details` and upsert catalogs -> subcatalogs -> agents
            -> agent authentications via `_process_federated_tenant_assets`, building the
            old-ID -> new-ID maps needed by the next steps.
-        3. Call `fetch_agent_manifests` and store each manifest under its agent's resolved
-           `contribution_id`.
+        3. Call `fetch_agent_manifests`, store each manifest under its agent's resolved
+           `contribution_id`, and (in production) refresh its Milvus embedding via
+           `create_agent_embeddings` so the agent becomes searchable through `catalogSearch`.
         4. If `catalog_ids` was supplied, call `fetch_federated_agent_secrets` and upsert each
            secret under its agent's resolved `agent_id`.
         5. Return aggregated stored/updated/failed/skipped counts for every entity type.
@@ -666,6 +713,10 @@ class FetchAndInsertTenantAgentsData(Mutation):
             manifests_failed = sum(1 for p in processed_manifests if p["status"] == "failed")
             manifests_skipped = sum(1 for p in processed_manifests if p["status"] == "skipped")
 
+            embeddings_stored = sum(1 for p in processed_manifests if p.get("embedding_status") == "stored")
+            embeddings_failed = sum(1 for p in processed_manifests if p.get("embedding_status") == "failed")
+            embeddings_skipped = sum(1 for p in processed_manifests if p.get("embedding_status") == "skipped")
+
             secrets_stored = sum(1 for p in processed_secrets if p["status"] == "stored")
             secrets_updated = sum(1 for p in processed_secrets if p["status"] == "updated")
             secrets_failed = sum(1 for p in processed_secrets if p["status"] == "failed")
@@ -678,6 +729,7 @@ class FetchAndInsertTenantAgentsData(Mutation):
                 f"Federated agent authentications: {federated_auths_stored} stored, {federated_auths_updated} updated, "
                 f"{federated_auths_failed} failed. "
                 f"Manifests: {manifests_stored} stored, {manifests_failed} failed, {manifests_skipped} skipped. "
+                f"Manifest embeddings: {embeddings_stored} stored, {embeddings_failed} failed, {embeddings_skipped} skipped. "
                 f"Agent secrets: {secrets_stored} stored, {secrets_updated} updated, {secrets_failed} failed, "
                 f"{secrets_skipped} skipped."
             )
