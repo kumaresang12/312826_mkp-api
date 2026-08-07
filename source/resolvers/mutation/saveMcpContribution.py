@@ -8,7 +8,7 @@ from graphene import JSONString
 from graphene.types.generic import GenericScalar
 
 from connector.database.postgresConnector import DBConnectionError, get_db_pool
-from services.contributeService import upload_to_object_store
+from services.contributeService import upload_to_object_store, add_attached_entity
 from services.secretStore.secretStoreClient import create_secret_in_store
 from schemas.graphql.saveMcpContributionSchema import (
     MCPContributionItem,
@@ -24,14 +24,13 @@ class SaveMcpContribution(graphene.Mutation):
         mcp_type = graphene.String(required=True)
         version = graphene.String(required=True)
         publisher = graphene.String(required=False)
-        department = graphene.Int(required=True)
+        tenant_id = graphene.Int(required=False)
+        node_id = graphene.Int(required=False)
         description = graphene.String(required=False)
         license = graphene.String(required=False)
         domain = graphene.List(graphene.Int, required=False)
         capabilities = graphene.List(graphene.String, required=False)
         integrations = graphene.List(graphene.String, required=False)
-        catalog = graphene.List(graphene.Int, required=False)
-        catalog_data = graphene.List(graphene.Int, required=False)
         runtime = graphene.String(required=False)
         updated_by = graphene.String(required=False)
         usage = GenericScalar(required=False)
@@ -85,7 +84,6 @@ class SaveMcpContribution(graphene.Mutation):
                 "name": payload.get("name"),
                 "mcp_type": payload.get("mcp_type"),
                 "version": payload.get("version"),
-                "department": payload.get("department"),
             }
             missing = [key for key, value in required_fields.items() if value in (None, "")]
             if missing:
@@ -95,14 +93,7 @@ class SaveMcpContribution(graphene.Mutation):
                     data=SaveMcpContributionData(mcp_details=[]),
                 )
 
-            try:
-                department = int(payload.get("department"))
-            except (TypeError, ValueError):
-                return SaveMcpContributionOutput(
-                    status="failed",
-                    status_message="department must be an integer",
-                    data=SaveMcpContributionData(mcp_details=[]),
-                )
+            node_id = payload.get("node_id")
 
             user_email = user.get("email") if isinstance(user, dict) else None
             enterprise_mail_name = user_email.split("@")[0] if user_email and "@" in user_email else None
@@ -163,37 +154,35 @@ class SaveMcpContribution(graphene.Mutation):
                                 p_type => $2,
                                 p_version => $3,
                                 p_publisher => $4,
-                                p_department => $5,
-                                p_description => $6,
-                                p_license => $7,
-                                p_domain => $8,
-                                p_capabilities => $9,
-                                p_integrations => $10,
-                                p_catalog => $11,
-                                p_catalog_data => $12,
-                                p_runtime => $13,
-                                p_published => $14,
-                                p_active => $15,
-                                p_status => $16,
-                                p_deployed => $17,
-                                p_usage => $18::jsonb,
-                                p_contribution_id => $19::uuid,
-                                p_merge_ref => $20,
-                                p_updated_by => $21
+                                p_tenant_id => $5,
+                                p_node_id => $6,
+                                p_description => $7,
+                                p_license => $8,
+                                p_domain => $9,
+                                p_capabilities => $10,
+                                p_integrations => $11,
+                                p_runtime => $12,
+                                p_published => $13,
+                                p_active => $14,
+                                p_status => $15,
+                                p_deployed => $16,
+                                p_usage => $17::jsonb,
+                                p_contribution_id => $18::uuid,
+                                p_merge_ref => $19,
+                                p_updated_by => $20
                             )
                             """,
                             payload.get("name"),
                             payload.get("mcp_type"),
                             payload.get("version"),
                             publisher,
-                            department,
+                            payload.get("tenant_id"),
+                            node_id,
                             payload.get("description"),
                             payload.get("license"),
                             _list_or_none(payload.get("domain")),
                             _list_or_none(payload.get("capabilities")),
                             _list_or_none(payload.get("integrations")),
-                            _list_or_none(payload.get("catalog")),
-                            _list_or_none(payload.get("catalog_data")),
                             payload.get("runtime"),
                             False,
                             True,
@@ -216,35 +205,33 @@ class SaveMcpContribution(graphene.Mutation):
                                 p_type => $2,
                                 p_version => $3,
                                 p_publisher => $4,
-                                p_department => $5,
-                                p_description => $6,
-                                p_license => $7,
-                                p_domain => $8,
-                                p_capabilities => $9,
-                                p_integrations => $10,
-                                p_catalog => $11,
-                                p_catalog_data => $12,
-                                p_runtime => $13,
-                                p_published => $14,
-                                p_active => $15,
-                                p_status => $16,
-                                p_deployed => $17,
-                                p_merge_ref => $18,
-                                p_updated_by => $19
+                                p_tenant_id => $5,
+                                p_node_id => $6,
+                                p_description => $7,
+                                p_license => $8,
+                                p_domain => $9,
+                                p_capabilities => $10,
+                                p_integrations => $11,
+                                p_runtime => $12,
+                                p_published => $13,
+                                p_active => $14,
+                                p_status => $15,
+                                p_deployed => $16,
+                                p_merge_ref => $17,
+                                p_updated_by => $18
                             )
                             """,
                             payload.get("name"),
                             payload.get("mcp_type"),
                             payload.get("version"),
                             publisher,
-                            department,
+                            payload.get("tenant_id"),
+                            node_id,
                             payload.get("description"),
                             payload.get("license"),
                             _list_or_none(payload.get("domain")),
                             _list_or_none(payload.get("capabilities")),
                             _list_or_none(payload.get("integrations")),
-                            _list_or_none(payload.get("catalog")),
-                            _list_or_none(payload.get("catalog_data")),
                             payload.get("runtime"),
                             False,
                             True,
@@ -289,6 +276,25 @@ class SaveMcpContribution(graphene.Mutation):
                     if int(upload_status_code) >= 400:
                         raise Exception("Manifest upload failed")
 
+            if payload.get("tenant_id") and payload.get("node_id"):
+                attached_entity_id = await add_attached_entity(
+                    db_pool=db_pool,
+                    tenant_id=payload.get("tenant_id"),
+                    node_id=payload.get("node_id"),
+                    entity_type=payload.get("mcp_type"),
+                    entity_id=f"mcp_{created['id']}",
+                    owner_service="mcp",
+                    attached_by=updated_by,
+                )
+
+                if not attached_entity_id:
+                    return SaveMcpContributionOutput(
+                        status="failed",
+                        status_message="Failed to attach mcp entity",
+                        data=SaveMcpContributionData(mcp_details=[]),
+                    )
+
+
             mcp_details = [
                 MCPContributionItem(
                     id=created["id"],
@@ -323,14 +329,13 @@ mutation SaveMcpContribution {
         name: "<name>",
         mcpType: "deployed",
         version: "1.0.0",
-        department: 1,
+        tenantId: 1,
+        nodeId: 1,
         description: "<description>",
         license: "MIT",
         domain: [1, 2],
         capabilities: ["cap1", "cap2"],
         integrations: ["int1", "int2"],
-        catalog: [1],
-        catalogData: [10],
         runtime: "python3.11",
         usage: {rating: "4.8", total_runs: "10"},
         manifest: "<manifest_json_string>"

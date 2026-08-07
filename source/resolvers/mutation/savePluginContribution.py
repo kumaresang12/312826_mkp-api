@@ -13,8 +13,8 @@ from services.contributeService import (
     upload_to_object_store,
     build_contribution_repo_name,
     get_scm_config_from_app_config,
-    fetch_department_name,
     fetch_domain_names,
+    add_attached_entity,
 )
 from services.mcpService import create_repo
 from services.auth.contribution_authorization import require_roles_with_response
@@ -48,7 +48,6 @@ def _build_final_manifest(
     repo_url: str | None,
     feature_branch: str | None,
     context_user: str,
-    department_name: str,
     domain_names: list[str],
 ) -> dict:
     normalized_incoming = incoming_manifest if isinstance(incoming_manifest, dict) else {}
@@ -70,7 +69,6 @@ def _build_final_manifest(
         "publisher": payload.get("publisher") or context_user,
         "license": payload.get("license") or "",
         "domain": domain_names,
-        "department": department_name,
         "capabilities": payload.get("capabilities") or [],
         "usage": manifest_usage,
         "category": category,
@@ -124,11 +122,10 @@ class SavePluginContributionMutation(Mutation):
         version = NonNull(String)
         license = String()
         platform = String()
-        department = Int()
+        tenant_id = Int()
+        node_id = Int()
         domain = List(Int)
         capabilities = List(String)
-        catalog = List(Int)
-        catalog_data = List(Int)
         manifest = NonNull(JSONString)
 
     Output = SavePluginContributionOutputSchema
@@ -280,7 +277,28 @@ class SavePluginContributionMutation(Mutation):
                     branch=None,
                 )
 
-            department_name = await fetch_department_name(db_pool, kwargs.get("department"))
+            if kwargs.get("tenant_id") and kwargs.get("node_id"):
+                attached_entity_id = await add_attached_entity(
+                    db_pool=db_pool,
+                    tenant_id=kwargs.get("tenant_id"),
+                    node_id=kwargs.get("node_id"),
+                    entity_type=plugin_type,
+                    entity_id=f"plugin_{plugin_id}",
+                    owner_service="plugin",
+                    attached_by=context_user,
+                )
+
+                if not attached_entity_id:
+                    return SavePluginContributionOutputSchema(
+                        status_code=500,
+                        status_message="Failed",
+                        status_details="Failed to attach plugin entity",
+                        contribution_id=None,
+                        plugin_id=None,
+                        repo_url=None,
+                        branch=None,
+                    )
+
             domain_names = await fetch_domain_names(db_pool, kwargs.get("domain") or [])
 
             manifest = _build_final_manifest(
@@ -290,7 +308,6 @@ class SavePluginContributionMutation(Mutation):
                 repo_url=repo_url,
                 feature_branch=feature_branch,
                 context_user=context_user,
-                department_name=department_name,
                 domain_names=domain_names,
             )
 
@@ -346,11 +363,10 @@ mutation savePluginContribution {
         version: "1.0.0"
         license: "MIT"
         platform: "Claude"
-        department: 1
+        tenantId: 1
+        nodeId: 1
         domain: [1, 2]
         capabilities: ["Text Processing", "Validation"]
-        catalog: [1]
-        catalogData: [10]
         manifest: "{\"assetType\":\"Plugin\",\"version\":\"1.0.0\"}"
     ) {
         statusCode

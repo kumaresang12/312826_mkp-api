@@ -178,7 +178,8 @@ async def create_skill(db_pool, **data):
                     license,
                     executable,
                     domain,
-                    department,
+                    tenant_id,
+                    node_id,
                     capabilities,
                     integrations,
                     published,
@@ -187,8 +188,6 @@ async def create_skill(db_pool, **data):
                     repo_url,
                     branch,
                     merge_ref,
-                    catalog,
-                    catalog_data,
                     runtime,
                     deployed,
                     usage,
@@ -198,7 +197,7 @@ async def create_skill(db_pool, **data):
                 VALUES (
                     $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
                     $11,$12,$13,$14,$15,$16,$17,$18,
-                    $19,$20,$21,$22,$23::jsonb,$24,$25
+                    $19,$20,$21::jsonb,$22,$23
                 )
                 RETURNING id
                 """,
@@ -211,7 +210,8 @@ async def create_skill(db_pool, **data):
                 data.get("license"),
                 data.get("executable", True),
                 data.get("domain"),
-                data.get("department"),
+                data.get("tenant_id"),
+                data.get("node_id"),
                 data.get("capabilities"),
                 data.get("integrations"),
                 False,
@@ -220,8 +220,6 @@ async def create_skill(db_pool, **data):
                 data.get("repo_url"),
                 data.get("branch"),
                 "",
-                data.get("catalog", []),
-                data.get("catalog_data", []),
                 data.get("runtime"),
                 data.get("skill_type") == "deployed",
                 usage_json,
@@ -245,13 +243,13 @@ async def create_plugin(db_pool, **data):
     query = """
         INSERT INTO neump.plugin (
             contribution_id, name, description, type, version, publisher, platform, license,
-            domain, department, capabilities, published, active, status,
-            repo_url, branch, merge_ref, catalog, catalog_data, usage, created_by, updated_by
+            domain, tenant_id, node_id, capabilities, published, active, status,
+            repo_url, branch, merge_ref, usage, created_by, updated_by
         )
         VALUES (
             $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
             $11,$12,$13,$14,$15,$16,$17,$18,
-            $19,$20::jsonb,$21,$22
+            $19::jsonb,$20,$21
         )
         RETURNING id
     """
@@ -260,9 +258,9 @@ async def create_plugin(db_pool, **data):
         values = (
             data.get("contribution_id"), data.get("name"), data.get("description"), data.get("plugin_type"),
             data.get("version"), data.get("publisher") or data.get("created_by"), data.get("platform"), data.get("license"),
-            data.get("domain"), data.get("department"), data.get("capabilities"),
+            data.get("domain"), data.get("tenant_id"), data.get("node_id"), data.get("capabilities"),
             False, True, "submitted", data.get("repo_url"), data.get("branch"), "",
-            data.get("catalog", []), data.get("catalog_data", []), json.dumps(data["usage"]),
+            json.dumps(data["usage"]),
             data.get("created_by"), data.get("updated_by") or data.get("created_by"),
         )
 
@@ -279,7 +277,39 @@ async def create_plugin(db_pool, **data):
             return False, None, "Plugin name already exists"
 
         return False, None, str(e)
-    
+
+async def add_attached_entity(db_pool, tenant_id: int, node_id: int, entity_type: str, entity_id: str, owner_service: str | None = None, relation_metadata: dict | None = None, attached_by: str | None = None) -> int | None:
+    """
+    Insert a row into hierarchy_app.attached_entity linking an entity to a hierarchy node.
+    Returns the inserted id.
+    """
+    async with db_pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            INSERT INTO hierarchy_app.attached_entity (
+                tenant_id,
+                node_id,
+                owner_service,
+                entity_type,
+                entity_id,
+                relation_metadata,
+                attached_by,
+                attached_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, now())
+            RETURNING id
+            """,
+            tenant_id,
+            node_id,
+            owner_service,
+            entity_type,
+            entity_id,
+            json.dumps(relation_metadata) if relation_metadata is not None else None,
+            attached_by,
+        )
+
+        return row["id"] if row else None
+
 async def get_validations_by_names(db_pool, validators: list, department_id: int):
     async with db_pool.acquire() as conn:
         rows = await conn.fetch("""

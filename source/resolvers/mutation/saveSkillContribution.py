@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 
 from connector.database.postgresConnector import get_db_pool, DBConnectionError
 from schemas.graphql.saveSkillContributionSchema import SaveSkillContributionOutputSchema
-from services.contributeService import create_skill, upload_to_object_store, build_contribution_repo_name, get_scm_config_from_app_config
+from services.contributeService import create_skill, upload_to_object_store, build_contribution_repo_name, get_scm_config_from_app_config, add_attached_entity
 from services.secretStore.secretStoreClient import create_secret_in_store
 from services.mcpService import create_repo
 from services.auth.contribution_authorization import require_roles_with_response
@@ -140,7 +140,6 @@ def _build_final_manifest(
     repo_url: str | None,
     feature_branch: str | None,
     context_user: str,
-    department_name: str,
     domain_names: list[str],
 ) -> dict:
     normalized_incoming = incoming_manifest if isinstance(incoming_manifest, dict) else {}
@@ -170,7 +169,6 @@ def _build_final_manifest(
         "publisher": payload.get("publisher") or context_user,
         "license": payload.get("license") or "",
         "domain": domain_names,
-        "department": department_name,
         "capabilities": payload.get("capabilities") or [],
         "isExecutable": bool(payload.get("executable")) if payload.get("executable") is not None else is_deployed,
         "integration": payload.get("integrations") or [],
@@ -247,13 +245,12 @@ class SaveSkillContributionMutation(Mutation):
         version = NonNull(String)
         license = String()
         executable = Boolean()
-        department = Int()
+        tenant_id = Int()
+        node_id = Int()
         domain = List(Int)
         capabilities = List(String)
         integrations = List(String)
         runtime = String()
-        catalog = List(Int)
-        catalog_data = List(Int)
         usage = JSONString()
         manifest = NonNull(JSONString)
         auth_details = String()
@@ -400,11 +397,33 @@ class SaveSkillContributionMutation(Mutation):
                     final_manifest=None,
                 )
 
+            if kwargs.get("tenant_id") and kwargs.get("node_id"):
+                attached_entity_id = await add_attached_entity(
+                    db_pool=db_pool,
+                    tenant_id=kwargs.get("tenant_id"),
+                    node_id=kwargs.get("node_id"),
+                    entity_type=skill_type,
+                    entity_id=f"skill_{skill_id}",
+                    owner_service="skill",
+                    attached_by=context_user,
+                )
+
+                if not attached_entity_id:
+                    return SaveSkillContributionOutputSchema(
+                        status_code=500,
+                        status_message="Failed",
+                        status_details="Failed to attach skill entity",
+                        contribution_id=None,
+                        skill_id=None,
+                        repo_url=None,
+                        branch=None,
+                        final_manifest=None,
+                    )
+
             manifest = kwargs.get("manifest", {})
             if isinstance(manifest, str):
                 manifest = json.loads(manifest)
 
-            department_name = await _fetch_department_name(db_pool, kwargs.get("department"))
             domain_names = await _fetch_domain_names(db_pool, kwargs.get("domain") or [])
 
             manifest = _build_final_manifest(
@@ -414,7 +433,6 @@ class SaveSkillContributionMutation(Mutation):
                 repo_url=repo_url,
                 feature_branch=feature_branch,
                 context_user=context_user,
-                department_name=department_name,
                 domain_names=domain_names,
             )
 
@@ -503,12 +521,11 @@ mutation saveSkillContribution {
         name: "plan-text-normalizer"
         description: "Skill contribution"
         version: "1.0.0"
-        department: 1
+        tenantId: 1
+        nodeId: 1
         domain: [1, 2]
         capabilities: ["Skill Discovery", "Schema Contract"]
         integrations: ["API Generation Agent"]
-        catalog: [1]
-        catalogData: [10]
         usage: "{\"rating\":\"4.8\",\"total_runs\":\"10\"}"
         manifest: "<manifest json>"
         authDetails: "<auth_details_encoded_string>"
